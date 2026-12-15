@@ -1,5 +1,6 @@
 package app.fittrack.ui
 
+import androidx.compose.material3.AlertDialog
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -110,6 +111,8 @@ fun ProgressScreen(d: AppData, snack: SnackbarHostState, start: String = "body")
     val eta = Day.add(today, ceil(weeks * 7).toLong())
     val pct = if (p.startKg > p.goalKg) (lost / (p.startKg - p.goalKg) * 100).coerceIn(0.0, 100.0) else 100.0
     var kgText by remember { mutableStateOf("") }
+    var showAll by remember { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf<Weigh?>(null) }
     var kgError by remember { mutableStateOf<String?>(null) }
     val week = (6 downTo 0).map { Day.add(today, -it.toLong()) }
     val nav = LocalNav.current
@@ -178,25 +181,16 @@ fun ProgressScreen(d: AppData, snack: SnackbarHostState, start: String = "body")
                     FitCard {
                         Text("Weight", style = MaterialTheme.typography.titleMedium)
                         WeightChart(d.weights, tr, p.goalKg, p.rate, p.startKg, today)
-                        if (d.weights.size >= 2) Text("Dots are weigh-ins; the line is the trend, which smooths out day-to-day water swings.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
-                val ws = d.weights.sortedByDescending { it.day }.take(10)
+                val all = d.weights.sortedByDescending { it.day }
+                val ws = if (showAll) all.take(60) else all.take(4)
                 if (ws.isNotEmpty()) {
-                    item { Header("Weigh-ins") }
+                    item { Header("Weigh-ins", action = if (all.size > 4) (if (showAll) "Show less" else "Show all") else null, onAction = { showAll = !showAll }) }
                     item {
                         Group {
                             ws.forEach { w ->
-                                row {
-                                    ListRow(it, "${kg1(w.kg)} kg", Day.label(w.day, today), trailing = {
-                                        IconButton(onClick = {
-                                            scope.launch {
-                                                Store.update(ctx, undoable = true) { x -> x.copy(weights = x.weights.filter { y -> y.day != w.day }) }
-                                                snack.undoable(ctx, "Weigh-in deleted")
-                                            }
-                                        }) { Icon(Icons.Filled.Delete, contentDescription = "Delete weigh-in of ${Day.label(w.day, today)}") }
-                                    })
-                                }
+                                row { ListRow(it, "${kg1(w.kg)} kg", Day.label(w.day, today), onClick = { deleting = w }) }
                             }
                         }
                     }
@@ -279,6 +273,23 @@ fun ProgressScreen(d: AppData, snack: SnackbarHostState, start: String = "body")
                 }
             }
         }
+    }
+    deleting?.let { w ->
+        AlertDialog(
+            onDismissRequest = { deleting = null },
+            title = { Text("${kg1(w.kg)} kg") },
+            text = { Text("Weighed ${Day.label(w.day, today).replaceFirstChar { it.lowercase() }}.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    deleting = null
+                    scope.launch {
+                        Store.update(ctx, undoable = true) { x -> x.copy(weights = x.weights.filter { y -> y.day != w.day }) }
+                        snack.undoable(ctx, "Weigh-in deleted")
+                    }
+                }) { Text("Delete") }
+            },
+            dismissButton = { TextButton(onClick = { deleting = null }) { Text("Keep") } },
+        )
     }
 }
 

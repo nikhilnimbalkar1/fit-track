@@ -199,21 +199,42 @@ sealed interface Next {
 fun setsDone(p: Progress, lift: Lift) = p.sets[lift.id] ?: 0
 fun anyDone(p: Progress) = p.warm.isNotEmpty() || p.sets.values.any { it > 0 } || p.rounds > 0 || p.fin
 
+/** The next set in a block: in a superset or tri-set, the move with the fewest sets done, so the moves alternate. */
+private fun nextIn(block: List<Lift>, p: Progress): Next.Lifting? {
+    val open = block.filter { setsDone(p, it) < it.sets && it.id !in p.skipped }
+    if (open.isEmpty()) return null
+    val lift = open.minBy { setsDone(p, it) }
+    val partner = open.filter { it.id != lift.id }.minByOrNull { setsDone(p, it) }
+    return Next.Lifting(lift, setsDone(p, lift) + 1, partner)
+}
+
+/**
+ * What to do next: the move the person chose, if it isn't finished; otherwise the warm-up (until the first set is lifted),
+ * the exercises in order, then the finisher.
+ */
 fun nextUp(w: WorkoutState, letter: String, day: String = Day.today()): Next {
     val p = progressOf(w, letter)
-    if (hasWarmup(w, letter)) WARM.firstOrNull { it.id !in p.warm && it.id !in p.skipped }?.let { return Next.WarmUp(it) }
-    for (block in blocks(liftsOf(w, letter, day))) {
-        val open = block.filter { setsDone(p, it) < it.sets && it.id !in p.skipped }
-        if (open.isEmpty()) continue
-        // In a superset or tri-set, the move with the fewest sets done comes next, so the moves alternate.
-        val lift = open.minBy { setsDone(p, it) }
-        val partner = open.filter { it.id != lift.id }.minByOrNull { setsDone(p, it) }
-        return Next.Lifting(lift, setsDone(p, lift) + 1, partner)
-    }
+    val lifts = liftsOf(w, letter, day)
     val fin = finisherOf(w, letter)
-    if (fin != null && !p.fin && "fin" !in p.skipped) return Next.Fin(fin)
+    val finOpen = fin != null && !p.fin && "fin" !in p.skipped
+    when (val f = p.focus) {
+        null -> {}
+        "fin" -> if (finOpen) return Next.Fin(fin!!)
+        else -> {
+            WARM.firstOrNull { it.id == f && it.id !in p.warm }?.let { return Next.WarmUp(it) }
+            blocks(lifts).firstOrNull { b -> b.any { it.id == f } }?.let { b -> nextIn(b, p)?.let { return it } }
+        }
+    }
+    val lifted = p.sets.values.any { it > 0 }
+    if (hasWarmup(w, letter) && !lifted) WARM.firstOrNull { it.id !in p.warm && it.id !in p.skipped }?.let { return Next.WarmUp(it) }
+    for (block in blocks(lifts)) nextIn(block, p)?.let { return it }
+    if (finOpen) return Next.Fin(fin!!)
     return Next.Done
 }
+
+/** Makes [id] (an exercise, a warm-up move or "fin") the one to do now; it's unskipped if it was skipped. */
+fun focusOn(w: WorkoutState, letter: String, id: String, today: String): WorkoutState =
+    withProgress(w, letter, today) { it.copy(focus = id, skipped = it.skipped - id) }.copy(setStart = null)
 
 /** What to prefill for set [setNo]: the last set today, else the same set last time, else the bottom of the rep range. */
 fun defaultSet(w: WorkoutState, letter: String, lift: Lift, setNo: Int): SetLog {

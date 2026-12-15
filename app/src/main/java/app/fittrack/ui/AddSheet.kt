@@ -1,5 +1,6 @@
 package app.fittrack.ui
 
+import androidx.compose.runtime.key
 import android.graphics.BitmapFactory
 import android.content.ActivityNotFoundException
 import android.content.Intent
@@ -184,9 +185,14 @@ fun ActivitySheet(d: AppData, day: String, scope: CoroutineScope, snack: Snackba
             Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            var forDay by remember { mutableStateOf(day) }
             Text("Log activity", style = MaterialTheme.typography.headlineSmall)
-            Text(if (day != Day.today()) "For ${Day.label(day)}" else "Walks, runs, sports, or a workout outside the plan", color = if (day != Day.today()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
-            ActivityPane(d, day, scope, snack, onClose)
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                (0..2).map { Day.add(day, -it.toLong()) }.forEach { x ->
+                    FilterChip(selected = forDay == x, onClick = { forDay = x }, label = { Text(Day.label(x)) }, modifier = Modifier.heightIn(min = 48.dp))
+                }
+            }
+            ActivityPane(d, forDay, scope, snack, onClose)
         }
     }
 }

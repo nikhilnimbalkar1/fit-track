@@ -1,5 +1,6 @@
 package app.fittrack.ui
 
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -205,8 +206,10 @@ fun ScreenScaffold(
     contentPadding: PaddingValues = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 32.dp),
     spacing: Dp = 12.dp,
     edgeToEdgeBottom: Boolean = false,
+    listState: LazyListState? = null,
     content: LazyListScope.() -> Unit,
 ) {
+    val state = listState ?: rememberLazyListState()
     val behavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState())
     Scaffold(
         modifier = Modifier.nestedScroll(behavior.nestedScrollConnection),
@@ -224,7 +227,7 @@ fun ScreenScaffold(
         bottomBar = { if (bottomBar != null) Surface(color = MaterialTheme.colorScheme.surface) { Column { bottomBar(); if (edgeToEdgeBottom) Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars)) } } },
         containerColor = MaterialTheme.colorScheme.surface,
     ) { pad ->
-        LazyColumn(Modifier.fillMaxSize().padding(pad), contentPadding = contentPadding, verticalArrangement = Arrangement.spacedBy(spacing)) {
+        LazyColumn(Modifier.fillMaxSize().padding(pad), state = state, contentPadding = contentPadding, verticalArrangement = Arrangement.spacedBy(spacing)) {
             content()
             if (edgeToEdgeBottom && bottomBar == null) item { Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars)) }
         }

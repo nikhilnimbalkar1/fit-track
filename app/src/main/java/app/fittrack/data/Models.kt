@@ -104,6 +104,8 @@ data class Progress(
     val logs: Map<String, List<SetLog>> = emptyMap(),
     /** Sets added for this session only, per lift. */
     val extra: Map<String, Int> = emptyMap(),
+    /** The exercise (or warm-up move, or "fin") the person chose to do now, out of order. */
+    val focus: String? = null,
 )
 
 @Serializable

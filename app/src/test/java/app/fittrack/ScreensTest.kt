@@ -202,6 +202,14 @@ class ScreensTest {
         val d = planned()
         WorkoutScreen(d.copy(workout = d.workout.copy(schedule = d.workout.schedule - app.fittrack.data.weekday(today), progress = emptyMap())), SnackbarHostState())
     }
+    @Test fun workoutFocus() = shot("32-workout-focus", Settings(theme = "orange")) {
+        val d = sample()
+        WorkoutScreen(d.copy(workout = app.fittrack.data.focusOn(d.workout, "A", "row", today)), SnackbarHostState())
+    }
+    @Test fun workoutFinisher() = shot("33-workout-finisher", Settings(mode = "dark")) {
+        val d = sample()
+        WorkoutScreen(d.copy(workout = app.fittrack.data.focusOn(d.workout, "A", "fin", today).copy(finisherEnd = now + 300_000)), SnackbarHostState())
+    }
     @Test fun workoutPicked() = shot("31-workout-picked") {
         val d = planned()
         WorkoutScreen(d.copy(workout = app.fittrack.data.pickWorkout(d.workout, "C", today)), SnackbarHostState())

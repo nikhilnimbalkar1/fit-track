@@ -1,5 +1,6 @@
 package app.fittrack.ui
 
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -113,6 +114,14 @@ private fun PlanHome(d: AppData, snack: SnackbarHostState) {
         if (message.isNotEmpty()) snack.undoable(ctx, message)
     }
     ScreenScaffold("Plan", onBack = nav.pop, edgeToEdgeBottom = true) {
+        item {
+            val today = Day.today()
+            DateStrip(
+                (0..6).map { Day.add(today, it.toLong()) }, today, today,
+                onPick = { day -> app.fittrack.data.letterOn(w, day, today)?.let { nav.push("plan/$it") } },
+                badge = { dayBadge(w, it, today) },
+            )
+        }
         item { Header("Your workouts") }
         plans.forEach { p ->
             item(key = "p-" + p.id) {
@@ -164,8 +173,11 @@ private fun PlanHome(d: AppData, snack: SnackbarHostState) {
             }
         }
         item {
+            Group { row { ListRow(it, "Exercise library", "887 exercises to add or swap in", icon = Icons.AutoMirrored.Filled.MenuBook, onClick = { nav.push("library") }) } }
+        }
+        item {
             Text(
-                "On any day you can still pick a different workout on the Workout tab; the plan picks up again the next day.",
+                "On any day you can still pick a different workout with Change on the Workout tab; the plan picks up again the next day.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp),
             )
         }

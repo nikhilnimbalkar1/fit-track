@@ -43,7 +43,7 @@ fun activityIcon(type: String): ImageVector = when (type) {
     else -> Icons.Filled.LocalFireDepartment
 }
 
-/** A day's walks, runs and other activities, each opening its details, with a big button to log another. */
+/** A day's walks, runs and other activities, each opening its details, and a last row to log another. */
 @Composable
 fun ActivityCard(acts: List<Activity>, onOpen: (Activity) -> Unit, onAdd: () -> Unit) {
     Group {
@@ -59,8 +59,13 @@ fun ActivityCard(acts: List<Activity>, onOpen: (Activity) -> Unit, onAdd: () -> 
                 )
             }
         }
+        row { shape ->
+            ListRow(
+                shape, "Log activity", if (acts.isEmpty()) "Walks, runs, sports" else null, icon = Icons.Filled.Add,
+                iconTint = MaterialTheme.colorScheme.onPrimary, iconBg = MaterialTheme.colorScheme.primary, onClick = onAdd,
+            )
+        }
     }
-    BigButton(if (acts.isEmpty()) "Log activity" else "Log another activity", onAdd, Modifier.padding(top = if (acts.isEmpty()) 0.dp else 4.dp), icon = Icons.Filled.Add, tonal = true, height = 56.dp)
 }
 
 /** What an activity was, with Log again and Delete. */

@@ -18,9 +18,10 @@ Headings use Plus Jakarta Sans (SIL Open Font License, see `licenses/`).
 **Workouts**
 - **Your own workouts**: start from the built-in A and B (warm-up, supersets/tri-sets, 8-minute finisher), then rename them, add new ones, add, remove, reorder or swap exercises, and set sets, reps and rest for each. Warm-up and finisher are per workout.
 - **Plan**: either rotate through the workouts every day, or fix them to weekdays (Mon Upper body, Wed Lower body, the rest rest days).
-- **Any workout, any day**: pick another workout for today from the picker, even on a rest day or after finishing one; the plan carries on the next day.
+- **Any workout, any day**: tap Change to do another workout today, even on a rest day or after finishing one; the plan carries on the next day.
+- **Any exercise, any order**: each exercise is a short row with a play button; tap it to do that exercise now. Tap the row for its sets, weight, swap, skip and edit options.
 - **One more set**: add an extra set to any exercise for today only, without changing the plan.
-- Warm-ups are cards like the exercises, and every card's thumbnail plays its animation.
+- The warm-up folds into one card once done; every row's thumbnail plays its animation. The finisher (timer, rounds) runs in the Up next card.
 - Log reps and kg for every set. The next set is prefilled from your last set, or from the same set last time.
 - **Set timer**: start a stopwatch for each set; set times feed "average set time" per lift and "time under work" per workout in Progress.
 - **Big controls**: 56 dp steppers and 64 dp buttons in the "Up next" card, made to hit mid-set.
@@ -53,7 +54,7 @@ Requirements: JDK 17+ and the Android SDK (platform 35, build-tools 35).
 
 ```
 ./gradlew assembleRelease      # app/build/outputs/apk/release/app-release.apk
-./gradlew testDebugUnitTest    # 91 tests, including screen renders into app/build/shots
+./gradlew testDebugUnitTest    # 95 tests, including screen renders into app/build/shots
 ```
 
 To sign a release that installs over an existing copy, put the original `fittrack.jks` in `app/` and its password in `~/.gradle/gradle.properties` as `fittrack.keyPassword=…` (or the `FITTRACK_KEY_PASSWORD` environment variable). Neither is in git. Without them, the release is signed with the debug key, which can't update an app signed with the original key.

@@ -162,6 +162,41 @@ class PlanTest {
     }
 
     @Test
+    fun anyExerciseCanBeDoneNowOutOfOrder() {
+        val lifts = liftsOf(noProgram, "A", today)
+        val last = lifts.last { it.group == null }
+        // Straight to the last exercise, before the warm-up.
+        var w = focusOn(noProgram, "A", last.id, today)
+        val n = nextUp(w, "A", today) as Next.Lifting
+        assertEquals(last.id, n.lift.id)
+        assertEquals(1, n.setNo)
+        repeat(last.sets) { w = tick(w, "A", today) }
+        assertEquals(last.sets, progressOf(w, "A").sets[last.id])
+        // Once lifting has started, the order carries on from the first open exercise; the warm-up isn't forced back in.
+        assertEquals(lifts.first().id, (nextUp(w, "A", today) as Next.Lifting).lift.id)
+        // A skipped exercise can be chosen again.
+        w = skip(w, "A", today)
+        w = focusOn(w, "A", lifts.first().id, today)
+        assertEquals(lifts.first().id, (nextUp(w, "A", today) as Next.Lifting).lift.id)
+        // The finisher too.
+        w = focusOn(w, "A", "fin", today)
+        assertTrue(nextUp(w, "A", today) is Next.Fin)
+        w = tick(w, "A", today)
+        assertTrue(progressOf(w, "A").fin)
+    }
+
+    @Test
+    fun focusOnASupersetKeepsItsMovesAlternating() {
+        val lifts = liftsOf(noProgram, "A", today)
+        val block = blocks(lifts).first { it.size > 1 }
+        var w = focusOn(noProgram, "A", block[1].id, today)
+        val first = (nextUp(w, "A", today) as Next.Lifting).lift.id
+        w = tick(w, "A", today)
+        val second = (nextUp(w, "A", today) as Next.Lifting).lift.id
+        assertTrue(first in block.map { it.id } && second in block.map { it.id } && first != second)
+    }
+
+    @Test
     fun defaultScheduleSpreadsWorkoutsOverTheWeek() {
         val plans = plansOf(WorkoutState())
         assertEquals(mapOf(1 to "A", 3 to "B", 5 to "A"), app.fittrack.ui.defaultSchedule(plans))

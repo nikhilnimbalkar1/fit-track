@@ -1,5 +1,6 @@
 package app.fittrack.system
 
+import app.fittrack.data.planName
 import android.app.AlarmManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
@@ -134,7 +135,7 @@ object Reminders {
                 if (doneToday(d.workout, today)) return
                 val letter = todayLetter(d.workout, today) ?: return
                 val lifts = liftsOf(d.workout, letter, today)
-                b.setContentTitle("Workout $letter today")
+                b.setContentTitle(planName(d.workout, letter) + " today")
                     .setContentText(lifts.take(2).joinToString(", ") { it.name } + if (lifts.size > 2) " and ${lifts.size - 2} more" else "")
                     .setContentIntent(Notify.open(context, ACTION_WORKOUT, id))
             }

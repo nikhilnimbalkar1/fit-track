@@ -1,5 +1,8 @@
 package app.fittrack.widget
 
+import app.fittrack.data.nextLine
+import app.fittrack.data.isRestDay
+import app.fittrack.data.planName
 import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -109,14 +112,14 @@ private fun WorkoutBody(context: Context, d: AppData) {
     Column(cardModifier.clickable(open)) {
         if (letter == null) {
             val s = w.sessions.lastOrNull { it.day == today }
-            WLabel("Workout ${s?.letter ?: ""} done ✓")
-            WTitle("Tomorrow: workout ${letterOn(w, Day.add(today, 1), today) ?: "A"}")
+            WLabel(if (isRestDay(w, today, today)) "Rest day" else (s?.let { planName(w, it.letter) } ?: "Workout") + " done ✓")
+            WTitle(nextLine(w, today) ?: "Nothing planned")
             if (roomy && s != null) WDetail("${s.minutes} min · ${s.sets} sets")
             return@Column
         }
         val n = nextUp(w, letter, today)
         val rest = w.restEnd?.takeIf { it > System.currentTimeMillis() }
-        WLabel(if (rest != null) "Rest until " + DateTimeFormatter.ofPattern("h:mm").format(Instant.ofEpochMilli(rest).atZone(ZoneId.systemDefault())) else "Today · Workout $letter")
+        WLabel(if (rest != null) "Rest until " + DateTimeFormatter.ofPattern("h:mm").format(Instant.ofEpochMilli(rest).atZone(ZoneId.systemDefault())) else "Today · " + planName(w, letter))
         when (n) {
             is Next.WarmUp -> { WTitle(n.warm.name); if (roomy) WDetail("Warm-up · ${n.warm.amount}") }
             is Next.Lifting -> {

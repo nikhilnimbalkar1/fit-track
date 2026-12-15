@@ -1,0 +1,170 @@
+package app.fittrack
+
+import app.fittrack.data.*
+import kotlinx.serialization.json.Json
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** Saved workouts, the weekly schedule, picking any workout, and changing sets and reps. */
+class PlanTest {
+    private val today = "2026-12-15" // a Tuesday
+    private val noProgram = WorkoutState(programOn = false)
+
+    @Test
+    fun builtInPlanIsTwoWorkoutsUntilEdited() {
+        val w = WorkoutState()
+        assertNull(w.plans)
+        assertEquals(listOf("A", "B"), letters(w))
+        assertEquals(BASE.getValue("A").map { it.id }, plansOf(w).first().lifts.map { it.id })
+        assertEquals("Workout A", planName(w, "A"))
+        assertNotNull(finisherOf(w, "A"))
+        assertTrue(hasWarmup(w, "A"))
+    }
+
+    @Test
+    fun oldSwapsAndAddedExercisesCarryIntoSavedWorkouts() {
+        val extra = Lift("c1", "Plank", 3, "45 s", 0.0, custom = true)
+        val old = WorkoutState(swaps = mapOf("bp" to Swap("Floor press", "Dumbbell_Floor_Press")), custom = mapOf("B" to listOf(extra), "C" to listOf(extra.copy(id = "c2"))))
+        val m = materialize(old)
+        assertEquals(listOf("A", "B", "C"), letters(m))
+        assertTrue(m.swaps.isEmpty() && m.custom.isEmpty())
+        assertEquals("Floor press", planOf(m, "A")!!.lifts.first { baseIdOf(it.id) == "bp" }.name)
+        assertEquals("Plank", planOf(m, "B")!!.lifts.last().name)
+        assertNull(planOf(m, "C")!!.finisher)
+        // Same lifts before and after, so a workout in progress carries on.
+        for (l in letters(old)) assertEquals(liftsOf(old, l, today), liftsOf(m, l, today))
+    }
+
+    @Test
+    fun oldDataWithoutPlansStillLoads() {
+        val json = """{"workout":{"letter":"B","custom":{"A":[{"id":"c9","name":"Curl","sets":3,"reps":"10","kg":6.0,"custom":true}]}}}"""
+        val d = Json { ignoreUnknownKeys = true }.decodeFromString(AppData.serializer(), json)
+        assertNull(d.workout.plans)
+        assertFalse(d.workout.scheduleOn)
+        assertEquals("Curl", liftsOf(d.workout, "A", today).last().name)
+        assertEquals("B", todayLetter(d.workout, today))
+    }
+
+    @Test
+    fun anyWorkoutCanBeDoneTodayAndTheRotationCarriesOn() {
+        val w = pickWorkout(noProgram, "B", today)
+        assertEquals("B", todayLetter(w, today))
+        assertEquals("A", letterOn(w, Day.add(today, 1), today))
+        val d = finishWorkout(AppData(workout = tick(w, "B", today)), "B", today)
+        assertNull(todayLetter(d.workout, today))
+        assertNull(d.workout.picked)
+        assertEquals("A", letterOn(d.workout, Day.add(today, 1), today))
+        // After finishing, another workout can still be picked the same day.
+        assertEquals("A", todayLetter(pickWorkout(d.workout, "A", today), today))
+    }
+
+    @Test
+    fun tickingAnotherWorkoutMakesItToday() {
+        val w = tick(noProgram, "B", today)
+        assertEquals("B", todayLetter(w, today))
+        assertEquals(1, progressOf(w, "B").warm.size)
+    }
+
+    @Test
+    fun weeklySchedule() {
+        // Monday A, Wednesday B, Friday A; the rest are rest days.
+        val w = noProgram.copy(scheduleOn = true, schedule = mapOf(1 to "A", 3 to "B", 5 to "A"))
+        assertEquals(2, weekday(today))
+        assertNull(todayLetter(w, today))
+        assertTrue(isRestDay(w, today, today))
+        assertEquals("B", letterOn(w, "2026-12-16", today))
+        assertEquals("A", letterOn(w, "2026-12-18", today))
+        assertNull(letterOn(w, "2026-12-19", today))
+        assertEquals("2026-12-16" to "B", nextPlanned(w, today))
+        assertEquals("Workout B tomorrow", nextLine(w, today))
+        assertEquals("Workout A on Fri", nextLine(w, today, "2026-12-16"))
+        // Training on a rest day anyway, then it's done for today and not a rest day.
+        val picked = pickWorkout(w, "A", today)
+        assertEquals("A", todayLetter(picked, today))
+        val done = finishWorkout(AppData(workout = tick(picked, "A", today)), "A", today).workout
+        assertNull(todayLetter(done, today))
+        assertFalse(isRestDay(done, today, today))
+        assertEquals("B", letterOn(done, "2026-12-16", today))
+        assertEquals("✓", app.fittrack.ui.dayBadge(done, today, today))
+        assertEquals("Rest", app.fittrack.ui.dayBadge(done, "2026-12-17", today))
+    }
+
+    @Test
+    fun scheduleDaysOfADeletedWorkoutBecomeRest() {
+        var w = noProgram.copy(scheduleOn = true, schedule = mapOf(1 to "A", 3 to "B"), letter = "B")
+        w = deletePlan(w, "B")
+        assertEquals(listOf("A"), letters(w))
+        assertEquals(mapOf(1 to "A"), w.schedule)
+        assertEquals("A", w.letter)
+        // The last workout can't be deleted.
+        assertEquals(listOf("A"), letters(deletePlan(w, "A")))
+    }
+
+    @Test
+    fun newWorkoutsAndEditing() {
+        val (w0, id) = addPlan(noProgram, " Push day ")
+        assertEquals("C", id)
+        assertEquals("Push day", planName(w0, id))
+        assertTrue(liftsOf(w0, id, today).isEmpty())
+        assertFalse(finisherOf(w0, id) != null)
+        var w = addCustom(w0, id, "Overhead press", 3, "8–10", 8.0, "shoulder_press", "Dumbbell_Shoulder_Press")
+        w = addCustom(w, id, "Lateral raise", 3, "12–15", 4.0)
+        val ohp = liftsOf(w, id, today).first()
+        w = editLift(w, id, ohp.id, 5, " 5 ", 120)
+        val e = liftsOf(w, id, today).first()
+        assertEquals(5, e.sets); assertEquals("5", e.reps); assertEquals(120, e.rest)
+        w = moveLift(w, id, ohp.id, 1)
+        assertEquals(listOf("Lateral raise", "Overhead press"), liftsOf(w, id, today).map { it.name })
+        assertEquals(w, moveLift(w, id, ohp.id, 1)) // already last
+        w = setPlanWarmup(w, id, false)
+        assertTrue(nextUp(w, id, today) is Next.Lifting)
+        w = setPlanFinisher(w, id, "B")
+        assertEquals(FINISHERS["B"], finisherOf(w, id))
+        w = renamePlan(w, id, "Shoulders")
+        assertEquals("Shoulders", planName(w, id))
+        // Sets and reps stay sensible whatever is typed.
+        w = editLift(w, id, ohp.id, 99, "", -5)
+        val clamped = planOf(w, id)!!.lifts.first { it.id == ohp.id }
+        assertEquals(20, clamped.sets); assertEquals("5", clamped.reps); assertEquals(0, clamped.rest)
+    }
+
+    @Test
+    fun anyExerciseCanBeRemovedOrSwappedKeepingSetsAndReps() {
+        var w = editLift(noProgram, "A", "bp", 5, "6–8", 90)
+        w = swapLift(w, "bp", Swap("Floor press", "Dumbbell_Floor_Press"))
+        val swapped = liftsOf(w, "A", today).first { baseIdOf(it.id) == "bp" }
+        assertEquals("Floor press", swapped.name)
+        assertEquals(5, swapped.sets); assertEquals("6–8", swapped.reps)
+        w = swapLift(w, "bp", null)
+        val back = liftsOf(w, "A", today).first { it.id == "bp" }
+        assertEquals("Flat bench press", back.name)
+        assertEquals(5, back.sets)
+        w = removeCustom(tickSetsTo(w, "A", back, 2, today), "A", "bp")
+        assertTrue(liftsOf(w, "A", today).none { it.id == "bp" })
+        assertNull(progressOf(w, "A").sets["bp"])
+    }
+
+    @Test
+    fun extraSetsAreForTodayOnly() {
+        val lift = liftsOf(noProgram, "A", today).first()
+        var w = extraSet(noProgram, "A", lift.id, 1, today)
+        w = extraSet(w, "A", lift.id, 1, today)
+        assertEquals(lift.sets + 2, liftsOf(w, "A", today).first().sets)
+        assertEquals(lift.sets, planOf(w, "A")!!.lifts.first().sets)
+        w = extraSet(w, "A", lift.id, -1, today)
+        assertEquals(lift.sets + 1, liftsOf(w, "A", today).first().sets)
+        val done = finishWorkout(AppData(workout = tick(w, "A", today)), "A", today).workout
+        assertEquals(lift.sets, liftsOf(done, "A", Day.add(today, 2)).first().sets)
+    }
+
+    @Test
+    fun defaultScheduleSpreadsWorkoutsOverTheWeek() {
+        val plans = plansOf(WorkoutState())
+        assertEquals(mapOf(1 to "A", 3 to "B", 5 to "A"), app.fittrack.ui.defaultSchedule(plans))
+        assertTrue(app.fittrack.ui.estimateMinutes(plans.first()) in 30..90)
+    }
+}

@@ -76,6 +76,7 @@ import app.fittrack.data.cap
 import app.fittrack.data.findExercises
 import app.fittrack.data.gearName
 import app.fittrack.data.letters
+import app.fittrack.data.planName
 import app.fittrack.data.nextLetter
 import app.fittrack.data.swapLift
 import kotlinx.coroutines.launch
@@ -120,7 +121,7 @@ fun LibraryScreen(d: AppData, snack: SnackbarHostState, mode: List<String>) {
     ScreenScaffold(
         when {
             swapId != null -> "Swap ${swapName ?: "exercise"}"
-            addLetter != null -> "Add to workout $addLetter"
+            addLetter != null -> "Add to " + planName(d.workout, addLetter)
             else -> "Exercises"
         },
         onBack = nav.pop, edgeToEdgeBottom = true, spacing = 2.dp,
@@ -212,7 +213,7 @@ fun ExerciseScreen(d: AppData, snack: SnackbarHostState, id: String, mode: List<
                         snack.undoable(ctx, "${e.n} in place of ${swapName ?: "the plan's exercise"}")
                     }
                 })
-                else BigButton(if (addLetter != null) "Add to workout $addLetter" else "Add to a workout", { adding = true })
+                else BigButton(if (addLetter != null) "Add to " + planName(d.workout, addLetter) else "Add to a workout", { adding = true })
             }
         }),
     ) {
@@ -277,7 +278,7 @@ fun ExerciseScreen(d: AppData, snack: SnackbarHostState, id: String, mode: List<
                 Store.update(ctx, undoable = true) { it.copy(workout = addCustom(it.workout, letter, ex.n, sets, reps, kg, ex.a, ex.id)) }
                 if (addLetter != null) nav.pop()
                 nav.pop()
-                snack.undoable(ctx, "Added ${ex.n} to workout $letter")
+                snack.undoable(ctx, "Added ${ex.n} to " + (Store.data.value?.workout?.let { planName(it, letter) } ?: "workout"))
             }
         }
     }
@@ -288,7 +289,7 @@ private fun AddToWorkoutDialog(d: AppData, name: String, fixed: String?, onDismi
     val w = d.workout
     val existing = letters(w)
     val options = existing + nextLetter(w)
-    var letter by remember { mutableStateOf(fixed ?: existing.first()) }
+    var letter by remember { mutableStateOf(fixed ?: existing.firstOrNull() ?: "A") }
     var sets by remember { mutableIntStateOf(3) }
     var reps by remember { mutableStateOf("10–12") }
     var kg by remember { mutableStateOf("") }
@@ -299,7 +300,7 @@ private fun AddToWorkoutDialog(d: AppData, name: String, fixed: String?, onDismi
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (fixed == null) {
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        options.forEach { l -> FilterChip(selected = letter == l, onClick = { letter = l }, label = { Text(if (l in existing) "Workout $l" else "New workout $l") }) }
+                        options.forEach { l -> FilterChip(selected = letter == l, onClick = { letter = l }, label = { Text(if (l in existing) planName(w, l) else "New workout") }) }
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {

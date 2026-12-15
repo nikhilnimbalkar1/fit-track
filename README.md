@@ -5,8 +5,9 @@ A personal Android app for a dumbbell-and-bench workout plan and a calorie track
 ## Layout
 
 Four tabs, as in current Android fitness apps:
-- **Today**: a home screen of cards: calories left, quick actions (log food, photo, weigh in), today's workout with the next move, water, weight trend, the coach's tip and the last 7 days.
+- **Today**: a home screen of cards: calories left, quick actions (log food, photo, activity, weigh in), today's workout with the next move, water, weight trend, the coach's tip and the last 7 days.
 - **Workout**, **Food** and **Progress**: each with a large title that collapses as you scroll and a date strip to move between days. Progress is split into Body, Strength and Food.
+- Food and training stay apart: the Food tab only logs food; walks, runs and other activities are logged on the Workout tab, in their own section and sheet.
 
 Your avatar at the top right opens **Profile**: your stats, body and goals, personal bests, and links to everything else. **Settings** is split into sections (Appearance, Notifications, Workouts, Food and water, Backup and restore, AI assistant, About), each on its own page.
 
@@ -15,7 +16,11 @@ Headings use Plus Jakarta Sans (SIL Open Font License, see `licenses/`).
 ## What it does
 
 **Workouts**
-- Workouts A and B alternate every day, each with a warm-up, supersets/tri-sets and an 8-minute finisher. You can add exercises or whole extra workouts (C, D…).
+- **Your own workouts**: start from the built-in A and B (warm-up, supersets/tri-sets, 8-minute finisher), then rename them, add new ones, add, remove, reorder or swap exercises, and set sets, reps and rest for each. Warm-up and finisher are per workout.
+- **Plan**: either rotate through the workouts every day, or fix them to weekdays (Mon Upper body, Wed Lower body, the rest rest days).
+- **Any workout, any day**: pick another workout for today from the picker, even on a rest day or after finishing one; the plan carries on the next day.
+- **One more set**: add an extra set to any exercise for today only, without changing the plan.
+- Warm-ups are cards like the exercises, and every card's thumbnail plays its animation.
 - Log reps and kg for every set. The next set is prefilled from your last set, or from the same set last time.
 - **Set timer**: start a stopwatch for each set; set times feed "average set time" per lift and "time under work" per workout in Progress.
 - **Big controls**: 56 dp steppers and 64 dp buttons in the "Up next" card, made to hit mid-set.
@@ -48,7 +53,7 @@ Requirements: JDK 17+ and the Android SDK (platform 35, build-tools 35).
 
 ```
 ./gradlew assembleRelease      # app/build/outputs/apk/release/app-release.apk
-./gradlew testDebugUnitTest    # 76 tests, including screen renders into app/build/shots
+./gradlew testDebugUnitTest    # 91 tests, including screen renders into app/build/shots
 ```
 
 To sign a release that installs over an existing copy, put the original `fittrack.jks` in `app/` and its password in `~/.gradle/gradle.properties` as `fittrack.keyPassword=…` (or the `FITTRACK_KEY_PASSWORD` environment variable). Neither is in git. Without them, the release is signed with the debug key, which can't update an app signed with the original key.

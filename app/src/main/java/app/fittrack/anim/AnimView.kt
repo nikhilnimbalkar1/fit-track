@@ -62,10 +62,11 @@ fun animColors(background: Color): AnimColors {
 
 /**
  * Plays [anim] in a loop. Tap to pause. With system animations off it starts paused.
- * [still] shows one fixed moment (0..1) instead, for thumbnails.
+ * [still] shows one fixed moment (0..1) instead. A thumbnail that isn't [interactive] plays without a pause control,
+ * so the card under it takes the tap; with system animations off it shows a still.
  */
 @Composable
-fun ExerciseAnimation(anim: Anim, background: Color, modifier: Modifier = Modifier, still: Float? = null, label: String = anim.name) {
+fun ExerciseAnimation(anim: Anim, background: Color, modifier: Modifier = Modifier, still: Float? = null, label: String = anim.name, interactive: Boolean = true) {
     val ctx = LocalContext.current
     val motionOff = remember { runCatching { Settings.Global.getFloat(ctx.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }.getOrDefault(false) }
     var playing by remember(anim.key) { mutableStateOf(still == null && !motionOff) }
@@ -83,10 +84,10 @@ fun ExerciseAnimation(anim: Anim, background: Color, modifier: Modifier = Modifi
         }
     }
     val colors = animColors(background)
-    val tappable = if (still == null) Modifier.clickable(role = Role.Button, onClickLabel = if (playing) "Pause" else "Play") { playing = !playing } else Modifier
+    val tappable = if (still == null && interactive) Modifier.clickable(role = Role.Button, onClickLabel = if (playing) "Pause" else "Play") { playing = !playing } else Modifier
     Box(modifier.then(tappable).semantics { contentDescription = "Animation of $label" }) {
         Canvas(Modifier.matchParentSize()) { drawAnim(anim, poseAt(anim, u), colors) }
-        if (still == null && !playing) {
+        if (still == null && !playing && interactive) {
             Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = colors.bell, modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp).size(28.dp))
         }
     }

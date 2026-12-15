@@ -104,7 +104,7 @@ import java.time.format.DateTimeFormatter
 import kotlin.math.abs
 import kotlin.math.min
 
-private fun timeOf(t: Long): String = if (t <= 0) "" else DateTimeFormatter.ofPattern("h:mm a").format(Instant.ofEpochMilli(t).atZone(ZoneId.systemDefault()))
+fun timeOf(t: Long): String = if (t <= 0) "" else DateTimeFormatter.ofPattern("h:mm a").format(Instant.ofEpochMilli(t).atZone(ZoneId.systemDefault()))
 
 @Composable
 fun FoodScreen(d: AppData, snack: SnackbarHostState, request: String?, onRequestHandled: () -> Unit) {
@@ -117,7 +117,6 @@ fun FoodScreen(d: AppData, snack: SnackbarHostState, request: String?, onRequest
     if (day > today) day = today
     var sheet by remember { mutableStateOf<String?>(null) }
     var foodDetail by remember { mutableStateOf<Food?>(null) }
-    var actDetail by remember { mutableStateOf<Activity?>(null) }
     var editQuick by remember { mutableStateOf(false) }
     var savingMeal by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(request) {
@@ -203,10 +202,9 @@ fun FoodScreen(d: AppData, snack: SnackbarHostState, request: String?, onRequest
             val list = log.food.filter { it.meal == m }.sortedBy { it.t }
             item(key = m) { MealCard(m, list, d, onAdd = { sheet = m }, onSave = if (list.size > 1) ({ savingMeal = m }) else null) { foodDetail = it } }
         }
-        item { WorkoutsCard(log.act, onOpen = { actDetail = it }, onAdd = { sheet = "workout" }) }
     }
 
-    sheet?.let { s -> AddSheet(d, day, s, scope, snack, onClose = { sheet = null }) }
+    sheet?.let { s -> FoodSheet(d, day, s, scope, snack, onClose = { sheet = null }) }
 
     savingMeal?.let { m ->
         var name by remember { mutableStateOf("My " + MEAL_NAMES.getValue(m).lowercase()) }
@@ -270,38 +268,6 @@ fun FoodScreen(d: AppData, snack: SnackbarHostState, request: String?, onRequest
                     foodDetail = null
                     save("Deleted ${e.name}") { it.withDay(day) { l -> l.copy(food = l.food.filter { x -> x.id != e.id }) } }
                 }) { Icon(Icons.Filled.Delete, contentDescription = null); Text(" Delete") }
-            },
-        )
-    }
-
-    actDetail?.let { a ->
-        AlertDialog(
-            onDismissRequest = { actDetail = null },
-            title = { Text(a.name) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("${fmt(a.kcal)} kcal burned", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                    Text(listOfNotNull(WORKOUT_TYPES[a.type]?.name, if (a.min > 0) "${a.min} min" else null, INTENSITY_NAMES[a.intensity], timeOf(a.t).ifEmpty { null }).joinToString(" · "))
-                    a.ex.forEach { x ->
-                        Row(Modifier.fillMaxWidth()) {
-                            Text(x.n, modifier = Modifier.weight(1f))
-                            Text(listOfNotNull(if (x.sets != null && x.reps != null) "${x.sets} × ${x.reps}" else x.sets?.let { "$it sets" }, x.kg?.let { "${kg1(it)} kg" }).joinToString(" · ").ifEmpty { "–" })
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    actDetail = null
-                    val copy = a.copy(id = newId(), t = System.currentTimeMillis(), src = "again")
-                    save("${a.name} · ${fmt(a.kcal)} kcal burned") { it.withDay(day) { l -> l.copy(act = l.act + copy) } }
-                }) { Text("Log again") }
-            },
-            dismissButton = {
-                TextButton(onClick = {
-                    actDetail = null
-                    save("Deleted ${a.name}") { it.withDay(day) { l -> l.copy(act = l.act.filter { x -> x.id != a.id }) } }
-                }) { Text("Delete") }
             },
         )
     }
@@ -435,29 +401,3 @@ private fun WaterCard(glasses: Int, goal: Int, glassMl: Int, onSet: (Int) -> Uni
     }
 }
 
-@Composable
-private fun WorkoutsCard(acts: List<Activity>, onOpen: (Activity) -> Unit, onAdd: () -> Unit) {
-    FitCard(padding = 16.dp) {
-        Column {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconBadge(Icons.Filled.LocalFireDepartment, tint = MaterialTheme.colorScheme.onTertiaryContainer, background = MaterialTheme.colorScheme.tertiaryContainer)
-                Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                    Text("Activity", style = MaterialTheme.typography.titleMedium)
-                    Text(if (acts.isEmpty()) "Walks, runs and workouts" else "${fmt(acts.sumOf { it.kcal })} kcal burned", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-            acts.sortedBy { it.t }.forEach { a ->
-                Row(Modifier.fillMaxWidth().clickable { onOpen(a) }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Filled.FitnessCenter, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
-                    Text(a.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = 8.dp))
-                    if (a.min > 0) Text("${a.min} min   ", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(fmt(a.kcal), fontWeight = FontWeight.Bold)
-                }
-            }
-            Row(Modifier.fillMaxWidth().clickable { onAdd() }.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Filled.Add, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
-                Text(if (acts.isEmpty()) "  Log a workout" else "  Add another workout", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
-            }
-        }
-    }
-}

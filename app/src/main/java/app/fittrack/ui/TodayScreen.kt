@@ -1,5 +1,9 @@
 package app.fittrack.ui
 
+import androidx.compose.material.icons.automirrored.filled.DirectionsRun
+import app.fittrack.data.nextLine
+import app.fittrack.data.isRestDay
+import app.fittrack.data.planName
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -107,6 +111,7 @@ fun TodayScreen(d: AppData, snack: SnackbarHostState) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 QuickAction("Log food", Icons.Filled.Add, Modifier.weight(1f)) { nav.food(mealNow()) }
                 QuickAction("Photo", Icons.Filled.PhotoCamera, Modifier.weight(1f)) { nav.food("camera") }
+                QuickAction("Activity", Icons.AutoMirrored.Filled.DirectionsRun, Modifier.weight(1f)) { nav.workout("activity") }
                 QuickAction("Weigh in", Icons.Filled.MonitorWeight, Modifier.weight(1f)) { nav.tab(TAB_PROGRESS) }
             }
         }
@@ -208,7 +213,8 @@ private fun WorkoutTodayCard(d: AppData, today: String, onOpen: () -> Unit) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconBadge(Icons.Filled.FitnessCenter)
             Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                Text(if (letter != null) "Workout $letter" else "Workout done", style = MaterialTheme.typography.titleMedium)
+                val rest = letter == null && isRestDay(w, today, today)
+                Text(if (letter != null) planName(w, letter) else if (rest) "Rest day" else "Workout done", style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(phase?.let { "Week ${it.week} · ${it.name}" } ?: "Today's plan", style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant)
             }
             if (days > 0) Pill("$days-day streak", c.tertiaryContainer, c.onTertiaryContainer, Icons.Filled.LocalFireDepartment)
@@ -216,7 +222,7 @@ private fun WorkoutTodayCard(d: AppData, today: String, onOpen: () -> Unit) {
         if (letter == null) {
             val s = w.sessions.lastOrNull { it.day == today }
             Text(
-                (if (s != null) "${s.minutes} min · ${s.sets} sets. " else "") + "Tomorrow: workout ${letterOn(w, Day.add(today, 1), today) ?: "A"}.",
+                (if (s != null) "${s.minutes} min · ${s.sets} sets. " else "") + (nextLine(w, today)?.let { "Next: $it." } ?: ""),
                 style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = 16.dp),
             )
             return@FitCard

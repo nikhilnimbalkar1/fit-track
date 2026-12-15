@@ -185,6 +185,28 @@ class ScreensTest {
     }
     @Test fun firstRun() = shot("22-first-run") { TodayScreen(AppData(), SnackbarHostState()) }
 
+    private fun planned(): AppData {
+        val d = sample()
+        var w = app.fittrack.data.materialize(d.workout)
+        w = app.fittrack.data.renamePlan(w, "A", "Upper body")
+        w = app.fittrack.data.renamePlan(w, "B", "Lower body")
+        val (w2, id) = app.fittrack.data.addPlan(w, "Push day")
+        w = app.fittrack.data.addCustom(w2, id, "Overhead press", 4, "6–8", 10.0, "shoulder_press", "Dumbbell_Shoulder_Press")
+        w = app.fittrack.data.addCustom(w, id, "Push-ups", 3, "12–15", 0.0, "push_up", "Pushups")
+        w = app.fittrack.data.setPlanWarmup(w, id, true)
+        return d.copy(workout = w.copy(scheduleOn = true, schedule = mapOf(1 to "A", 3 to "B", 5 to id, 6 to "A")))
+    }
+    @Test fun plan() = shot("27-plan") { app.fittrack.ui.PlanScreen(planned(), SnackbarHostState(), null) }
+    @Test fun planEditor() = shot("28-plan-editor") { app.fittrack.ui.PlanScreen(planned(), SnackbarHostState(), "C") }
+    @Test fun workoutRestDay() = shot("29-workout-rest-day", Settings(mode = "dark")) {
+        val d = planned()
+        WorkoutScreen(d.copy(workout = d.workout.copy(schedule = d.workout.schedule - app.fittrack.data.weekday(today), progress = emptyMap())), SnackbarHostState())
+    }
+    @Test fun workoutPicked() = shot("31-workout-picked") {
+        val d = planned()
+        WorkoutScreen(d.copy(workout = app.fittrack.data.pickWorkout(d.workout, "C", today)), SnackbarHostState())
+    }
+
     /** Every animation at three moments, drawn by the app's engine, to compare with the preview sheets. */
     @Test
     fun animationSheet() {

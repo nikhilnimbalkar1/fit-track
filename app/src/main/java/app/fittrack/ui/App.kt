@@ -84,7 +84,8 @@ const val TAB_PROGRESS = 3
 /**
  * Pages that open over the tabs, as plain strings so they survive rotation:
  * "profile", "goals", "coach", "settings", "settings/<section>", "report", "report/<monday>",
- * "library", "library/swap/<liftId>/<name>", "library/add/<letter>", "ex/<id>", "ex/<id>/swap/<liftId>/<name>", "ex/<id>/add/<letter>".
+ * "library", "library/swap/<liftId>/<name>", "library/add/<letter>", "ex/<id>", "ex/<id>/swap/<liftId>/<name>", "ex/<id>/add/<letter>",
+ * "plan" (saved workouts and the weekly schedule), "plan/<letter>" (one workout's editor).
  */
 class Nav(
     val push: (String) -> Unit,
@@ -92,11 +93,13 @@ class Nav(
     val tab: (Int) -> Unit,
     /** Opens the Food tab with its add sheet: "food", "camera", or a meal key. */
     val food: (String) -> Unit,
+    /** Opens the Workout tab; "activity" also opens the sheet for logging an activity. */
+    val workout: (String) -> Unit,
     /** Work that should finish even when the screen that started it closes (such as a snackbar after going back). */
     val scope: CoroutineScope,
 )
 
-val LocalNav = compositionLocalOf { Nav({}, {}, {}, {}, CoroutineScope(Dispatchers.Main)) }
+val LocalNav = compositionLocalOf { Nav({}, {}, {}, {}, {}, CoroutineScope(Dispatchers.Main)) }
 
 @Composable
 fun App(launches: MutableStateFlow<String?>) {
@@ -112,6 +115,7 @@ fun App(launches: MutableStateFlow<String?>) {
     var stack by rememberSaveable { mutableStateOf("") }
     val routes = stack.split('|').filter { it.isNotEmpty() }
     var foodRequest by remember { mutableStateOf<String?>(null) }
+    var workoutRequest by remember { mutableStateOf<String?>(null) }
     val launch by launches.collectAsStateWithLifecycle()
     val appScope = rememberCoroutineScope()
     val nav = remember {
@@ -120,6 +124,7 @@ fun App(launches: MutableStateFlow<String?>) {
             pop = { stack = stack.split('|').filter { it.isNotEmpty() }.dropLast(1).joinToString("|") },
             tab = { t -> stack = ""; tab = t },
             food = { req -> stack = ""; tab = TAB_FOOD; foodRequest = req },
+            workout = { req -> stack = ""; tab = TAB_WORKOUT; workoutRequest = req },
             scope = appScope,
         )
     }
@@ -161,7 +166,7 @@ fun App(launches: MutableStateFlow<String?>) {
                         AnimatedContent(tab, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "tab") { t ->
                             when (t) {
                                 TAB_TODAY -> TodayScreen(d, snack)
-                                TAB_WORKOUT -> WorkoutScreen(d, snack)
+                                TAB_WORKOUT -> WorkoutScreen(d, snack, workoutRequest, onRequestHandled = { workoutRequest = null })
                                 TAB_FOOD -> FoodScreen(d, snack, foodRequest, onRequestHandled = { foodRequest = null })
                                 else -> ProgressScreen(d, snack)
                             }
@@ -188,6 +193,7 @@ private fun Route(r: String, d: AppData, snack: SnackbarHostState) {
         "goals" -> GoalsScreen(d, snack)
         "coach" -> CoachScreen(d)
         "library" -> LibraryScreen(d, snack, mode = parts.drop(1))
+        "plan" -> PlanScreen(d, snack, parts.getOrNull(1))
         "ex" -> ExerciseScreen(d, snack, id = parts.getOrElse(1) { "" }, mode = parts.drop(2))
         "report" -> ReportScreen(d, parts.getOrNull(1))
         "settings" -> SettingsScreen(d, snack, section = parts.getOrNull(1))

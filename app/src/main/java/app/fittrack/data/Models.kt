@@ -102,6 +102,8 @@ data class Progress(
     val startedAt: Long? = null,
     /** Reps and kg of each done set, per lift. May be shorter than [sets] for sets ticked before v1.1. */
     val logs: Map<String, List<SetLog>> = emptyMap(),
+    /** Sets added for this session only, per lift. */
+    val extra: Map<String, Int> = emptyMap(),
 )
 
 @Serializable
@@ -114,6 +116,17 @@ data class Session(
     val t: Long,
     val lifts: List<LiftLog> = emptyList(),
     val week: Int? = null,
+)
+
+/** A saved workout: its exercises in order, and whether it has a warm-up and which finisher. */
+@Serializable
+data class WorkoutPlan(
+    val id: String,
+    val name: String = "",
+    val lifts: List<Lift> = emptyList(),
+    val warmup: Boolean = true,
+    /** Key into FINISHERS, or null for none. */
+    val finisher: String? = null,
 )
 
 /** Another exercise in place of one of the plan's. */
@@ -143,6 +156,15 @@ data class WorkoutState(
     val step: Double = 1.0,
     /** When the set now under way was started, for its time. */
     val setStart: Long? = null,
+    /** The person's saved workouts; null until they edit one (then A and B are copied in from the built-in plan). */
+    val plans: List<WorkoutPlan>? = null,
+    /** Follow [schedule] by weekday instead of rotating through the workouts every day. */
+    val scheduleOn: Boolean = false,
+    /** Weekday (1 = Monday … 7 = Sunday) to workout id; a missing day is a rest day. */
+    val schedule: Map<Int, String> = emptyMap(),
+    /** A workout chosen for [pickedDay], over the schedule or rotation. */
+    val picked: String? = null,
+    val pickedDay: String? = null,
 )
 
 @Serializable

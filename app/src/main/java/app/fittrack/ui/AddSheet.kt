@@ -157,23 +157,36 @@ private data class Estimate(val title: String, val items: List<EItem>, val tip: 
     }
 }
 
+/** The sheet for logging food: search, voice, photo, barcode and saved meals. [start] is "food", "camera" or a meal key. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AddSheet(d: AppData, day: String, start: String, scope: CoroutineScope, snack: SnackbarHostState, onClose: () -> Unit) {
+fun FoodSheet(d: AppData, day: String, start: String, scope: CoroutineScope, snack: SnackbarHostState, onClose: () -> Unit) {
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var tab by remember { mutableStateOf(if (start == "workout") "workout" else "food") }
     ModalBottomSheet(onDismissRequest = onClose, sheetState = state) {
         Column(
             Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                listOf("food" to "Food", "workout" to "Workout").forEachIndexed { i, (k, label) ->
-                    SegmentedButton(selected = tab == k, onClick = { tab = k }, shape = SegmentedButtonDefaults.itemShape(i, 2)) { Text(label) }
-                }
-            }
+            Text("Log food", style = MaterialTheme.typography.headlineSmall)
             if (day != Day.today()) Text("Logging for ${Day.label(day)}", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
-            if (tab == "food") FoodPane(d, day, start == "camera", start.takeIf { it in MEALS }, scope, snack, onClose) else WorkoutPane(d, day, scope, snack, onClose)
+            FoodPane(d, day, start == "camera", start.takeIf { it in MEALS }, scope, snack, onClose)
+        }
+    }
+}
+
+/** The sheet for logging an activity: a walk, a run, a sport or a workout done elsewhere. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ActivitySheet(d: AppData, day: String, scope: CoroutineScope, snack: SnackbarHostState, onClose: () -> Unit) {
+    val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(onDismissRequest = onClose, sheetState = state) {
+        Column(
+            Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 32.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text("Log activity", style = MaterialTheme.typography.headlineSmall)
+            Text(if (day != Day.today()) "For ${Day.label(day)}" else "Walks, runs, sports, or a workout outside the plan", color = if (day != Day.today()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+            ActivityPane(d, day, scope, snack, onClose)
         }
     }
 }
@@ -543,7 +556,7 @@ private fun EstimateView(d: AppData, day: String, e: Estimate, onChange: (Estima
 private data class ExRow(val n: String = "", val sets: String = "", val reps: String = "", val kg: String = "")
 
 @Composable
-private fun WorkoutPane(d: AppData, day: String, scope: CoroutineScope, snack: SnackbarHostState, onClose: () -> Unit) {
+private fun ActivityPane(d: AppData, day: String, scope: CoroutineScope, snack: SnackbarHostState, onClose: () -> Unit) {
     val ctx = LocalContext.current
     val local = rememberCoroutineScope()
     var type by remember { mutableStateOf("walk") }

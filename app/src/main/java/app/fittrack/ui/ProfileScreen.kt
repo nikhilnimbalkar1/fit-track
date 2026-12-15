@@ -106,7 +106,7 @@ fun ProfileScreen(d: AppData) {
                 row { ListRow(it, "Weekly report", "Food, training and weight, week by week", icon = Icons.Filled.Assessment, onClick = { nav.push("report") }) }
                 row { ListRow(it, "Exercise library", "870+ exercises with how-tos", icon = Icons.AutoMirrored.Filled.MenuBook, onClick = { nav.push("library") }) }
                 row { ListRow(it, "Backup and restore", d.settings.lastBackup?.let { "Last backup ${Day.label(it)}" } ?: "Keep a copy of your data", icon = Icons.Filled.Backup, onClick = { nav.push("settings/backup") }) }
-                row { ListRow(it, "About", "Version 1.2", icon = Icons.Filled.Info, onClick = { nav.push("settings/about") }) }
+                row { ListRow(it, "About", "Version 1.3", icon = Icons.Filled.Info, onClick = { nav.push("settings/about") }) }
             }
         }
     }

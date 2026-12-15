@@ -40,7 +40,12 @@ import app.fittrack.data.Tips
 import app.fittrack.data.Weigh
 import app.fittrack.data.WorkoutState
 import app.fittrack.data.weekStart
+import app.fittrack.ui.App
 import app.fittrack.ui.CoachScreen
+import app.fittrack.ui.ProfileScreen
+import app.fittrack.ui.TodayScreen
+import app.fittrack.data.Store
+import kotlinx.coroutines.flow.MutableStateFlow
 import app.fittrack.ui.ExerciseScreen
 import app.fittrack.ui.FitTheme
 import app.fittrack.ui.FoodScreen
@@ -98,7 +103,7 @@ class ScreensTest {
         val weights = (0..34 step 2).map { k -> Weigh(day(-34 + k), 93.0 - k * 0.055 + noise[k / 2 % noise.size]) }
         fun s(daysAgo: Int, letter: String, kg: Double, reps: Int) = Session(
             day(-daysAgo), letter, 50, 22, 4, now - daysAgo * 86_400_000L,
-            if (letter == "A") listOf(LiftLog("gs", "Goblet squat", List(4) { SetLog(reps, kg + 2) }), LiftLog("bp", "Flat bench press", List(4) { SetLog(reps - 1, kg) }))
+            if (letter == "A") listOf(LiftLog("gs", "Goblet squat", List(4) { SetLog(reps, kg + 2, 38 + daysAgo) }), LiftLog("bp", "Flat bench press", List(4) { SetLog(reps - 1, kg, 30 + daysAgo * 2) }))
             else listOf(LiftLog("rdl", "Romanian deadlift", List(4) { SetLog(reps, kg + 2) })),
             week = 2,
         )
@@ -107,7 +112,7 @@ class ScreensTest {
             weights = weights,
             regulars = listOf(Regular(20, "Greek yogurt", 120, 15, 8, 3), Regular(21, "Boiled eggs ×2", 156, 13, 1, 11)),
             meals = listOf(SavedMeal(30, "Usual breakfast", listOf(FoodItem("Poha", "", 270, 5, 43, 9), FoodItem("Chai with sugar", "", 90, 3, 13, 3)))),
-            profile = Profile(sex = "m", age = 31),
+            profile = Profile(name = "Sam Rao", sex = "m", age = 31),
             workout = WorkoutState(
                 letter = "A",
                 programStart = day(-10),
@@ -137,31 +142,48 @@ class ScreensTest {
         File(out, "$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
-    @Test fun workout() = shot("01-workout") { WorkoutScreen(sample(), SnackbarHostState()) }
-    @Test fun workoutRestDark() = shot("02-workout-rest-dark", Settings(theme = "forest", mode = "dark")) {
+    @Test fun app() {
+        runBlocking { Store.update(rule.activity) { sample() } }
+        shot("00-app-today") { App(MutableStateFlow(null)) }
+    }
+    @Test fun todayDark() = shot("01-today-dark", Settings(theme = "orange", mode = "dark")) { TodayScreen(sample(), SnackbarHostState()) }
+    @Test fun workout() = shot("02-workout") { WorkoutScreen(sample(), SnackbarHostState()) }
+    @Test fun workoutRestDark() = shot("03-workout-rest-dark", Settings(theme = "forest", mode = "dark")) {
         val d = sample()
         WorkoutScreen(d.copy(workout = d.workout.copy(restEnd = now + 75_000, restLabel = "Flat bench press, set 3 of 4")), SnackbarHostState())
     }
-    @Test fun workoutDeload() = shot("03-workout-deload", Settings(theme = "ocean")) {
+    @Test fun workoutSetTimer() = shot("23-workout-set-timer") {
+        val d = sample()
+        WorkoutScreen(d.copy(workout = d.workout.copy(setStart = now - 34_000)), SnackbarHostState())
+    }
+    @Test fun progressStrength() = shot("24-progress-strength") { ProgressScreen(sample(), SnackbarHostState(), "strength") }
+    @Test fun settingsWorkouts() = shot("25-settings-workouts") { SettingsScreen(sample(), SnackbarHostState(), "workouts") }
+    @Test fun settingsAi() = shot("26-settings-ai") { SettingsScreen(sample(), SnackbarHostState(), "ai") }
+    @Test fun workoutDeload() = shot("04-workout-deload", Settings(theme = "ocean")) {
         val d = sample()
         WorkoutScreen(d.copy(workout = d.workout.copy(programStart = day(-23), progress = emptyMap(), letter = "B")), SnackbarHostState())
     }
-    @Test fun workoutDone() = shot("04-workout-done") {
+    @Test fun food() = shot("05-food") { FoodScreen(sample(), SnackbarHostState(), null, {}) }
+    @Test fun foodDark() = shot("06-food-dark", Settings(theme = "berry", mode = "dark", black = true)) { FoodScreen(sample(), SnackbarHostState(), null, {}) }
+    @Test fun progress() = shot("07-progress") { ProgressScreen(sample(), SnackbarHostState()) }
+    @Test fun profile() = shot("08-profile") { ProfileScreen(sample()) }
+    @Test fun profileDark() = shot("09-profile-dark", Settings(theme = "slate", mode = "dark")) { ProfileScreen(sample()) }
+    @Test fun goals() = shot("10-goals") { GoalsScreen(sample(), SnackbarHostState()) }
+    @Test fun settings() = shot("11-settings") { SettingsScreen(sample(), SnackbarHostState(), null) }
+    @Test fun settingsAppearance() = shot("12-settings-appearance") { SettingsScreen(sample(), SnackbarHostState(), "appearance") }
+    @Test fun settingsNotifications() = shot("13-settings-notifications", Settings(mode = "dark")) { SettingsScreen(sample().let { it.copy(settings = it.settings.copy(remindMeals = true, remindWater = true)) }, SnackbarHostState(), "notifications") }
+    @Test fun settingsFood() = shot("14-settings-food") { SettingsScreen(sample(), SnackbarHostState(), "food") }
+    @Test fun settingsBackup() = shot("15-settings-backup") { SettingsScreen(sample(), SnackbarHostState(), "backup") }
+    @Test fun settingsAbout() = shot("16-settings-about") { SettingsScreen(sample(), SnackbarHostState(), "about") }
+    @Test fun library() = shot("17-library") { LibraryScreen(sample(), SnackbarHostState(), emptyList()) }
+    @Test fun exercise() = shot("18-exercise") { ExerciseScreen(sample(), SnackbarHostState(), "Dumbbell_Bench_Press", listOf("swap", "bp", "Flat bench press")) }
+    @Test fun report() = shot("19-report") { ReportScreen(sample(), weekStart(day(-7))) }
+    @Test fun coach() = shot("20-coach") { CoachScreen(sample()) }
+    @Test fun workoutDone() = shot("21-workout-done") {
         val d = sample()
         WorkoutScreen(d.copy(workout = d.workout.copy(letter = "B", due = day(1), progress = emptyMap(), sessions = d.workout.sessions + Session(today, "A", 51, 23, 5, now))), SnackbarHostState())
     }
-    @Test fun library() = shot("05-library") { LibraryScreen(sample(), SnackbarHostState(), emptyList()) }
-    @Test fun librarySwap() = shot("06-library-swap", Settings(theme = "berry", mode = "dark", black = true)) { LibraryScreen(sample(), SnackbarHostState(), listOf("swap", "bp", "Flat bench press")) }
-    @Test fun exercise() = shot("07-exercise") { ExerciseScreen(sample(), SnackbarHostState(), "Dumbbell_Bench_Press", emptyList()) }
-    @Test fun exerciseNoAnim() = shot("08-exercise-swap", Settings(mode = "dark")) { ExerciseScreen(sample(), SnackbarHostState(), "Dumbbell_Floor_Press", listOf("swap", "bp", "Flat bench press")) }
-    @Test fun food() = shot("09-food") { FoodScreen(sample(), SnackbarHostState(), null, {}, {}) }
-    @Test fun foodDark() = shot("10-food-dark", Settings(theme = "orange", mode = "dark")) { FoodScreen(sample(), SnackbarHostState(), null, {}, {}) }
-    @Test fun progress() = shot("11-progress") { ProgressScreen(sample(), SnackbarHostState()) }
-    @Test fun report() = shot("12-report") { ReportScreen(sample(), weekStart(day(-7))) }
-    @Test fun settings() = shot("13-settings") { SettingsScreen(sample().let { it.copy(settings = it.settings.copy(remindMeals = true, remindWater = true)) }, SnackbarHostState()) }
-    @Test fun goals() = shot("14-goals") { GoalsScreen(sample(), SnackbarHostState()) }
-    @Test fun coach() = shot("15-coach", Settings(theme = "slate")) { CoachScreen(sample()) {} }
-    @Test fun firstRun() = shot("16-first-run") { WorkoutScreen(AppData(), SnackbarHostState()) }
+    @Test fun firstRun() = shot("22-first-run") { TodayScreen(AppData(), SnackbarHostState()) }
 
     /** Every animation at three moments, drawn by the app's engine, to compare with the preview sheets. */
     @Test
@@ -184,6 +206,6 @@ class ScreensTest {
             }
         }
         val out = File("build/shots").apply { mkdirs() }
-        File(out, "20-animations.png").outputStream().use { img.asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it) }
+        File(out, "30-animations.png").outputStream().use { img.asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 }

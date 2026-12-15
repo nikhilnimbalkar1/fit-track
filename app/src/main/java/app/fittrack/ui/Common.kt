@@ -15,6 +15,15 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.Dp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -46,13 +55,39 @@ fun DayNav(label: String, canBack: Boolean, canForward: Boolean, onBack: () -> U
     }
 }
 
+/** Minus, value, plus: 48 dp buttons so they're easy to hit mid-workout. */
 @Composable
 fun Stepper(value: String, onMinus: () -> Unit, onPlus: () -> Unit, what: String, minusEnabled: Boolean = true) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        FilledTonalIconButton(onClick = onMinus, enabled = minusEnabled, modifier = Modifier.size(36.dp)) { Icon(Icons.Filled.Remove, contentDescription = "Less $what") }
-        Text(value, modifier = Modifier.widthIn(min = 64.dp), textAlign = TextAlign.Center, fontWeight = FontWeight.SemiBold)
-        FilledTonalIconButton(onClick = onPlus, modifier = Modifier.size(36.dp)) { Icon(Icons.Filled.Add, contentDescription = "More $what") }
+        FilledTonalIconButton(onClick = onMinus, enabled = minusEnabled, modifier = Modifier.size(48.dp)) { Icon(Icons.Filled.Remove, contentDescription = "Less $what") }
+        Text(value, modifier = Modifier.widthIn(min = 72.dp), textAlign = TextAlign.Center, style = MaterialTheme.typography.titleLarge, maxLines = 1)
+        FilledTonalIconButton(onClick = onPlus, modifier = Modifier.size(48.dp)) { Icon(Icons.Filled.Add, contentDescription = "More $what") }
     }
+}
+
+/** A label, then a big value between big round buttons: for reps and kg during a set. */
+@Composable
+fun BigStepper(label: String, value: String, onMinus: () -> Unit, onPlus: () -> Unit, modifier: Modifier = Modifier, minusEnabled: Boolean = true) {
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(label.uppercase(), style = MaterialTheme.typography.titleSmall, color = LocalContentColor.current.copy(alpha = 0.8f), modifier = Modifier.weight(1f))
+        FilledTonalIconButton(onClick = onMinus, enabled = minusEnabled, modifier = Modifier.size(56.dp)) { Icon(Icons.Filled.Remove, contentDescription = "Less ${label.lowercase()}", modifier = Modifier.size(28.dp)) }
+        Text(value, modifier = Modifier.widthIn(min = 88.dp), textAlign = TextAlign.Center, style = MaterialTheme.typography.headlineLarge, maxLines = 1)
+        FilledTonalIconButton(onClick = onPlus, modifier = Modifier.size(56.dp)) { Icon(Icons.Filled.Add, contentDescription = "More ${label.lowercase()}", modifier = Modifier.size(28.dp)) }
+    }
+}
+
+/** A full-width, tall pill: the one main action of a card or page. */
+@Composable
+fun BigButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, icon: ImageVector? = null, enabled: Boolean = true, tonal: Boolean = false, height: Dp = 64.dp) {
+    val content: @Composable RowScope.() -> Unit = {
+        if (icon != null) {
+            Icon(icon, contentDescription = null, modifier = Modifier.size(26.dp))
+            Spacer(Modifier.width(10.dp))
+        }
+        Text(text, style = MaterialTheme.typography.titleMedium, maxLines = 1)
+    }
+    if (tonal) FilledTonalButton(onClick = onClick, enabled = enabled, modifier = modifier.fillMaxWidth().height(height), shape = CircleShape, content = content)
+    else Button(onClick = onClick, enabled = enabled, modifier = modifier.fillMaxWidth().height(height), shape = CircleShape, content = content)
 }
 
 @Composable

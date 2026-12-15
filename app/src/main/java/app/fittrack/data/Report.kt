@@ -22,6 +22,8 @@ data class WeekReport(
     val trendEnd: Double?,
     val waterAvg: Double,
     val waterGoal: Int,
+    /** Seconds of timed sets. */
+    val workSec: Int = 0,
 ) {
     /** From the rounded start and end, so it matches the numbers shown. */
     val trendChange: Double? get() = if (trendStart != null && trendEnd != null) ((trendEnd * 10).roundToInt() - (trendStart * 10).roundToInt()) / 10.0 else null
@@ -66,6 +68,7 @@ fun weekReport(d: AppData, start: String, today: String = Day.today()): WeekRepo
         trendEnd = tr.lastOrNull { it.day <= end }?.kg,
         waterAvg = if (waterDays.isEmpty()) 0.0 else waterDays.sumOf { dayLog(d, it).water }.toDouble() / days.size,
         waterGoal = d.settings.waterGoal,
+        workSec = sessions.sumOf { workSeconds(it) },
     )
 }
 

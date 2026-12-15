@@ -93,3 +93,21 @@ fun readyForMore(l: Lift, logs: List<SetLog>): Boolean {
     if (l.kg <= 0 || l.load != null || logs.size < l.sets) return false
     return logs.take(l.sets).all { it.reps >= top && it.kg >= l.kg - 1e-9 }
 }
+
+/** Seconds spent in timed sets during a session. */
+fun workSeconds(s: Session): Int = s.lifts.sumOf { l -> l.sets.sumOf { it.sec ?: 0 } }
+
+/** Minutes of timed work per session, oldest first, for sessions that were timed. */
+fun workSeries(sessions: List<Session>): List<Pair<String, Double>> =
+    sessions.mapNotNull { s -> workSeconds(s).takeIf { it > 0 }?.let { s.day to it / 60.0 } }
+
+/** Average length of a timed set of one lift in a session; null if none were timed. */
+fun avgSetSeconds(s: Session, liftId: String): Int? =
+    s.lifts.firstOrNull { it.id == liftId }?.sets?.mapNotNull { it.sec }?.takeIf { it.isNotEmpty() }?.average()?.roundToInt()
+
+/** Each session's average set time for one lift, oldest first. */
+fun setTimeSeries(sessions: List<Session>, liftId: String): List<Pair<String, Double>> =
+    sessions.mapNotNull { s -> avgSetSeconds(s, liftId)?.let { s.day to it.toDouble() } }
+
+/** "0:42", "1:05". */
+fun mmss(sec: Int): String = "${sec / 60}:${(sec % 60).toString().padStart(2, '0')}"

@@ -7,6 +7,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -68,6 +73,9 @@ import app.fittrack.data.bests
 import app.fittrack.data.loggedLifts
 import app.fittrack.data.reportLine
 import app.fittrack.data.strengthSeries
+import app.fittrack.data.setTimeSeries
+import app.fittrack.data.workSeries
+import app.fittrack.data.mmss
 import app.fittrack.data.Day
 import app.fittrack.data.Store
 import app.fittrack.data.Weigh
@@ -89,7 +97,7 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 
 @Composable
-fun ProgressScreen(d: AppData, snack: SnackbarHostState) {
+fun ProgressScreen(d: AppData, snack: SnackbarHostState, start: String = "body") {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val today = Day.today()
@@ -109,128 +117,165 @@ fun ProgressScreen(d: AppData, snack: SnackbarHostState) {
     val rate = trendRate(tr, today)
     val report = remember(d, today) { weekReport(d, weekStart(today), today) }
 
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item { Text("Progress", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold) }
+    var section by rememberSaveable { mutableStateOf(start) }
+    ScreenScaffold("Progress", actions = { ProfileAction(d) }) {
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Stat("Now", "${kg1(cur)} kg", Modifier.weight(1f), highlight = true)
-                    Stat(
-                        "Trend" + (rate?.let { " · " + (if (it > 0.005) "+" else if (it < -0.005) "−" else "±") + dec2((kotlin.math.abs(it) * 100).roundToInt() / 100.0) + "/wk" } ?: ""),
-                        tr.lastOrNull()?.let { "${kg1((it.kg * 10).roundToInt() / 10.0)} kg" } ?: "–", Modifier.weight(1f),
-                    )
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Stat("Lost", (if (lost < 0) "+" else "") + "${kg1(kotlin.math.abs((lost * 10).roundToInt() / 10.0))} kg", Modifier.weight(1f))
-                    Stat("Goal by", if (toGo > 0) Day.monthYear(eta) else "Done", Modifier.weight(1f))
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                val opts = listOf("body" to "Body", "strength" to "Strength", "food" to "Food")
+                opts.forEachIndexed { i, (k, label) ->
+                    SegmentedButton(selected = section == k, onClick = { section = k }, shape = SegmentedButtonDefaults.itemShape(i, opts.size)) { Text(label) }
                 }
             }
         }
-        item {
-            OutlinedCard(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp)) {
-                    LinearProgressIndicator(progress = { (pct / 100).toFloat() }, modifier = Modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(5.dp)), drawStopIndicator = {})
-                    Text("${pct.roundToInt()}% of ${kg1(p.startKg)} → ${kg1(p.goalKg)} kg" + if (toGo > 0) " · ${kg1((toGo * 10).roundToInt() / 10.0)} kg and ${ceil(weeks).toInt()} weeks to go" else "", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 8.dp))
+        when (section) {
+            "body" -> {
+                item {
+                    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        StatTile("Trend", tr.lastOrNull()?.let { "${kg1((it.kg * 10).roundToInt() / 10.0)} kg" } ?: "${kg1(cur)} kg", Modifier.weight(1f).fillMaxHeight(), highlight = true,
+                            note = rate?.let { (if (it > 0.005) "+" else if (it < -0.005) "−" else "±") + dec2((kotlin.math.abs(it) * 100).roundToInt() / 100.0) + " kg a week" } ?: "Last weigh-in ${kg1(cur)} kg")
+                        StatTile(if (lost < 0) "Gained" else "Lost", "${kg1(kotlin.math.abs((lost * 10).roundToInt() / 10.0))} kg", Modifier.weight(1f).fillMaxHeight(), note = "since ${kg1(p.startKg)} kg")
+                    }
                 }
-            }
-        }
-        item {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedTextField(
-                    kgText, { kgText = decimal(it, 5); kgError = null },
-                    label = { Text("Today's weight, kg") }, singleLine = true,
-                    isError = kgError != null, supportingText = kgError?.let { { Text(it) } },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    modifier = Modifier.weight(1f),
-                )
-                Button(onClick = {
-                    val kg = kgText.toDoubleOrNull()?.let { (it * 10).roundToInt() / 10.0 }
-                    if (kg == null || kg <= 25 || kg >= 350) {
-                        kgError = "Enter a weight in kg"
-                    } else {
-                        kgText = ""
-                        scope.launch {
-                            Store.update(ctx, undoable = true) { it.copy(weights = it.weights.filter { w -> w.day != today } + Weigh(today, kg)) }
-                            snack.undoable(ctx, "Logged ${kg1(kg)} kg")
+                item {
+                    FitCard {
+                        Row(verticalAlignment = Alignment.Bottom) {
+                            Text("${pct.roundToInt()}%", style = MaterialTheme.typography.headlineMedium)
+                            Text("  of the way to ${kg1(p.goalKg)} kg", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 4.dp))
+                        }
+                        LinearProgressIndicator(progress = { (pct / 100).toFloat() }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp).height(10.dp).clip(CircleShape), trackColor = MaterialTheme.colorScheme.surfaceContainerHighest, drawStopIndicator = {})
+                        Text(
+                            if (toGo > 0) "${kg1((toGo * 10).roundToInt() / 10.0)} kg to go · about ${ceil(weeks).toInt()} weeks, by ${Day.monthYear(eta)}" else "Goal reached",
+                            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 10.dp),
+                        )
+                    }
+                }
+                item {
+                    FitCard(padding = 16.dp) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            OutlinedTextField(
+                                kgText, { kgText = decimal(it, 5); kgError = null },
+                                label = { Text("Today's weight, kg") }, singleLine = true,
+                                isError = kgError != null, supportingText = kgError?.let { { Text(it) } },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                modifier = Modifier.weight(1f),
+                            )
+                            Button(onClick = {
+                                val kg = kgText.toDoubleOrNull()?.let { (it * 10).roundToInt() / 10.0 }
+                                if (kg == null || kg <= 25 || kg >= 350) {
+                                    kgError = "Enter a weight in kg"
+                                } else {
+                                    kgText = ""
+                                    scope.launch {
+                                        Store.update(ctx, undoable = true) { it.copy(weights = it.weights.filter { w -> w.day != today } + Weigh(today, kg)) }
+                                        snack.undoable(ctx, "Logged ${kg1(kg)} kg")
+                                    }
+                                }
+                            }, modifier = Modifier.height(56.dp)) { Text("Log") }
                         }
                     }
-                }) { Text("Log") }
-            }
-        }
-        item {
-            OutlinedCard(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp)) {
-                    Text("Weight", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    WeightChart(d.weights, tr, p.goalKg, p.rate, p.startKg, today)
-                    if (d.weights.size >= 2) Text("Dots are weigh-ins; the line is the trend, which smooths out day-to-day water swings.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-            }
-        }
-        item { WeekCard(report) { nav.push("report") } }
-        item { StrengthCard(d.workout.sessions) }
-        item {
-            OutlinedCard(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Last 7 days", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    val vals = week.map { totals(dayLog(d, it).food).kcal }
-                    val scale = max(pl.kcal * 1.3, (vals.maxOrNull() ?: 0).toDouble())
-                    week.forEachIndexed { i, day ->
-                        val over = vals[i] > target(d, day, pl)
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(Day.weekday(day), modifier = Modifier.width(40.dp))
-                            Box(Modifier.weight(1f).height(18.dp).clip(RoundedCornerShape(6.dp)).background(MaterialTheme.colorScheme.surfaceVariant)) {
-                                if (vals[i] > 0) Box(Modifier.fillMaxHeight().fillMaxWidth((vals[i] / scale).toFloat().coerceIn(0f, 1f)).clip(RoundedCornerShape(6.dp)).background(if (over) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary))
-                            }
-                            Text(if (vals[i] > 0) fmt(vals[i]) else "–", textAlign = TextAlign.End, fontWeight = FontWeight.SemiBold, modifier = Modifier.width(60.dp))
-                        }
+                item {
+                    FitCard {
+                        Text("Weight", style = MaterialTheme.typography.titleMedium)
+                        WeightChart(d.weights, tr, p.goalKg, p.rate, p.startKg, today)
+                        if (d.weights.size >= 2) Text("Dots are weigh-ins; the line is the trend, which smooths out day-to-day water swings.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    val logged = vals.filter { it > 0 }
-                    Text(
-                        if (logged.isNotEmpty()) "Average ${fmt(logged.average())} kcal · target ${fmt(pl.kcal)}" else "Target ${fmt(pl.kcal)} kcal",
-                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
                 }
-            }
-        }
-        item {
-            OutlinedCard(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp)) {
-                    Text("Workouts · last 7 days", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    val acts = week.map { dayLog(d, it).act }
-                    Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Stat("Sessions", "${acts.sumOf { it.size }}", Modifier.weight(1f))
-                        Stat("Minutes", fmt(acts.sumOf { l -> l.sumOf { it.min } }), Modifier.weight(1f))
-                        Stat("Burned", fmt(acts.sumOf { l -> l.sumOf { it.kcal } }), Modifier.weight(1f))
-                    }
-                    Row(Modifier.fillMaxWidth().padding(top = 12.dp)) {
-                        week.forEachIndexed { i, day ->
-                            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text(Day.initial(day), style = MaterialTheme.typography.labelMedium)
-                                Box(
-                                    Modifier.padding(top = 4.dp).size(24.dp).clip(CircleShape)
-                                        .background(if (acts[i].isNotEmpty()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant),
-                                )
-                                val m = acts[i].sumOf { it.min }
-                                Text(if (m > 0) "${m}m" else "", style = MaterialTheme.typography.labelSmall)
+                val ws = d.weights.sortedByDescending { it.day }.take(10)
+                if (ws.isNotEmpty()) {
+                    item { Header("Weigh-ins") }
+                    item {
+                        Group {
+                            ws.forEach { w ->
+                                row {
+                                    ListRow(it, "${kg1(w.kg)} kg", Day.label(w.day, today), trailing = {
+                                        IconButton(onClick = {
+                                            scope.launch {
+                                                Store.update(ctx, undoable = true) { x -> x.copy(weights = x.weights.filter { y -> y.day != w.day }) }
+                                                snack.undoable(ctx, "Weigh-in deleted")
+                                            }
+                                        }) { Icon(Icons.Filled.Delete, contentDescription = "Delete weigh-in of ${Day.label(w.day, today)}") }
+                                    })
+                                }
                             }
                         }
                     }
                 }
             }
-        }
-        val ws = d.weights.sortedByDescending { it.day }
-        if (ws.isNotEmpty()) {
-            item { SectionTitle("Weigh-ins") }
-            items(ws, key = { it.day }) { w ->
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(Day.label(w.day, today) + if (Day.between(w.day, today) > 1) "" else "", modifier = Modifier.weight(1f))
-                    Text("${kg1(w.kg)} kg", fontWeight = FontWeight.SemiBold)
-                    IconButton(onClick = {
-                        scope.launch {
-                            Store.update(ctx, undoable = true) { it.copy(weights = it.weights.filter { x -> x.day != w.day }) }
-                            snack.undoable(ctx, "Weigh-in deleted")
+            "strength" -> {
+                item { StrengthCard(d.workout.sessions) }
+                val work = workSeries(d.workout.sessions)
+                if (work.isNotEmpty()) {
+                    item {
+                        FitCard {
+                            Text("Time under work", style = MaterialTheme.typography.titleMedium)
+                            Text("Minutes spent in timed sets each workout", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            if (work.size >= 2) LineChart(work)
+                            Text("Last workout ${mmss((work.last().second * 60).roundToInt())} · average ${mmss((work.map { it.second }.average() * 60).roundToInt())}", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
                         }
-                    }) { Icon(Icons.Filled.Delete, contentDescription = "Delete weigh-in of ${Day.label(w.day, today)}") }
+                    }
+                }
+                val top = bests(d.workout.sessions).values.sortedByDescending { it.e1rm }
+                if (top.isNotEmpty()) {
+                    item { Header("Personal bests") }
+                    item {
+                        Group {
+                            top.forEach { b ->
+                                row { ListRow(it, b.name, "${setText(b.set)} · ${Day.short(b.day)}", icon = Icons.Filled.EmojiEvents, iconTint = MaterialTheme.colorScheme.onTertiaryContainer, iconBg = MaterialTheme.colorScheme.tertiaryContainer, trailing = { Text("${kg1((b.e1rm * 10).roundToInt() / 10.0)} kg", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary) }) }
+                            }
+                        }
+                    }
+                }
+                item {
+                    FitCard {
+                        Text("Activity · last 7 days", style = MaterialTheme.typography.titleMedium)
+                        val acts = week.map { dayLog(d, it).act }
+                        Row(Modifier.fillMaxWidth().padding(top = 12.dp).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            StatTile("Sessions", "${acts.sumOf { it.size }}", Modifier.weight(1f).fillMaxHeight())
+                            StatTile("Minutes", fmt(acts.sumOf { l -> l.sumOf { it.min } }), Modifier.weight(1f).fillMaxHeight())
+                            StatTile("Burned", fmt(acts.sumOf { l -> l.sumOf { it.kcal } }), Modifier.weight(1f).fillMaxHeight())
+                        }
+                        Row(Modifier.fillMaxWidth().padding(top = 12.dp)) {
+                            week.forEachIndexed { i, day ->
+                                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text(Day.initial(day), style = MaterialTheme.typography.labelMedium)
+                                    Box(
+                                        Modifier.padding(top = 4.dp).size(26.dp).clip(CircleShape)
+                                            .background(if (acts[i].isNotEmpty()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest),
+                                    )
+                                    val m = acts[i].sumOf { it.min }
+                                    Text(if (m > 0) "${m}m" else "", style = MaterialTheme.typography.labelSmall)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            else -> {
+                item { WeekCard(report) { nav.push("report") } }
+                item {
+                    FitCard {
+                        Text("Last 7 days", style = MaterialTheme.typography.titleMedium)
+                        val vals = week.map { totals(dayLog(d, it).food).kcal }
+                        val scale = max(pl.kcal * 1.3, (vals.maxOrNull() ?: 0).toDouble())
+                        Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            week.forEachIndexed { i, day ->
+                                val over = vals[i] > target(d, day, pl)
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(Day.weekday(day), modifier = Modifier.width(40.dp))
+                                    Box(Modifier.weight(1f).height(18.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHighest)) {
+                                        if (vals[i] > 0) Box(Modifier.fillMaxHeight().fillMaxWidth((vals[i] / scale).toFloat().coerceIn(0f, 1f)).clip(CircleShape).background(if (over) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary))
+                                    }
+                                    Text(if (vals[i] > 0) fmt(vals[i]) else "–", textAlign = TextAlign.End, style = MaterialTheme.typography.titleSmall, modifier = Modifier.width(60.dp))
+                                }
+                            }
+                        }
+                        val logged = vals.filter { it > 0 }
+                        Text(
+                            if (logged.isNotEmpty()) "Average ${fmt(logged.average())} kcal · target ${fmt(pl.kcal)}" else "Target ${fmt(pl.kcal)} kcal",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp),
+                        )
+                    }
                 }
             }
         }
@@ -309,13 +354,13 @@ private fun WeightChart(points: List<Weigh>, tr: List<Weigh>, goal: Double, rate
 
 @Composable
 private fun WeekCard(r: WeekReport, onOpen: () -> Unit) {
-    OutlinedCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    FitCard {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("This week", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                Text("This week", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                 TextButton(onClick = onOpen) { Text("Weekly report") }
             }
-            Text(reportLine(r).ifEmpty { "Nothing logged yet this week." })
+            Text(reportLine(r).ifEmpty { "Nothing logged yet this week." }, style = MaterialTheme.typography.bodyLarge)
             if (r.daysLogged > 0) Text("On target ${r.onTarget} of ${r.daysLogged} days · protein ${r.avgProtein} of ${r.proteinTarget} g a day", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
@@ -326,9 +371,9 @@ private fun StrengthCard(sessions: List<Session>) {
     val lifts = remember(sessions) { loggedLifts(sessions) }
     var pick by rememberSaveable { mutableStateOf<String?>(null) }
     val id = pick?.takeIf { p -> lifts.any { it.first == p } } ?: lifts.firstOrNull()?.first
-    OutlinedCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Strength", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+    FitCard {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Strength", style = MaterialTheme.typography.titleMedium)
             if (id == null) {
                 Text("Log reps and weights in your workouts and each lift's strength shows here.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 return@Column
@@ -339,6 +384,15 @@ private fun StrengthCard(sessions: List<Session>) {
             val series = remember(sessions, id) { strengthSeries(sessions, id) }
             val best = remember(sessions) { bests(sessions) }[id]
             if (series.size >= 2) LineChart(series) else Text("One more session of this lift draws the line.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val times = remember(sessions, id) { setTimeSeries(sessions, id) }
+            if (times.isNotEmpty()) {
+                Text("Average set time", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
+                if (times.size >= 2) LineChart(times, label = { mmss(it.toInt()) })
+                Text(
+                    "Last time ${mmss(times.last().second.toInt())} a set" + if (times.size >= 2) ", first ${mmss(times.first().second.toInt())}. Slower sets at the same weight and reps mean more time under tension." else ".",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             if (best != null) {
                 Text("Best set: ${setText(best.set)} on ${Day.short(best.day)}", fontWeight = FontWeight.SemiBold)
                 Text("Estimated one-rep max ${kg1((best.e1rm * 10).roundToInt() / 10.0)} kg. The line shows each session's best estimate.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -347,9 +401,9 @@ private fun StrengthCard(sessions: List<Session>) {
     }
 }
 
-/** A plain line over time, for the strength chart. */
+/** A plain line over time, for the strength and time charts. */
 @Composable
-fun LineChart(points: List<Pair<String, Double>>) {
+fun LineChart(points: List<Pair<String, Double>>, label: (Double) -> String = { it.toInt().toString() }) {
     val measurer = rememberTextMeasurer()
     val line = MaterialTheme.colorScheme.primary
     val grid = MaterialTheme.colorScheme.outlineVariant
@@ -368,7 +422,7 @@ fun LineChart(points: List<Pair<String, Double>>) {
         var v = lo
         while (v <= hi) {
             drawLine(grid, Offset(left, y(v)), Offset(size.width, y(v)), 1f)
-            drawText(measurer, v.toInt().toString(), Offset(0f, y(v) - 8.dp.toPx()), small)
+            drawText(measurer, label(v), Offset(0f, y(v) - 8.dp.toPx()), small)
             v += step
         }
         val path = Path()

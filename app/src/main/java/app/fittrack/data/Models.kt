@@ -53,6 +53,7 @@ data class Weigh(val day: String, val kg: Double)
 /** The page's "About you" and goals. */
 @Serializable
 data class Profile(
+    val name: String = "",
     val sex: String = "",
     val age: Int? = null,
     val heightCm: Double = 180.3,
@@ -83,9 +84,9 @@ data class Lift(
     val load: Double? = null,
 )
 
-/** One logged set. */
+/** One logged set; [sec] is how long the set took, when it was timed. */
 @Serializable
-data class SetLog(val reps: Int, val kg: Double)
+data class SetLog(val reps: Int, val kg: Double, val sec: Int? = null)
 
 @Serializable
 data class LiftLog(val id: String, val name: String, val sets: List<SetLog>)
@@ -140,6 +141,8 @@ data class WorkoutState(
     val programOn: Boolean = true,
     /** The smallest weight jump the person's dumbbells allow. */
     val step: Double = 1.0,
+    /** When the set now under way was started, for its time. */
+    val setStart: Long? = null,
 )
 
 @Serializable
@@ -167,6 +170,10 @@ data class Settings(
     val remindReport: Boolean = false,
     val backupUri: String? = null,
     val lastBackup: String? = null,
+    /** Time each set with a stopwatch. */
+    val timeSets: Boolean = true,
+    /** Keep the screen awake while a set, rest or finisher timer runs. */
+    val keepScreenOn: Boolean = true,
 )
 
 @Serializable
@@ -182,6 +189,9 @@ data class AppData(
     val model: String = DEFAULT_MODEL,
     val meals: List<SavedMeal> = emptyList(),
     val settings: Settings = Settings(),
+    /** Tried when the main model is overloaded or out of quota. */
+    val fallbackModel: String = DEFAULT_FALLBACK_MODEL,
 )
 
 const val DEFAULT_MODEL = "gemini-flash-latest"
+const val DEFAULT_FALLBACK_MODEL = "gemini-flash-lite-latest"

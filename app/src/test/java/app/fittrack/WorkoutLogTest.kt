@@ -32,6 +32,13 @@ import app.fittrack.data.setKg
 import app.fittrack.data.strengthSeries
 import app.fittrack.data.swapLift
 import app.fittrack.data.tick
+import app.fittrack.data.skip
+import app.fittrack.data.mmss
+import app.fittrack.data.workSeries
+import app.fittrack.data.setTimeSeries
+import app.fittrack.data.avgSetSeconds
+import app.fittrack.data.workSeconds
+import app.fittrack.data.startSet
 import app.fittrack.data.tickSetsTo
 import app.fittrack.data.untickFrom
 import org.junit.Assert.assertEquals
@@ -203,5 +210,39 @@ class WorkoutLogTest {
         assertEquals("te", te.lift.id)
         assertEquals(60, restAfter(progressOf(w, "A"), te))
         assertEquals("Overhead triceps extension, set 1 of 3", nextLabel(te))
+    }
+
+    @Test
+    fun setsAreTimedFromStartToLog() {
+        var w = warmedUp()
+        w = startSet(w, now = 1_000_000L)
+        assertEquals(1_000_000L, w.setStart)
+        w = tick(w, "A", today, SetLog(10, 10.0), now = 1_042_000L)
+        assertEquals(SetLog(10, 10.0, 42), progressOf(w, "A").logs["gs"]!!.single())
+        assertNull("the stopwatch stops with the log", w.setStart)
+        val gs = liftsOf(w, "A", today).first { it.id == "gs" }
+        assertNull("the next set's prefill has no time", defaultSet(w, "A", gs, 2).sec)
+
+        w = tick(w, "A", today, SetLog(10, 10.0))
+        assertNull("not started: no time", progressOf(w, "A").logs["gs"]!![1].sec)
+
+        w = tick(startSet(w, now = 0L), "A", today, SetLog(10, 10.0), now = 2_000_000L)
+        assertNull("a forgotten stopwatch isn't a set time", progressOf(w, "A").logs["gs"]!![2].sec)
+
+        assertNull("skipping stops it", skip(startSet(w), "A", today).setStart)
+    }
+
+    @Test
+    fun setTimesForProgress() {
+        val s1 = Session("2026-12-10", "A", 50, 4, 0, 1, listOf(LiftLog("gs", "Goblet squat", listOf(SetLog(10, 10.0, 40), SetLog(10, 10.0, 50), SetLog(8, 10.0)))))
+        val s2 = Session("2026-12-12", "A", 50, 4, 0, 2, listOf(LiftLog("gs", "Goblet squat", listOf(SetLog(10, 10.0, 60)))))
+        val s3 = Session("2026-12-14", "B", 50, 4, 0, 3, listOf(LiftLog("rdl", "RDL", listOf(SetLog(10, 10.0)))))
+        assertEquals(90, workSeconds(s1))
+        assertEquals(45, avgSetSeconds(s1, "gs"))
+        assertNull(avgSetSeconds(s3, "rdl"))
+        assertEquals(listOf("2026-12-10" to 45.0, "2026-12-12" to 60.0), setTimeSeries(listOf(s1, s2, s3), "gs"))
+        assertEquals(listOf("2026-12-10" to 1.5, "2026-12-12" to 1.0), workSeries(listOf(s1, s2, s3)))
+        assertEquals("0:42", mmss(42))
+        assertEquals("1:05", mmss(65))
     }
 }

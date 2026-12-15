@@ -173,17 +173,17 @@ fun AddSheet(d: AppData, day: String, start: String, scope: CoroutineScope, snac
                 }
             }
             if (day != Day.today()) Text("Logging for ${Day.label(day)}", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
-            if (tab == "food") FoodPane(d, day, start == "camera", scope, snack, onClose) else WorkoutPane(d, day, scope, snack, onClose)
+            if (tab == "food") FoodPane(d, day, start == "camera", start.takeIf { it in MEALS }, scope, snack, onClose) else WorkoutPane(d, day, scope, snack, onClose)
         }
     }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun FoodPane(d: AppData, day: String, openCamera: Boolean, scope: CoroutineScope, snack: SnackbarHostState, onClose: () -> Unit) {
+private fun FoodPane(d: AppData, day: String, openCamera: Boolean, startMeal: String?, scope: CoroutineScope, snack: SnackbarHostState, onClose: () -> Unit) {
     val ctx = LocalContext.current
     val local = rememberCoroutineScope()
-    var meal by remember { mutableStateOf(if (day == Day.today()) mealNow() else "snack") }
+    var meal by remember { mutableStateOf(startMeal ?: if (day == Day.today()) mealNow() else "snack") }
     var photo by remember { mutableStateOf<ByteArray?>(null) }
     val preview = remember(photo) { photo?.let { b -> BitmapFactory.decodeByteArray(b, 0, b.size)?.asImageBitmap() } }
     var text by remember { mutableStateOf("") }

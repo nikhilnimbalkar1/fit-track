@@ -2,11 +2,24 @@
 
 A personal Android app for a dumbbell-and-bench workout plan and a calorie tracker, with two home-screen widgets. Everything is stored on the phone; nothing is sent anywhere except photos or text you explicitly ask Gemini to estimate (with your own API key) and barcodes looked up on Open Food Facts.
 
+## Layout
+
+Four tabs, as in current Android fitness apps:
+- **Today**: a home screen of cards: calories left, quick actions (log food, photo, weigh in), today's workout with the next move, water, weight trend, the coach's tip and the last 7 days.
+- **Workout**, **Food** and **Progress**: each with a large title that collapses as you scroll and a date strip to move between days. Progress is split into Body, Strength and Food.
+
+Your avatar at the top right opens **Profile**: your stats, body and goals, personal bests, and links to everything else. **Settings** is split into sections (Appearance, Notifications, Workouts, Food and water, Backup and restore, AI assistant, About), each on its own page.
+
+Headings use Plus Jakarta Sans (SIL Open Font License, see `licenses/`).
+
 ## What it does
 
 **Workouts**
 - Workouts A and B alternate every day, each with a warm-up, supersets/tri-sets and an 8-minute finisher. You can add exercises or whole extra workouts (C, D…).
 - Log reps and kg for every set. The next set is prefilled from your last set, or from the same set last time.
+- **Set timer**: start a stopwatch for each set; set times feed "average set time" per lift and "time under work" per workout in Progress.
+- **Big controls**: 56 dp steppers and 64 dp buttons in the "Up next" card, made to hit mid-set.
+- **Screen stays on** while a set, rest or finisher timer runs, and sleeps again when it ends (can be switched off).
 - **Heavier-weight suggestions**: hit the top of the rep range on every set and the lift shows "Ready for 13 kg".
 - **Personal bests** (estimated one-rep max, Epley) and a strength chart per lift.
 - **12-week program**: Foundation (weeks 1–3), deload (4), Build with an extra set on the main lifts (5–7), deload (8), Strength with 6–8 reps (9–11), deload (12), then it repeats. It can be switched off.
@@ -17,7 +30,7 @@ A personal Android app for a dumbbell-and-bench workout plan and a calorie track
 **Food**
 - An offline food list of 240 Indian and everyday foods with portions. "2 rotis, dal and a bowl of curd" is read locally, with no AI needed.
 - Voice input, barcode scanning (Google code scanner + Open Food Facts), saved meals, a quick-add list.
-- Gemini photo and text estimates for anything else, using your own key.
+- Gemini photo and text estimates for anything else, using your own key. When Google answers 503 (overloaded) or 429 (out of quota), the app retries with growing waits, then tries a backup model, then other Flash models the key can use (found with models.list).
 - Water tracker.
 
 **Progress**
@@ -35,7 +48,7 @@ Requirements: JDK 17+ and the Android SDK (platform 35, build-tools 35).
 
 ```
 ./gradlew assembleRelease      # app/build/outputs/apk/release/app-release.apk
-./gradlew testDebugUnitTest    # 54 tests, including screen renders into app/build/shots
+./gradlew testDebugUnitTest    # 76 tests, including screen renders into app/build/shots
 ```
 
 To sign a release that installs over an existing copy, put the original `fittrack.jks` in `app/` and its password in `~/.gradle/gradle.properties` as `fittrack.keyPassword=…` (or the `FITTRACK_KEY_PASSWORD` environment variable). Neither is in git. Without them, the release is signed with the debug key, which can't update an app signed with the original key.

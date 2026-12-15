@@ -55,7 +55,9 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 @Composable
-fun CoachScreen(d: AppData, openGoals: () -> Unit) {
+fun CoachScreen(d: AppData) {
+    val nav = LocalNav.current
+    val openGoals = { nav.push("settings/ai") }
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var range by rememberSaveable { mutableStateOf("day") }
@@ -64,26 +66,25 @@ fun CoachScreen(d: AppData, openGoals: () -> Unit) {
     val key = "$range:${Day.today()}"
     val tips = d.tips?.takeIf { it.key == key }
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Coach", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+    ScreenScaffold("Coach", onBack = nav.pop, edgeToEdgeBottom = true) { item { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
             listOf("day" to "Today", "week" to "This week").forEachIndexed { i, (k, label) ->
                 SegmentedButton(selected = range == k, onClick = { range = k; error = null }, shape = SegmentedButtonDefaults.itemShape(i, 2)) { Text(label) }
             }
         }
         if (d.apiKey.isBlank()) {
-            OutlinedCard(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp)) {
+            FitCard(color = MaterialTheme.colorScheme.secondaryContainer) {
+                Column {
                     Text("Coach tips, food photos and estimates use Gemini with your own API key.")
                     TextButton(onClick = openGoals) { Text("Add your key in Settings") }
                 }
             }
         }
         if (tips != null) {
-            Text(tips.headline, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
+            Text(tips.headline, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 8.dp))
             tips.tips.forEachIndexed { i, t ->
-                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
-                    Row(Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                FitCard(padding = 16.dp) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Box(Modifier.size(32.dp).background(MaterialTheme.colorScheme.primary, CircleShape), contentAlignment = Alignment.Center) {
                             Text("${i + 1}", color = MaterialTheme.colorScheme.onPrimary, fontWeight = FontWeight.Bold)
                         }
@@ -127,7 +128,7 @@ fun CoachScreen(d: AppData, openGoals: () -> Unit) {
                     }
                 }
             },
-            modifier = Modifier.fillMaxWidth().height(52.dp),
+            modifier = Modifier.fillMaxWidth().height(56.dp),
         ) {
             if (busy) {
                 CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = LocalContentColor.current)
@@ -137,4 +138,5 @@ fun CoachScreen(d: AppData, openGoals: () -> Unit) {
             }
         }
     }
+} }
 }

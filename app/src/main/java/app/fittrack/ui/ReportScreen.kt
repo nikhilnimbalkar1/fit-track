@@ -43,6 +43,7 @@ import app.fittrack.data.dayLog
 import app.fittrack.data.dec2
 import app.fittrack.data.fmt
 import app.fittrack.data.kg1
+import app.fittrack.data.mmss
 import app.fittrack.data.plan
 import app.fittrack.data.target
 import app.fittrack.data.totals
@@ -73,24 +74,23 @@ fun ReportScreen(d: AppData, start0: String?) {
     val r = remember(d, start) { weekReport(d, start, today) }
     val pl = plan(d)
     val c = MaterialTheme.colorScheme
-    Column(Modifier.fillMaxSize()) {
-        TopBar("Weekly report", onBack = nav.pop)
-        DayNav(
+    ScreenScaffold("Weekly report", onBack = nav.pop, edgeToEdgeBottom = true) { item {
+        FitCard(padding = 4.dp) { DayNav(
             if (start == thisWeek) "This week" else "${Day.short(start)} – ${Day.short(Day.add(start, 6))}",
             canBack = true, canForward = start < thisWeek,
             onBack = { start = Day.add(start, -7) }, onForward = { start = Day.add(start, 7) },
-        )
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            ElevatedCard(colors = CardDefaults.elevatedCardColors(containerColor = c.primaryContainer)) {
-                Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+        ) }
+        Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            FitCard(color = c.primaryContainer, padding = 16.dp) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Big("kcal a day", if (r.daysLogged > 0) fmt(r.avgKcal) else "–", "target ${fmt(r.target)}")
                     Big("Workouts", "${r.workouts}", "${r.sets} sets")
                     Big("Trend", r.trendChange?.let { (if (it > 0) "+" else if (it < 0) "−" else "±") + kg1(abs(it)) } ?: "–", "kg this week")
                 }
             }
-            OutlinedCard(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Food", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            FitCard {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Food", style = MaterialTheme.typography.titleMedium)
                     val days = (0..6).map { Day.add(start, it.toLong()) }
                     val vals = days.map { if (it > today) -1 else totals(dayLog(d, it).food).kcal }
                     val scale = max(pl.kcal * 1.3, (vals.maxOrNull() ?: 0).toDouble())
@@ -99,7 +99,7 @@ fun ReportScreen(d: AppData, start0: String?) {
                         val over = v > 0 && v > target(d, day, pl)
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(Day.weekday(day), modifier = Modifier.width(40.dp))
-                            Box(Modifier.weight(1f).height(16.dp).clip(RoundedCornerShape(6.dp)).background(c.surfaceVariant)) {
+                            Box(Modifier.weight(1f).height(16.dp).clip(RoundedCornerShape(6.dp)).background(c.surfaceContainerHighest)) {
                                 if (v > 0) Box(Modifier.fillMaxHeight().fillMaxWidth((v / scale).toFloat().coerceIn(0f, 1f)).clip(RoundedCornerShape(6.dp)).background(if (over) c.error else c.primary))
                             }
                             Text(if (v > 0) fmt(v) else "–", textAlign = TextAlign.End, modifier = Modifier.width(60.dp))
@@ -112,10 +112,11 @@ fun ReportScreen(d: AppData, start0: String?) {
                     if (r.waterAvg > 0) Text("Water ${dec2(Math.round(r.waterAvg * 10) / 10.0)} glasses a day of ${r.waterGoal}", style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
                 }
             }
-            OutlinedCard(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Training", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            FitCard {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Training", style = MaterialTheme.typography.titleMedium)
                     Text("${r.workouts} workouts · ${r.minutes} min · ${fmt(r.burned)} kcal burned")
+                    if (r.workSec > 0) Text("${mmss(r.workSec)} of timed sets", style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant)
                     if (r.records.isEmpty()) {
                         Text("No new bests this week.", style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
                     } else {
@@ -129,18 +130,18 @@ fun ReportScreen(d: AppData, start0: String?) {
                 }
             }
             if (r.trendStart != null && r.trendEnd != null) {
-                OutlinedCard(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("Body", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                FitCard {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("Body", style = MaterialTheme.typography.titleMedium)
                         Text("Trend weight ${kg1(Math.round(r.trendStart * 10) / 10.0)} → ${kg1(Math.round(r.trendEnd * 10) / 10.0)} kg")
                     }
                 }
             }
             val tips = nextWeekTips(r)
             if (tips.isNotEmpty()) {
-                OutlinedCard(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("For next week", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                FitCard(color = c.secondaryContainer) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("For next week", style = MaterialTheme.typography.titleMedium)
                         tips.forEach { t ->
                             Row {
                                 Icon(Icons.Filled.Lightbulb, contentDescription = null, tint = c.primary, modifier = Modifier.size(18.dp))
@@ -151,7 +152,7 @@ fun ReportScreen(d: AppData, start0: String?) {
                 }
             }
         }
-    }
+    } }
 }
 
 @Composable

@@ -1,0 +1,158 @@
+package app.fittrack
+
+import app.fittrack.ai.AiError
+import app.fittrack.ai.Gemini
+import app.fittrack.ai.GeminiTransport
+import app.fittrack.ai.Reply
+import app.fittrack.data.AppData
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.io.IOException
+
+/** Retries, backup model and model discovery when Gemini is overloaded (503) or out of quota (429). */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
+class GeminiTest {
+    private val ok = Reply(200, """{"candidates":[{"content":{"parts":[{"text":"{\"ok\":true}"}]}}]}""")
+    private val busy = Reply(503, """{"error":{"code":503,"message":"The model is overloaded. Please try again later.","status":"UNAVAILABLE"}}""")
+    private val quota = Reply(429, """{"error":{"code":429,"message":"Resource exhausted","status":"RESOURCE_EXHAUSTED"}}""")
+    private val list = Reply(
+        200,
+        """{"models":[
+            {"name":"models/gemini-3.5-pro","supportedGenerationMethods":["generateContent"]},
+            {"name":"models/gemini-3.1-flash-lite","supportedGenerationMethods":["generateContent"]},
+            {"name":"models/gemini-3.5-flash","supportedGenerationMethods":["generateContent","countTokens"]},
+            {"name":"models/gemini-3.5-flash-image-preview","supportedGenerationMethods":["generateContent"]},
+            {"name":"models/gemini-embedding-001","supportedGenerationMethods":["embedContent"]},
+            {"name":"models/gemini-flash-lite-latest","supportedGenerationMethods":["generateContent"]},
+            {"name":"models/gemini-flash-latest","supportedGenerationMethods":["generateContent"]}
+        ]}""",
+    )
+
+    private val calls = mutableListOf<String>()
+    private val sleeps = mutableListOf<Long>()
+    private var listed = 0
+    private val d = AppData(apiKey = "k", model = "gemini-flash-latest", fallbackModel = "gemini-flash-lite-latest")
+
+    private fun fake(vararg answers: Pair<String, Any>) {
+        val queue = answers.toMutableList()
+        Gemini.transport = object : GeminiTransport {
+            override fun generate(model: String, key: String, body: String, timeoutMs: Int): Reply {
+                calls += model
+                val i = queue.indexOfFirst { it.first == model || it.first == "*" }
+                val a = if (i >= 0) queue.removeAt(i).second else busy
+                if (a is IOException) throw a
+                return a as Reply
+            }
+
+            override fun listModels(key: String): Reply {
+                listed++
+                return list
+            }
+        }
+    }
+
+    @Before
+    fun setUp() {
+        Gemini.reset()
+        Gemini.sleep = { sleeps += it }
+    }
+
+    @After
+    fun tearDown() = Gemini.reset()
+
+    @Test
+    fun retriesTheSameModelWithGrowingWaits() = runBlocking {
+        fake("gemini-flash-latest" to busy, "gemini-flash-latest" to busy, "gemini-flash-latest" to ok)
+        assertTrue(Gemini.ask(d, "hi").getBoolean("ok"))
+        assertEquals(List(3) { "gemini-flash-latest" }, calls)
+        assertEquals(2, sleeps.size)
+        assertTrue("about 1 s, then about 2 s", sleeps[0] in 1000..1400 && sleeps[1] in 2000..2400)
+        assertEquals("gemini-flash-latest", Gemini.lastModel)
+    }
+
+    @Test
+    fun movesToTheBackupModelWhenOverloaded() = runBlocking {
+        fake("gemini-flash-lite-latest" to ok)
+        assertTrue(Gemini.ask(d, "hi").getBoolean("ok"))
+        assertEquals(listOf("gemini-flash-latest", "gemini-flash-latest", "gemini-flash-latest", "gemini-flash-lite-latest"), calls)
+        assertEquals("gemini-flash-lite-latest", Gemini.lastModel)
+    }
+
+    @Test
+    fun outOfQuotaSwitchesModelAtOnce() = runBlocking {
+        fake("gemini-flash-latest" to quota, "gemini-flash-lite-latest" to ok)
+        Gemini.ask(d, "hi")
+        assertEquals(listOf("gemini-flash-latest", "gemini-flash-lite-latest"), calls)
+        assertTrue(sleeps.isEmpty())
+    }
+
+    @Test
+    fun findsOtherFlashModelsWhenBothAreBusy() = runBlocking {
+        fake("gemini-3.5-flash" to ok)
+        Gemini.ask(d, "hi")
+        assertEquals(1, listed)
+        assertEquals("gemini-3.5-flash", calls.last())
+        assertEquals("gemini-3.5-flash", Gemini.lastModel)
+    }
+
+    @Test
+    fun givesUpWithAClearMessage() = runBlocking {
+        fake()
+        try {
+            Gemini.ask(d, "hi")
+            fail()
+        } catch (e: AiError) {
+            assertTrue(e.message!!, e.message!!.contains("overloaded") && e.message!!.contains("Google"))
+        }
+        assertEquals("3 + 2 + 2 + 2 tries over four models", 9, calls.size)
+        assertEquals(listOf("gemini-flash-latest", "gemini-flash-lite-latest", "gemini-3.5-flash", "gemini-3.1-flash-lite"), calls.distinct())
+    }
+
+    @Test
+    fun aBadKeyStopsAtOnce() = runBlocking {
+        fake("*" to Reply(403, """{"error":{"message":"Permission denied"}}"""))
+        try {
+            Gemini.ask(d, "hi")
+            fail()
+        } catch (e: AiError) {
+            assertTrue(e.message!!.contains("API key"))
+        }
+        assertEquals(1, calls.size)
+    }
+
+    @Test
+    fun anUnknownModelFallsThrough() = runBlocking {
+        fake("gemini-flash-latest" to Reply(404, "{}"), "gemini-flash-lite-latest" to ok)
+        Gemini.ask(d, "hi")
+        assertEquals(listOf("gemini-flash-latest", "gemini-flash-lite-latest"), calls)
+    }
+
+    @Test
+    fun noNetworkSaysSo() = runBlocking {
+        fake("*" to IOException("no route"), "*" to IOException("no route"))
+        try {
+            Gemini.ask(d, "hi")
+            fail()
+        } catch (e: AiError) {
+            assertTrue(e.message!!.contains("internet"))
+        }
+        assertEquals(2, calls.size)
+    }
+
+    @Test
+    fun picksFlashModelsNewestFirst() {
+        assertEquals(
+            listOf("gemini-flash-latest", "gemini-flash-lite-latest", "gemini-3.5-flash", "gemini-3.1-flash-lite"),
+            Gemini.pickFallbacks(list.body),
+        )
+    }
+}

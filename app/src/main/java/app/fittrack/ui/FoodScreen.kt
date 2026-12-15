@@ -24,6 +24,11 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Cookie
+import androidx.compose.material.icons.filled.DinnerDining
+import androidx.compose.material.icons.filled.LunchDining
+import androidx.compose.material.icons.filled.WbSunny
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.WaterDrop
@@ -102,7 +107,9 @@ import kotlin.math.min
 private fun timeOf(t: Long): String = if (t <= 0) "" else DateTimeFormatter.ofPattern("h:mm a").format(Instant.ofEpochMilli(t).atZone(ZoneId.systemDefault()))
 
 @Composable
-fun FoodScreen(d: AppData, snack: SnackbarHostState, request: String?, onRequestHandled: () -> Unit, openGoals: () -> Unit) {
+fun FoodScreen(d: AppData, snack: SnackbarHostState, request: String?, onRequestHandled: () -> Unit) {
+    val nav = LocalNav.current
+    val openGoals = { nav.push("goals") }
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val today = Day.today()
@@ -138,68 +145,65 @@ fun FoodScreen(d: AppData, snack: SnackbarHostState, request: String?, onRequest
         save("$name · ${fmt(kcal)} kcal") { it.withDay(day) { l -> l.copy(food = l.food + food) } }
     }
 
-    Box(Modifier.fillMaxSize()) {
-        LazyColumn(
-            Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            item { DayNav(Day.label(day, today), true, day < today, { day = Day.add(day, -1) }, { day = Day.add(day, 1) }) }
-            item { Hero(t, tg, pl, log.act) }
+    ScreenScaffold(
+        "Food",
+        actions = { ProfileAction(d) },
+        floating = {
+            ExtendedFloatingActionButton(
+                onClick = { sheet = "food" },
+                icon = { Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(28.dp)) },
+                text = { Text("Log food", style = MaterialTheme.typography.titleMedium) },
+                modifier = Modifier.height(64.dp),
+            )
+        },
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 96.dp),
+    ) {
+        item {
+            val days = (13 downTo 0).map { Day.add(today, -it.toLong()) }
+            DateStrip(days, day, today, onPick = { day = it }, badge = { x ->
+                val k = totals(dayLog(d, x).food).kcal
+                if (k > 0) (if (k >= 1000) dec2(Math.round(k / 100.0) / 10.0) + "k" else "$k") else null
+            })
+        }
+        item { Hero(t, tg, pl, log.act) }
+        if (!pl.setup) {
             item {
-                WaterCard(log.water, d.settings.waterGoal, d.settings.glassMl) { n ->
-                    scope.launch { Store.update(ctx) { addWater(it, day, n - log.water) } }
-                }
-            }
-            if (!pl.setup) {
-                item {
-                    OutlinedCard(Modifier.fillMaxWidth().clickable { openGoals() }) {
-                        Text(
-                            "Add your sex and age in Goals for an accurate daily target. Until then it assumes a 30-year-old man.",
-                            modifier = Modifier.padding(16.dp),
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                    }
-                }
-            }
-            if (quick.isNotEmpty() || d.meals.isNotEmpty()) {
-                item {
-                    QuickAdd(
-                        quick, d.meals, editQuick, d.regulars.isNotEmpty() || d.meals.isNotEmpty(), onToggleEdit = { editQuick = !editQuick },
-                        onMeal = { m ->
-                            if (editQuick) save("Removed ${m.name}") { it.copy(meals = it.meals.filter { x -> x.id != m.id }) }
-                            else save("${m.name} · ${fmt(m.parts.sumOf { it.kcal })} kcal") { logMeal(it, day, m, if (day == today) mealNow() else "snack") }
-                        },
-                    ) { q ->
-                        if (editQuick) {
-                            if (q.regularId != null) save("Removed from quick add") { it.copy(regulars = it.regulars.filter { r -> r.id != q.regularId }) }
-                        } else {
-                            logFood(q.name, q.kcal, q.p, q.c, q.f, q.items, "quick")
-                        }
-                    }
-                }
-            }
-            MEALS.forEach { m ->
-                val list = log.food.filter { it.meal == m }.sortedBy { it.t }
-                if (list.isNotEmpty()) item(key = m) { MealCard(MEAL_NAMES.getValue(m), list, d, onSave = if (list.size > 1) ({ savingMeal = m }) else null) { foodDetail = it } }
-            }
-            if (log.food.isEmpty()) {
-                item {
+                FitCard(onClick = openGoals, color = MaterialTheme.colorScheme.secondaryContainer, padding = 16.dp) {
                     Text(
-                        "Nothing logged ${if (day == today) "yet today" else "on this day"}.",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                        "Add your sex and age in your profile for an accurate daily target. Until then it assumes a 30-year-old man.",
+                        style = MaterialTheme.typography.bodyMedium,
                     )
                 }
             }
-            item { WorkoutsCard(log.act, onOpen = { actDetail = it }, onAdd = { sheet = "workout" }) }
         }
-        ExtendedFloatingActionButton(
-            onClick = { sheet = "food" },
-            icon = { Icon(Icons.Filled.Add, contentDescription = null) },
-            text = { Text("Log food") },
-            modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
-        )
+        item {
+            WaterCard(log.water, d.settings.waterGoal, d.settings.glassMl) { n ->
+                scope.launch { Store.update(ctx) { addWater(it, day, n - log.water) } }
+            }
+        }
+        if (quick.isNotEmpty() || d.meals.isNotEmpty()) {
+            item {
+                QuickAdd(
+                    quick, d.meals, editQuick, d.regulars.isNotEmpty() || d.meals.isNotEmpty(), onToggleEdit = { editQuick = !editQuick },
+                    onMeal = { m ->
+                        if (editQuick) save("Removed ${m.name}") { it.copy(meals = it.meals.filter { x -> x.id != m.id }) }
+                        else save("${m.name} · ${fmt(m.parts.sumOf { it.kcal })} kcal") { logMeal(it, day, m, if (day == today) mealNow() else "snack") }
+                    },
+                ) { q ->
+                    if (editQuick) {
+                        if (q.regularId != null) save("Removed from quick add") { it.copy(regulars = it.regulars.filter { r -> r.id != q.regularId }) }
+                    } else {
+                        logFood(q.name, q.kcal, q.p, q.c, q.f, q.items, "quick")
+                    }
+                }
+            }
+        }
+        item { Header("Meals", action = "${fmt(t.kcal)} kcal") }
+        MEALS.forEach { m ->
+            val list = log.food.filter { it.meal == m }.sortedBy { it.t }
+            item(key = m) { MealCard(m, list, d, onAdd = { sheet = m }, onSave = if (list.size > 1) ({ savingMeal = m }) else null) { foodDetail = it } }
+        }
+        item { WorkoutsCard(log.act, onOpen = { actDetail = it }, onAdd = { sheet = "workout" }) }
     }
 
     sheet?.let { s -> AddSheet(d, day, s, scope, snack, onClose = { sheet = null }) }
@@ -310,8 +314,8 @@ private fun Hero(t: Totals, tg: Int, pl: Plan, acts: List<Activity>) {
     val c = MaterialTheme.colorScheme
     val burned = acts.sumOf { it.kcal }
     val minutes = acts.sumOf { it.min }
-    ElevatedCard(colors = CardDefaults.elevatedCardColors(containerColor = c.primaryContainer)) {
-        Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    FitCard(color = c.primaryContainer) {
+        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
             Box(Modifier.size(200.dp), contentAlignment = Alignment.Center) {
                 val track = c.onPrimaryContainer.copy(alpha = 0.14f)
                 val fill = if (over) c.error else c.primary
@@ -324,7 +328,7 @@ private fun Hero(t: Totals, tg: Int, pl: Plan, acts: List<Activity>) {
                     if (share > 0f) drawArc(fill, -90f, 360f * share, false, topLeft = tl, size = sz, style = Stroke(stroke, cap = StrokeCap.Round))
                 }
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(fmt(abs(left)), style = MaterialTheme.typography.displayMedium, fontWeight = FontWeight.Bold, color = c.onPrimaryContainer)
+                    Text(fmt(abs(left)), style = MaterialTheme.typography.displayMedium, color = c.onPrimaryContainer)
                     Text(if (over) "kcal over" else "kcal left", style = MaterialTheme.typography.titleSmall, color = c.onPrimaryContainer)
                     Text("${fmt(t.kcal)} / ${fmt(tg)}", style = MaterialTheme.typography.bodySmall, color = c.onPrimaryContainer)
                 }
@@ -351,7 +355,7 @@ private fun Hero(t: Totals, tg: Int, pl: Plan, acts: List<Activity>) {
 private fun QuickAdd(quick: List<Quick>, meals: List<SavedMeal>, edit: Boolean, hasRegulars: Boolean, onToggleEdit: () -> Unit, onMeal: (SavedMeal) -> Unit, onTap: (Quick) -> Unit) {
     Column {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Quick add", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            Text("Quick add", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f).padding(start = 4.dp))
             if (hasRegulars) TextButton(onClick = onToggleEdit) { Text(if (edit) "Done" else "Edit") }
         }
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -377,22 +381,28 @@ private fun QuickAdd(quick: List<Quick>, meals: List<SavedMeal>, edit: Boolean, 
     }
 }
 
+private val MEAL_ICONS = mapOf("breakfast" to Icons.Filled.WbSunny, "lunch" to Icons.Filled.LunchDining, "snack" to Icons.Filled.Cookie, "dinner" to Icons.Filled.DinnerDining)
+
 @Composable
-private fun MealCard(name: String, list: List<Food>, d: AppData, onSave: (() -> Unit)?, onOpen: (Food) -> Unit) {
-    OutlinedCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-            Row(Modifier.heightIn(min = 32.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(name, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-                if (onSave != null) {
-                    IconButton(onClick = onSave, modifier = Modifier.size(32.dp)) { Icon(Icons.Filled.BookmarkAdd, contentDescription = "Save $name as a meal", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp)) }
-                }
-                Text(fmt(list.sumOf { it.kcal }), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+private fun MealCard(meal: String, list: List<Food>, d: AppData, onAdd: () -> Unit, onSave: (() -> Unit)?, onOpen: (Food) -> Unit) {
+    val c = MaterialTheme.colorScheme
+    val name = MEAL_NAMES.getValue(meal)
+    FitCard(padding = 16.dp) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconBadge(MEAL_ICONS.getValue(meal))
+            Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                Text(name, style = MaterialTheme.typography.titleMedium)
+                Text(if (list.isEmpty()) "Nothing yet" else "${fmt(list.sumOf { it.kcal })} kcal · P ${list.sumOf { it.p ?: 0 }} g", style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant)
             }
+            if (onSave != null) IconButton(onClick = onSave) { Icon(Icons.Filled.BookmarkAdd, contentDescription = "Save $name as a meal", tint = c.onSurfaceVariant) }
+            FilledTonalIconButton(onClick = onAdd) { Icon(Icons.Filled.Add, contentDescription = "Add to $name") }
+        }
+        if (list.isNotEmpty()) Column(Modifier.padding(top = 8.dp)) {
             list.forEach { e ->
-                Row(Modifier.fillMaxWidth().clickable { onOpen(e) }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (isRegular(d, e.name)) Icon(Icons.Filled.Star, contentDescription = "In quick add", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp).padding(end = 2.dp))
-                    Text(e.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = 4.dp))
-                    Text(fmt(e.kcal), fontWeight = FontWeight.Bold)
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { onOpen(e) }.padding(horizontal = 4.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (isRegular(d, e.name)) Icon(Icons.Filled.Star, contentDescription = "In quick add", tint = c.primary, modifier = Modifier.size(16.dp).padding(end = 2.dp))
+                    Text(e.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = 4.dp))
+                    Text(fmt(e.kcal), style = MaterialTheme.typography.titleSmall)
                 }
             }
         }
@@ -402,13 +412,13 @@ private fun MealCard(name: String, list: List<Food>, d: AppData, onSave: (() -> 
 @Composable
 private fun WaterCard(glasses: Int, goal: Int, glassMl: Int, onSet: (Int) -> Unit) {
     val c = MaterialTheme.colorScheme
-    OutlinedCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+    FitCard(padding = 16.dp) {
+        Column {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Filled.WaterDrop, contentDescription = null, tint = c.primary, modifier = Modifier.size(20.dp))
                 Column(Modifier.weight(1f).padding(start = 8.dp)) {
-                    Text("Water", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                    Text("$glasses of $goal glasses · ${dec2(glasses * glassMl / 1000.0)} L", style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
+                    Text("Water", style = MaterialTheme.typography.titleMedium)
+                    Text("${dec2(glasses * glassMl / 1000.0)} L of ${dec2(goal * glassMl / 1000.0)}", style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant, maxLines = 1)
                 }
                 Stepper("$glasses", { onSet(glasses - 1) }, { onSet(glasses + 1) }, "water", minusEnabled = glasses > 0)
             }
@@ -416,7 +426,7 @@ private fun WaterCard(glasses: Int, goal: Int, glassMl: Int, onSet: (Int) -> Uni
                 for (i in 1..maxOf(goal, glasses).coerceAtMost(16)) {
                     Box(
                         Modifier.weight(1f).height(10.dp).clip(RoundedCornerShape(5.dp))
-                            .background(if (i <= glasses) c.primary else c.surfaceVariant)
+                            .background(if (i <= glasses) c.primary else c.surfaceContainerHighest)
                             .clickable { onSet(if (i == glasses) i - 1 else i) },
                     )
                 }
@@ -427,11 +437,14 @@ private fun WaterCard(glasses: Int, goal: Int, glassMl: Int, onSet: (Int) -> Uni
 
 @Composable
 private fun WorkoutsCard(acts: List<Activity>, onOpen: (Activity) -> Unit, onAdd: () -> Unit) {
-    OutlinedCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-            Row(Modifier.padding(vertical = 6.dp)) {
-                Text("Workouts", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-                if (acts.isNotEmpty()) Text("${fmt(acts.sumOf { it.kcal })} burned", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    FitCard(padding = 16.dp) {
+        Column {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconBadge(Icons.Filled.LocalFireDepartment, tint = MaterialTheme.colorScheme.onTertiaryContainer, background = MaterialTheme.colorScheme.tertiaryContainer)
+                Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                    Text("Activity", style = MaterialTheme.typography.titleMedium)
+                    Text(if (acts.isEmpty()) "Walks, runs and workouts" else "${fmt(acts.sumOf { it.kcal })} kcal burned", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
             acts.sortedBy { it.t }.forEach { a ->
                 Row(Modifier.fillMaxWidth().clickable { onOpen(a) }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {

@@ -1,0 +1,344 @@
+package app.fittrack.ui
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.FitnessCenter
+import androidx.compose.material.icons.filled.LocalFireDepartment
+import androidx.compose.material.icons.filled.MonitorWeight
+import androidx.compose.material.icons.filled.PhotoCamera
+import androidx.compose.material.icons.filled.Restaurant
+import androidx.compose.material.icons.filled.WaterDrop
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import app.fittrack.anim.rememberAnims
+import app.fittrack.data.AppData
+import app.fittrack.data.Day
+import app.fittrack.data.Next
+import app.fittrack.data.Store
+import app.fittrack.data.addWater
+import app.fittrack.data.dayLog
+import app.fittrack.data.dec2
+import app.fittrack.data.fmt
+import app.fittrack.data.kg1
+import app.fittrack.data.greeting
+import app.fittrack.data.letterOn
+import app.fittrack.data.liftsOf
+import app.fittrack.data.mealNow
+import app.fittrack.data.nextUp
+import app.fittrack.data.phaseOn
+import app.fittrack.data.plan
+import app.fittrack.data.progressOf
+import app.fittrack.data.setsDone
+import app.fittrack.data.streak
+import app.fittrack.data.target
+import app.fittrack.data.todayLetter
+import app.fittrack.data.totals
+import app.fittrack.data.trend
+import app.fittrack.data.trendRate
+import kotlinx.coroutines.launch
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
+
+@Composable
+fun TodayScreen(d: AppData, snack: SnackbarHostState) {
+    val nav = LocalNav.current
+    val today = Day.today()
+    val first = d.profile.name.trim().substringBefore(' ')
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item {
+            Row(Modifier.fillMaxWidth().statusBarsPadding().padding(top = 16.dp, bottom = 8.dp, start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(LocalDate.parse(today).format(DateTimeFormatter.ofPattern("EEEE, d MMMM", Locale.ENGLISH)).uppercase(Locale.ENGLISH), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                    Text(greeting() + if (first.isNotEmpty()) ", $first" else "", style = MaterialTheme.typography.headlineMedium, maxLines = 2)
+                }
+                Avatar(d.profile.name, 44.dp) { nav.push("profile") }
+            }
+        }
+        item { CaloriesCard(d, today) { nav.tab(TAB_FOOD) } }
+        item {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                QuickAction("Log food", Icons.Filled.Add, Modifier.weight(1f)) { nav.food(mealNow()) }
+                QuickAction("Photo", Icons.Filled.PhotoCamera, Modifier.weight(1f)) { nav.food("camera") }
+                QuickAction("Weigh in", Icons.Filled.MonitorWeight, Modifier.weight(1f)) { nav.tab(TAB_PROGRESS) }
+            }
+        }
+        item { WorkoutTodayCard(d, today) { nav.tab(TAB_WORKOUT) } }
+        item {
+            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                WaterTile(d, today, Modifier.weight(1f).fillMaxHeight())
+                WeightTile(d, today, Modifier.weight(1f).fillMaxHeight()) { nav.tab(TAB_PROGRESS) }
+            }
+        }
+        item { CoachCard(d, today) { nav.push("coach") } }
+        item { WeekCard(d, today, onReport = { nav.push("report") }) }
+    }
+}
+
+/** A ring that fills as the day's calories are eaten; red once over. */
+@Composable
+fun CalorieRing(eaten: Int, target: Int, size: Dp, stroke: Dp, content: @Composable () -> Unit) {
+    val c = MaterialTheme.colorScheme
+    val over = eaten > target
+    val track = c.onPrimaryContainer.copy(alpha = 0.12f)
+    val fill = if (over) c.error else c.primary
+    val share = if (target > 0) min(1f, eaten.toFloat() / target) else 0f
+    Box(Modifier.size(size), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.fillMaxSize()) {
+            val s = stroke.toPx()
+            val tl = Offset(s / 2, s / 2)
+            val sz = Size(this.size.width - s, this.size.height - s)
+            drawArc(track, -90f, 360f, false, topLeft = tl, size = sz, style = Stroke(s, cap = StrokeCap.Round))
+            if (share > 0f) drawArc(fill, -90f, 360f * share, false, topLeft = tl, size = sz, style = Stroke(s, cap = StrokeCap.Round))
+        }
+        content()
+    }
+}
+
+@Composable
+private fun CaloriesCard(d: AppData, today: String, onClick: () -> Unit) {
+    val c = MaterialTheme.colorScheme
+    val pl = plan(d)
+    val log = dayLog(d, today)
+    val t = totals(log.food)
+    val tg = target(d, today, pl)
+    val left = tg - t.kcal
+    val on = c.onPrimaryContainer
+    FitCard(onClick = onClick, color = c.primaryContainer) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            CalorieRing(t.kcal, tg, 132.dp, 14.dp) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(fmt(abs(left)), style = MaterialTheme.typography.headlineLarge, color = on)
+                    Text(if (left < 0) "kcal over" else "kcal left", style = MaterialTheme.typography.labelMedium, color = on)
+                }
+            }
+            Spacer(Modifier.width(20.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                MiniStat(Icons.Filled.Restaurant, "Eaten", fmt(t.kcal))
+                MiniStat(Icons.Filled.LocalFireDepartment, "Burned", fmt(log.act.sumOf { it.kcal }))
+                MiniStat(Icons.Filled.CheckCircle, "Target", fmt(tg))
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            MacroBar("Protein", t.p, pl.prot, Modifier.weight(1f))
+            MacroBar("Carbs", t.c, pl.carb, Modifier.weight(1f))
+            MacroBar("Fat", t.f, pl.fat, Modifier.weight(1f))
+        }
+    }
+}
+
+@Composable
+private fun MiniStat(icon: ImageVector, label: String, value: String) {
+    val on = MaterialTheme.colorScheme.onPrimaryContainer
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, contentDescription = null, tint = on, modifier = Modifier.size(18.dp))
+        Column(Modifier.padding(start = 8.dp)) {
+            Text(label, style = MaterialTheme.typography.labelMedium, color = on.copy(alpha = 0.8f))
+            Text(value, style = MaterialTheme.typography.titleMedium, color = on)
+        }
+    }
+}
+
+@Composable
+private fun QuickAction(label: String, icon: ImageVector, modifier: Modifier, onClick: () -> Unit) {
+    Surface(onClick = onClick, modifier = modifier, shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+        Column(Modifier.padding(vertical = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp))
+            Text(label, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 6.dp), maxLines = 1)
+        }
+    }
+}
+
+@Composable
+private fun WorkoutTodayCard(d: AppData, today: String, onOpen: () -> Unit) {
+    val c = MaterialTheme.colorScheme
+    val anims = rememberAnims()
+    val w = d.workout
+    val letter = todayLetter(w, today)
+    val phase = phaseOn(w, today)
+    val days = streak(w.sessions, today)
+    FitCard(onClick = onOpen) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconBadge(Icons.Filled.FitnessCenter)
+            Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                Text(if (letter != null) "Workout $letter" else "Workout done", style = MaterialTheme.typography.titleMedium)
+                Text(phase?.let { "Week ${it.week} · ${it.name}" } ?: "Today's plan", style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant)
+            }
+            if (days > 0) Pill("$days-day streak", c.tertiaryContainer, c.onTertiaryContainer, Icons.Filled.LocalFireDepartment)
+        }
+        if (letter == null) {
+            val s = w.sessions.lastOrNull { it.day == today }
+            Text(
+                (if (s != null) "${s.minutes} min · ${s.sets} sets. " else "") + "Tomorrow: workout ${letterOn(w, Day.add(today, 1), today) ?: "A"}.",
+                style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = 16.dp),
+            )
+            return@FitCard
+        }
+        val p = progressOf(w, letter)
+        val lifts = liftsOf(w, letter, today)
+        val total = lifts.sumOf { it.sets }
+        val done = lifts.sumOf { minOf(setsDone(p, it), it.sets) }
+        val next = nextUp(w, letter, today)
+        val (title, sub, anim) = when (next) {
+            is Next.WarmUp -> Triple(next.warm.name, "Warm-up · ${next.warm.amount}", next.warm.anim)
+            is Next.Lifting -> Triple(next.lift.name, "Set ${next.setNo} of ${next.lift.sets}" + (next.lift.load ?: next.lift.kg).let { if (it > 0) " · ${kg1(it)} kg" else "" }, next.lift.anim)
+            is Next.Fin -> Triple("Finisher", "${next.finisher.minutes} minutes", next.finisher.parts.firstOrNull()?.anim)
+            Next.Done -> Triple("All sets done", "Finish to log it", null)
+        }
+        Row(Modifier.padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Up next", style = MaterialTheme.typography.labelLarge, color = c.primary)
+                Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(sub, style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant)
+            }
+            anims[anim]?.let { a -> AnimBox(a, Modifier.size(88.dp), background = c.surfaceContainerHighest) }
+        }
+        LinearProgressIndicator(
+            progress = { if (total > 0) done.toFloat() / total else 0f },
+            modifier = Modifier.fillMaxWidth().padding(top = 16.dp).height(8.dp).clip(CircleShape),
+            trackColor = c.surfaceContainerHighest, drawStopIndicator = {},
+        )
+        Text("$done of $total sets", style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
+        BigButton(if (w.setStart != null) "Set in progress" else if (done > 0 || p.warm.isNotEmpty()) "Continue workout" else "Start workout", onOpen, Modifier.padding(top = 12.dp), icon = Icons.Filled.FitnessCenter)
+    }
+}
+
+@Composable
+private fun WaterTile(d: AppData, today: String, modifier: Modifier) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val c = MaterialTheme.colorScheme
+    val n = dayLog(d, today).water
+    val goal = d.settings.waterGoal
+    FitCard(modifier, padding = 16.dp) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Filled.WaterDrop, contentDescription = null, tint = c.primary, modifier = Modifier.size(18.dp))
+            Text(" Water", style = MaterialTheme.typography.labelLarge, color = c.onSurfaceVariant, modifier = Modifier.weight(1f))
+        }
+        Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.Bottom) {
+            Text("$n", style = MaterialTheme.typography.headlineSmall)
+            Text(" / $goal", style = MaterialTheme.typography.titleMedium, color = c.onSurfaceVariant, modifier = Modifier.weight(1f).padding(bottom = 2.dp))
+            FilledTonalIconButton(onClick = { scope.launch { Store.update(ctx) { addWater(it, today, 1) } } }, modifier = Modifier.size(48.dp)) {
+                Icon(Icons.Filled.Add, contentDescription = "Add a glass of water")
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+            for (i in 1..goal.coerceAtMost(12)) Box(Modifier.weight(1f).height(6.dp).clip(CircleShape).background(if (i <= n) c.primary else c.surfaceContainerHighest))
+        }
+    }
+}
+
+@Composable
+private fun WeightTile(d: AppData, today: String, modifier: Modifier, onClick: () -> Unit) {
+    val tr = remember(d.weights) { trend(d.weights) }
+    val rate = trendRate(tr, today)
+    val c = MaterialTheme.colorScheme
+    FitCard(modifier, onClick = onClick, padding = 16.dp) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Filled.MonitorWeight, contentDescription = null, tint = c.primary, modifier = Modifier.size(18.dp))
+            Text(" Weight", style = MaterialTheme.typography.labelLarge, color = c.onSurfaceVariant)
+        }
+        Text(tr.lastOrNull()?.let { "${kg1(Math.round(it.kg * 10) / 10.0)} kg" } ?: "–", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(top = 6.dp))
+        Text(
+            rate?.let { (if (it > 0.005) "+" else if (it < -0.005) "−" else "±") + dec2(Math.round(abs(it) * 100) / 100.0) + " kg a week" } ?: if (d.weights.isEmpty()) "Log a weigh-in" else "Trend weight",
+            style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant, modifier = Modifier.padding(top = 10.dp),
+        )
+    }
+}
+
+@Composable
+private fun CoachCard(d: AppData, today: String, onClick: () -> Unit) {
+    val c = MaterialTheme.colorScheme
+    val tips = d.tips?.takeIf { it.key == "day:$today" }
+    FitCard(onClick = onClick, color = c.secondaryContainer) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconBadge(Icons.Filled.AutoAwesome, tint = c.onSecondary, background = c.secondary)
+            Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                Text("Coach", style = MaterialTheme.typography.titleMedium, color = c.onSecondaryContainer)
+                Text(
+                    tips?.headline ?: "Tips for the rest of your day, from what you've eaten and done.",
+                    style = MaterialTheme.typography.bodyMedium, color = c.onSecondaryContainer, maxLines = 3, overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun WeekCard(d: AppData, today: String, onReport: () -> Unit) {
+    val c = MaterialTheme.colorScheme
+    val pl = plan(d)
+    val days = (6 downTo 0).map { Day.add(today, -it.toLong()) }
+    val vals = days.map { totals(dayLog(d, it).food).kcal }
+    val trained = days.map { day -> d.workout.sessions.any { it.day == day } || dayLog(d, day).act.isNotEmpty() }
+    val top = max(pl.kcal * 1.25, (vals.maxOrNull() ?: 0).toDouble())
+    FitCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Last 7 days", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+            TextButton(onClick = onReport) { Text("Weekly report") }
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+            days.forEachIndexed { i, day ->
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(Modifier.width(22.dp).height(72.dp).clip(RoundedCornerShape(11.dp)).background(c.surfaceContainerHighest), contentAlignment = Alignment.BottomCenter) {
+                        val v = vals[i]
+                        if (v > 0) Box(
+                            Modifier.fillMaxWidth().fillMaxHeight((v / top).toFloat().coerceIn(0.08f, 1f)).clip(RoundedCornerShape(11.dp))
+                                .background(if (v > target(d, day, pl)) c.error else c.primary),
+                        )
+                    }
+                    Box(Modifier.padding(top = 6.dp).size(6.dp).clip(CircleShape).background(if (trained[i]) c.tertiary else c.surfaceContainerHighest))
+                    Text(if (day == today) "Today" else Day.initial(day), style = MaterialTheme.typography.labelSmall, color = c.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp))
+                }
+            }
+        }
+        Text("Bars: calories against your target. Dots: days you worked out.", style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant, modifier = Modifier.padding(top = 10.dp))
+    }
+}

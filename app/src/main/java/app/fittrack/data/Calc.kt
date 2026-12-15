@@ -179,3 +179,27 @@ fun quickParse(text: String): Pair<String, Int>? {
     Regex("^(.+?)[\\s,:-]+(\\d{2,4})\\s*(k?cals?|kcal)$", RegexOption.IGNORE_CASE).find(t)?.let { return it.groupValues[1].trim() to it.groupValues[2].toInt() }
     return null
 }
+
+/** Days in a row with a finished workout, up to today (today may still be open). */
+fun streak(sessions: List<Session>, today: String): Int {
+    val days = sessions.map { it.day }.toSet()
+    var d = if (today in days) today else Day.add(today, -1)
+    var n = 0
+    while (d in days) {
+        n++
+        d = Day.add(d, -1)
+    }
+    return n
+}
+
+/** The first day anything was logged. */
+fun firstDay(d: AppData): String? =
+    (d.days.keys + d.weights.map { it.day } + d.workout.sessions.map { it.day }).minOrNull()
+
+fun bmi(kg: Double, heightCm: Double): Double = if (heightCm <= 0) 0.0 else kg / ((heightCm / 100) * (heightCm / 100))
+
+fun greeting(hour: Int = LocalTime.now().hour): String = when (hour) {
+    in 5..11 -> "Good morning"
+    in 12..16 -> "Good afternoon"
+    else -> "Good evening"
+}

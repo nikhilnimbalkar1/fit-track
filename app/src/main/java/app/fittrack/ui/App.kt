@@ -2,15 +2,25 @@ package app.fittrack.ui
 
 import android.content.Context
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.FitnessCenter
-import androidx.compose.material.icons.filled.Flag
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material.icons.filled.Timeline
+import androidx.compose.material.icons.outlined.FitnessCenter
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Restaurant
+import androidx.compose.material.icons.outlined.Timeline
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -26,6 +36,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.platform.LocalView
+import kotlinx.coroutines.delay
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -38,6 +51,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.fittrack.ACTION_ADD_FOOD
 import app.fittrack.ACTION_CAMERA
@@ -53,24 +67,36 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 
-private data class TabItem(val label: String, val icon: ImageVector)
+private data class TabItem(val label: String, val on: ImageVector, val off: ImageVector)
 
 private val TABS = listOf(
-    TabItem("Workout", Icons.Filled.FitnessCenter),
-    TabItem("Food", Icons.Filled.Restaurant),
-    TabItem("Progress", Icons.Filled.Timeline),
-    TabItem("Coach", Icons.Filled.AutoAwesome),
-    TabItem("Goals", Icons.Filled.Flag),
+    TabItem("Today", Icons.Filled.Home, Icons.Outlined.Home),
+    TabItem("Workout", Icons.Filled.FitnessCenter, Icons.Outlined.FitnessCenter),
+    TabItem("Food", Icons.Filled.Restaurant, Icons.Outlined.Restaurant),
+    TabItem("Progress", Icons.Filled.Timeline, Icons.Outlined.Timeline),
 )
 
-/**
- * Screens that open over the tabs, as plain strings so they survive rotation:
- * "library", "library/swap/<liftId>/<name>", "library/add/<letter>", "ex/<id>", "ex/<id>/swap/<liftId>/<name>", "ex/<id>/add/<letter>", "report", "report/<monday>", "settings".
- */
-class Nav(val push: (String) -> Unit, val pop: () -> Unit, val tab: (Int) -> Unit, val scope: CoroutineScope)
+const val TAB_TODAY = 0
+const val TAB_WORKOUT = 1
+const val TAB_FOOD = 2
+const val TAB_PROGRESS = 3
 
-/** Work that should finish even when the screen that started it closes (such as a snackbar after going back). */
-val LocalNav = compositionLocalOf { Nav({}, {}, {}, CoroutineScope(Dispatchers.Main)) }
+/**
+ * Pages that open over the tabs, as plain strings so they survive rotation:
+ * "profile", "goals", "coach", "settings", "settings/<section>", "report", "report/<monday>",
+ * "library", "library/swap/<liftId>/<name>", "library/add/<letter>", "ex/<id>", "ex/<id>/swap/<liftId>/<name>", "ex/<id>/add/<letter>".
+ */
+class Nav(
+    val push: (String) -> Unit,
+    val pop: () -> Unit,
+    val tab: (Int) -> Unit,
+    /** Opens the Food tab with its add sheet: "food", "camera", or a meal key. */
+    val food: (String) -> Unit,
+    /** Work that should finish even when the screen that started it closes (such as a snackbar after going back). */
+    val scope: CoroutineScope,
+)
+
+val LocalNav = compositionLocalOf { Nav({}, {}, {}, {}, CoroutineScope(Dispatchers.Main)) }
 
 @Composable
 fun App(launches: MutableStateFlow<String?>) {
@@ -82,7 +108,7 @@ fun App(launches: MutableStateFlow<String?>) {
         AutoBackup.run(ctx)
     }
     val data by Store.data.collectAsStateWithLifecycle()
-    var tab by rememberSaveable { mutableIntStateOf(0) }
+    var tab by rememberSaveable { mutableIntStateOf(TAB_TODAY) }
     var stack by rememberSaveable { mutableStateOf("") }
     val routes = stack.split('|').filter { it.isNotEmpty() }
     var foodRequest by remember { mutableStateOf<String?>(null) }
@@ -93,49 +119,63 @@ fun App(launches: MutableStateFlow<String?>) {
             push = { r -> stack = (stack.split('|').filter { it.isNotEmpty() } + r).joinToString("|") },
             pop = { stack = stack.split('|').filter { it.isNotEmpty() }.dropLast(1).joinToString("|") },
             tab = { t -> stack = ""; tab = t },
+            food = { req -> stack = ""; tab = TAB_FOOD; foodRequest = req },
             scope = appScope,
         )
     }
     LaunchedEffect(launch) {
         when (launch) {
-            ACTION_ADD_FOOD -> { stack = ""; tab = 1; foodRequest = "food" }
-            ACTION_CAMERA -> { stack = ""; tab = 1; foodRequest = "camera" }
-            ACTION_WORKOUT -> { stack = ""; tab = 0 }
-            ACTION_WEIGH -> { stack = ""; tab = 2 }
-            ACTION_REPORT -> { tab = 2; stack = "report" }
+            ACTION_ADD_FOOD -> nav.food("food")
+            ACTION_CAMERA -> nav.food("camera")
+            ACTION_WORKOUT -> nav.tab(TAB_WORKOUT)
+            ACTION_WEIGH -> nav.tab(TAB_PROGRESS)
+            ACTION_REPORT -> { tab = TAB_PROGRESS; stack = "report" }
         }
         if (launch != null) launches.value = null
     }
     val snack = remember { SnackbarHostState() }
+    KeepScreenOn(data)
     BackHandler(enabled = routes.isNotEmpty()) { nav.pop() }
+    BackHandler(enabled = routes.isEmpty() && tab != TAB_TODAY) { tab = TAB_TODAY }
     CompositionLocalProvider(LocalNav provides nav) {
-        Scaffold(
-            bottomBar = {
-                NavigationBar {
-                    TABS.forEachIndexed { i, t ->
-                        NavigationBarItem(selected = tab == i && routes.isEmpty(), onClick = { nav.tab(i) }, icon = { Icon(t.icon, contentDescription = null) }, label = { Text(t.label) })
+        Box(Modifier.fillMaxSize()) {
+            Scaffold(
+                contentWindowInsets = WindowInsets(0, 0, 0, 0),
+                bottomBar = {
+                    NavigationBar {
+                        TABS.forEachIndexed { i, t ->
+                            NavigationBarItem(
+                                selected = tab == i, onClick = { nav.tab(i) },
+                                icon = { Icon(if (tab == i) t.on else t.off, contentDescription = null) },
+                                label = { Text(t.label) },
+                            )
+                        }
                     }
-                }
-            },
-            snackbarHost = { SnackbarHost(snack) },
-        ) { pad ->
-            val d = data
-            Box(Modifier.fillMaxSize().padding(pad)) {
-                if (d == null) {
-                    CircularProgressIndicator(Modifier.align(Alignment.Center))
-                } else {
-                    when (tab) {
-                        0 -> WorkoutScreen(d, snack)
-                        1 -> FoodScreen(d, snack, foodRequest, onRequestHandled = { foodRequest = null }, openGoals = { nav.tab(4) })
-                        2 -> ProgressScreen(d, snack)
-                        3 -> CoachScreen(d, openGoals = { nav.push("settings") })
-                        else -> GoalsScreen(d, snack)
-                    }
-                    routes.lastOrNull()?.let { r ->
-                        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) { Route(r, d, snack) }
+                },
+            ) { pad ->
+                val d = data
+                Box(Modifier.fillMaxSize().padding(bottom = pad.calculateBottomPadding())) {
+                    if (d == null) {
+                        CircularProgressIndicator(Modifier.align(Alignment.Center))
+                    } else {
+                        AnimatedContent(tab, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "tab") { t ->
+                            when (t) {
+                                TAB_TODAY -> TodayScreen(d, snack)
+                                TAB_WORKOUT -> WorkoutScreen(d, snack)
+                                TAB_FOOD -> FoodScreen(d, snack, foodRequest, onRequestHandled = { foodRequest = null })
+                                else -> ProgressScreen(d, snack)
+                            }
+                        }
                     }
                 }
             }
+            val d = data
+            if (d != null) {
+                AnimatedContent(routes.lastOrNull(), transitionSpec = { (slideInHorizontally { it / 5 } + fadeIn()) togetherWith fadeOut() }, label = "page") { r ->
+                    if (r != null) Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) { Route(r, d, snack) }
+                }
+            }
+            SnackbarHost(snack, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = if (routes.isEmpty()) 80.dp else 8.dp))
         }
     }
 }
@@ -144,12 +184,44 @@ fun App(launches: MutableStateFlow<String?>) {
 private fun Route(r: String, d: AppData, snack: SnackbarHostState) {
     val parts = r.split('/')
     when (parts[0]) {
+        "profile" -> ProfileScreen(d)
+        "goals" -> GoalsScreen(d, snack)
+        "coach" -> CoachScreen(d)
         "library" -> LibraryScreen(d, snack, mode = parts.drop(1))
         "ex" -> ExerciseScreen(d, snack, id = parts.getOrElse(1) { "" }, mode = parts.drop(2))
         "report" -> ReportScreen(d, parts.getOrNull(1))
-        "settings" -> SettingsScreen(d, snack)
+        "settings" -> SettingsScreen(d, snack, section = parts.getOrNull(1))
         else -> Text("Not found")
     }
+}
+
+/**
+ * Keeps the screen awake while a set is being timed or a rest or finisher countdown runs, so the timer stays
+ * in view at the gym; it lets the screen sleep again as soon as the last one ends.
+ */
+@Composable
+private fun KeepScreenOn(d: AppData?) {
+    val view = LocalView.current
+    val w = d?.workout
+    val enabled = d?.settings?.keepScreenOn != false
+    LaunchedEffect(w?.setStart, w?.restEnd, w?.finisherEnd, enabled) {
+        while (true) {
+            val now = System.currentTimeMillis()
+            val ends = listOfNotNull(w?.restEnd, w?.finisherEnd).filter { it > now }
+            val on = enabled && (w?.setStart != null || ends.isNotEmpty())
+            view.keepScreenOn = on
+            if (!on || ends.isEmpty()) break
+            delay(ends.min() - now + 50)
+        }
+    }
+    DisposableEffect(view) { onDispose { view.keepScreenOn = false } }
+}
+
+/** The avatar at the top right of every tab, opening the profile. */
+@Composable
+fun ProfileAction(d: AppData) {
+    val nav = LocalNav.current
+    Box(Modifier.padding(start = 4.dp, end = 12.dp)) { Avatar(d.profile.name, 36.dp) { nav.push("profile") } }
 }
 
 /** Encodes a value for a route segment. */

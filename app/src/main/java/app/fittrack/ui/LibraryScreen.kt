@@ -20,7 +20,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -113,63 +116,71 @@ fun LibraryScreen(d: AppData, snack: SnackbarHostState, mode: List<String>) {
     val list = remember(all, query, gear, muscle, animated) { all?.let { findExercises(it, query, gear, muscle, animated) } }
     val suffix = mode.joinToString("") { "/" + seg(it) }
 
-    Column(Modifier.fillMaxSize()) {
-        TopBar(
-            when {
-                swapId != null -> "Swap ${swapName ?: "exercise"}"
-                addLetter != null -> "Add to workout $addLetter"
-                else -> "Exercise library"
-            },
-            onBack = nav.pop,
-        )
-        OutlinedTextField(
-            query, { query = it.take(40) },
-            placeholder = { Text("Search 870+ exercises") },
-            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-            trailingIcon = if (query.isNotEmpty()) ({ IconButton(onClick = { query = "" }) { Icon(Icons.Filled.Close, contentDescription = "Clear") } }) else null,
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-        )
-        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            GEAR.keys.forEach { g -> FilterChip(selected = gear == g, onClick = { gear = g }, label = { Text(g) }) }
+    val c = MaterialTheme.colorScheme
+    ScreenScaffold(
+        when {
+            swapId != null -> "Swap ${swapName ?: "exercise"}"
+            addLetter != null -> "Add to workout $addLetter"
+            else -> "Exercises"
+        },
+        onBack = nav.pop, edgeToEdgeBottom = true, spacing = 2.dp,
+    ) {
+        item {
+            OutlinedTextField(
+                query, { query = it.take(40) },
+                placeholder = { Text("Search 870+ exercises") },
+                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                trailingIcon = if (query.isNotEmpty()) ({ IconButton(onClick = { query = "" }) { Icon(Icons.Filled.Close, contentDescription = "Clear") } }) else null,
+                singleLine = true, shape = CircleShape,
+                colors = OutlinedTextFieldDefaults.colors(unfocusedContainerColor = c.surfaceContainerHigh, focusedContainerColor = c.surfaceContainerHigh, unfocusedBorderColor = Color.Transparent),
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
-        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(selected = animated, onClick = { animated = !animated }, label = { Text("Animated") })
-            MUSCLES.keys.forEach { m -> FilterChip(selected = muscle == m, onClick = { muscle = if (muscle == m) null else m }, label = { Text(m) }) }
+        item {
+            Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                GEAR.keys.forEach { g -> FilterChip(selected = gear == g, onClick = { gear = g }, label = { Text(g) }) }
+            }
+        }
+        item {
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = animated, onClick = { animated = !animated }, label = { Text("Animated") })
+                MUSCLES.keys.forEach { m -> FilterChip(selected = muscle == m, onClick = { muscle = if (muscle == m) null else m }, label = { Text(m) }) }
+            }
         }
         if (list == null) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-            return@Column
+            item { Box(Modifier.fillMaxWidth().padding(48.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() } }
+            return@ScreenScaffold
         }
-        Text(
-            "${list.size} exercise" + (if (list.size == 1) "" else "s") + if (gear == "Your gear") " for dumbbells, a bench and bodyweight" else "",
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-        )
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
-            items(list, key = { it.id }) { e ->
-                Row(
-                    Modifier.fillMaxWidth().clickable { nav.push("ex/${e.id}$suffix") }.padding(horizontal = 16.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    val a = e.a?.let { anims[it] }
-                    if (a != null) {
-                        AnimBox(a, Modifier.size(52.dp), still = 0.5f, background = MaterialTheme.colorScheme.surfaceContainerHigh)
-                    } else {
-                        Box(Modifier.size(52.dp).clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceContainer), contentAlignment = Alignment.Center) {
-                            Icon(Icons.Filled.FitnessCenter, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(22.dp))
-                        }
-                    }
-                    Spacer(Modifier.width(14.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(e.n, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        Text(
-                            listOfNotNull(e.pm.firstOrNull()?.let(::cap), gearName(e.eq), cap(e.lvl).ifEmpty { null }).joinToString(" · "),
-                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        )
+        item {
+            Text(
+                "${list.size} exercise" + (if (list.size == 1) "" else "s") + if (gear == "Your gear") " for dumbbells, a bench and bodyweight" else "",
+                style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant,
+                modifier = Modifier.padding(start = 4.dp, top = 8.dp, bottom = 10.dp),
+            )
+        }
+        if (list.isEmpty()) item { Empty(Icons.Filled.Search, "No exercises found", "Try another word or fewer filters.") }
+        itemsIndexed(list, key = { _, e -> e.id }) { i, e ->
+            Row(
+                Modifier.fillMaxWidth().clip(groupShape(i, list.size)).background(c.surfaceContainer)
+                    .clickable { nav.push("ex/${e.id}$suffix") }.padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                val a = e.a?.let { anims[it] }
+                if (a != null) {
+                    AnimBox(a, Modifier.size(56.dp), still = 0.5f, background = c.surfaceContainerHighest)
+                } else {
+                    Box(Modifier.size(56.dp).clip(RoundedCornerShape(16.dp)).background(c.surfaceContainerHighest), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Filled.FitnessCenter, contentDescription = null, tint = c.onSurfaceVariant, modifier = Modifier.size(22.dp))
                     }
                 }
-                HorizontalDivider(Modifier.padding(start = 82.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(e.n, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        listOfNotNull(e.pm.firstOrNull()?.let(::cap), gearName(e.eq), cap(e.lvl).ifEmpty { null }).joinToString(" · "),
+                        style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
     }
@@ -190,59 +201,71 @@ fun ExerciseScreen(d: AppData, snack: SnackbarHostState, id: String, mode: List<
     val swapName = mode.getOrNull(2)
     val addLetter = if (mode.firstOrNull() == "add") mode.getOrNull(1) else null
 
-    Column(Modifier.fillMaxSize()) {
-        TopBar(e?.n ?: "Exercise", onBack = nav.pop)
+    ScreenScaffold(
+        e?.n ?: "Exercise", onBack = nav.pop, edgeToEdgeBottom = true,
+        bottomBar = if (e == null) null else ({
+            Box(Modifier.fillMaxWidth().padding(16.dp)) {
+                if (swapId != null) BigButton("Use instead of ${swapName ?: "it"}", {
+                    scope.launch {
+                        Store.update(ctx, undoable = true) { it.copy(workout = swapLift(it.workout, swapId, Swap(e.n, e.id, e.a))) }
+                        nav.pop(); nav.pop()
+                        snack.undoable(ctx, "${e.n} in place of ${swapName ?: "the plan's exercise"}")
+                    }
+                })
+                else BigButton(if (addLetter != null) "Add to workout $addLetter" else "Add to a workout", { adding = true })
+            }
+        }),
+    ) {
         if (all == null) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-            return@Column
+            item { Box(Modifier.fillMaxWidth().padding(48.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() } }
+            return@ScreenScaffold
         }
         if (e == null) {
-            Text("This exercise isn't in the list.", modifier = Modifier.padding(16.dp))
-            return@Column
+            item { Empty(Icons.Filled.Search, "Not in the list", "This exercise isn't in the exercise list.") }
+            return@ScreenScaffold
         }
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            val a = e.a?.let { anims[it] }
-            if (a != null) {
-                AnimBox(a, Modifier.fillMaxWidth().heightIn(max = 320.dp).aspectRatio(1.25f), background = MaterialTheme.colorScheme.surfaceContainer)
-                Text("Tap the animation to pause it.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        val a = e.a?.let { anims[it] }
+        if (a != null) {
+            item {
+                AnimBox(a, Modifier.fillMaxWidth().heightIn(max = 320.dp).aspectRatio(1.2f), background = MaterialTheme.colorScheme.surfaceContainer)
             }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOfNotNull(cap(e.lvl).ifEmpty { null }, gearName(e.eq), cap(e.cat).ifEmpty { null }, e.f?.let { cap(it) }).forEach { SuggestionChip(onClick = {}, label = { Text(it) }) }
+        }
+        item {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOfNotNull(cap(e.lvl).ifEmpty { null }, gearName(e.eq), cap(e.cat).ifEmpty { null }, e.f?.let { cap(it) }).forEach { Pill(it) }
             }
-            if (e.pm.isNotEmpty()) {
-                Text("Works", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                Text(e.pm.joinToString(", ") { cap(it) } + if (e.sm.isNotEmpty()) "; also " + e.sm.joinToString(", ") else "")
+        }
+        if (e.pm.isNotEmpty()) {
+            item {
+                FitCard {
+                    Text("Works", style = MaterialTheme.typography.titleMedium)
+                    Text(e.pm.joinToString(", ") { cap(it) }, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = 4.dp))
+                    if (e.sm.isNotEmpty()) Text("Also " + e.sm.joinToString(", "), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
-            if (e.ins.isNotEmpty()) {
-                Text("How to", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                e.ins.forEachIndexed { i, step ->
-                    Row {
-                        Text("${i + 1}.", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, modifier = Modifier.width(28.dp))
-                        Text(step, modifier = Modifier.weight(1f))
+        }
+        if (e.ins.isNotEmpty()) {
+            item {
+                FitCard {
+                    Text("How to", style = MaterialTheme.typography.titleMedium)
+                    Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        e.ins.forEachIndexed { i, step ->
+                            Row {
+                                Box(Modifier.size(28.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary), contentAlignment = Alignment.Center) {
+                                    Text("${i + 1}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onPrimary)
+                                }
+                                Text(step, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f).padding(start = 12.dp))
+                            }
+                        }
                     }
                 }
             }
-            Text(
-                "Exercise text from the free exercise database (public domain). Animations are drawn for this app.",
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 8.dp),
-            )
         }
-        Box(Modifier.fillMaxWidth().padding(16.dp)) {
-            when {
-                swapId != null -> Button(
-                    onClick = {
-                        scope.launch {
-                            Store.update(ctx, undoable = true) { it.copy(workout = swapLift(it.workout, swapId, Swap(e.n, e.id, e.a))) }
-                            nav.pop(); nav.pop()
-                            snack.undoable(ctx, "${e.n} in place of ${swapName ?: "the plan's exercise"}")
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth().height(52.dp),
-                ) { Text("Use instead of ${swapName ?: "it"}", maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                else -> Button(onClick = { adding = true }, modifier = Modifier.fillMaxWidth().height(52.dp)) {
-                    Text(if (addLetter != null) "Add to workout $addLetter" else "Add to a workout")
-                }
-            }
+        item {
+            Text(
+                (if (a != null) "Tap the animation to pause it. " else "") + "Exercise text from the free exercise database (public domain). Animations are drawn for this app.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp),
+            )
         }
     }
 

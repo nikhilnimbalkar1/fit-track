@@ -11,6 +11,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -39,6 +41,8 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.ui.unit.sp
 import androidx.compose.material.icons.filled.TrendingUp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
@@ -126,6 +130,9 @@ import app.fittrack.data.setRounds
 import app.fittrack.data.setsDone
 import app.fittrack.data.skip
 import app.fittrack.data.swapLift
+import app.fittrack.data.startSet
+import app.fittrack.data.mmss
+import app.fittrack.data.workSeconds
 import app.fittrack.data.tick
 import app.fittrack.data.tickSetsTo
 import app.fittrack.data.todayLetter
@@ -145,6 +152,7 @@ private fun clock(ms: Long): String {
 /** "12 × 10" — kg × reps; bodyweight sets show reps only. */
 fun setText(s: SetLog) = if (s.kg > 0) "${kg1(s.kg)} × ${s.reps}" else "${s.reps} reps"
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun WorkoutScreen(d: AppData, snack: SnackbarHostState) {
     val ctx = LocalContext.current
@@ -190,14 +198,16 @@ fun WorkoutScreen(d: AppData, snack: SnackbarHostState) {
         scope.launch { Store.update(ctx) { it.copy(workout = it.workout.copy(restEnd = null)) } }
     }
 
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    ScreenScaffold(
+        "Workout",
+        actions = {
+            IconButton(onClick = { nav.push("library") }) { Icon(Icons.AutoMirrored.Filled.MenuBook, contentDescription = "Exercise library") }
+            ProfileAction(d)
+        },
+    ) {
         item {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.weight(1f)) {
-                    DayNav(Day.label(day, today) + if (offset > 1) " · " + Day.short(day) else "", offset > 0, offset < 13, { offset-- }, { offset++ })
-                }
-                IconButton(onClick = { nav.push("library") }) { Icon(Icons.AutoMirrored.Filled.MenuBook, contentDescription = "Exercise library") }
-            }
+            val days = (0..13).map { Day.add(today, it.toLong()) }
+            DateStrip(days, day, today, onPick = { offset = Day.between(today, it).toInt() }, badge = { letterOn(w, it, today) ?: "✓" })
         }
         if (letter == null) {
             val s = w.sessions.lastOrNull { it.day == today }
@@ -210,19 +220,15 @@ fun WorkoutScreen(d: AppData, snack: SnackbarHostState) {
             val isToday = offset == 0 || letter == todayLetter(w, today)
             val phase = phaseOn(w, day)
             item {
-                Column {
-                    Text("Workout $letter", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                Column(Modifier.padding(horizontal = 4.dp, vertical = 4.dp)) {
                     val total = lifts.sumOf { it.sets }
                     val done = lifts.sumOf { minOf(setsDone(p, it), it.sets) }
-                    Text("${lifts.size} exercises · $done of $total sets done" + if (fin != null) " · ${fin.minutes}-min finisher" else "", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    if (phase != null) {
-                        Text(
-                            "Week ${phase.week} of 12 · ${phase.name}",
-                            style = MaterialTheme.typography.labelLarge, color = if (phase.deload) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.padding(top = 4.dp),
-                        )
-                        if (phase.deload || phase.build || phase.strength) Text(phase.note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Workout $letter", style = MaterialTheme.typography.headlineSmall)
+                    FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (phase != null) Pill("Week ${phase.week} · ${phase.name}", if (phase.deload) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.primaryContainer, if (phase.deload) MaterialTheme.colorScheme.onTertiaryContainer else MaterialTheme.colorScheme.onPrimaryContainer)
+                        Pill("$done / $total sets")
                     }
+                    if (phase != null && (phase.deload || phase.build || phase.strength)) Text(phase.note, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
                     if (!isToday) {
                         Text("Ticking anything here makes this today's workout, and the plan after it moves along.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
                     }
@@ -230,7 +236,7 @@ fun WorkoutScreen(d: AppData, snack: SnackbarHostState) {
             }
             item {
                 UpNext(
-                    w, letter, next, anims,
+                    w, letter, next, anims, d.settings.timeSets,
                     onDone = { log ->
                         val after = tick(w, letter, today, log)
                         val label = nextLabel(nextUp(after, letter, today))
@@ -245,30 +251,28 @@ fun WorkoutScreen(d: AppData, snack: SnackbarHostState) {
                     onMoreRest = { w.restEnd?.let { e -> startRest(((e - System.currentTimeMillis()) / 1000 + 30).toInt().coerceAtLeast(30), w.restLabel) } },
                     onStopRest = { stopRest() },
                     onHowTo = { id -> nav.push("ex/$id") },
+                    onStartSet = { askNotifications(); changeW { startSet(it) } },
+                    onCancelSet = { changeW { it.copy(setStart = null) } },
                 )
             }
-            item { SectionTitle("Warm-up") }
-            items(WARM, key = { it.id }) { wu ->
-                val done = wu.id in p.warm
-                Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { changeW { toggleWarm(it, letter, wu.id, today) } },
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Checkbox(checked = done, onCheckedChange = { changeW { toggleWarm(it, letter, wu.id, today) } })
-                    Text(wu.name, modifier = Modifier.weight(1f), textDecoration = if (wu.id in p.skipped) TextDecoration.LineThrough else null)
-                    Text(wu.amount, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(end = 4.dp))
-                    if (wu.ex != null) IconButton(onClick = { nav.push("ex/${wu.ex}") }) { Icon(Icons.Filled.Info, contentDescription = "How to do ${wu.name}", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
-                    else Spacer(Modifier.width(48.dp))
-                }
-            }
+            item { Header("Warm-up", action = "${p.warm.size} of ${WARM.size} done") }
             item {
-                SectionTitle("Exercises") {
-                    TextButton(onClick = { addFor = letter }) {
-                        Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Text(" Add")
+                Group {
+                    WARM.forEach { wu ->
+                        row { shape ->
+                            val done = wu.id in p.warm
+                            GroupItem(shape, onClick = { changeW { toggleWarm(it, letter, wu.id, today) } }, role = androidx.compose.ui.semantics.Role.Checkbox) {
+                                Checkbox(checked = done, onCheckedChange = null)
+                                Text(wu.name, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f).padding(start = 8.dp), textDecoration = if (wu.id in p.skipped) TextDecoration.LineThrough else null)
+                                Text(wu.amount, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                if (wu.ex != null) IconButton(onClick = { nav.push("ex/${wu.ex}") }) { Icon(Icons.Filled.Info, contentDescription = "How to do ${wu.name}", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+                                else Spacer(Modifier.width(48.dp))
+                            }
+                        }
                     }
                 }
             }
+            item { Header("Exercises", action = "Add", onAction = { addFor = letter }) }
             blocks(lifts).forEach { block ->
                 if (block.size > 1) {
                     item(key = "g-" + block.first().id) {
@@ -322,22 +326,23 @@ fun WorkoutScreen(d: AppData, snack: SnackbarHostState) {
                 }
             }
             item {
-                Button(onClick = { confirmFinish = letter }, enabled = anyDone(p), modifier = Modifier.fillMaxWidth().height(52.dp)) {
-                    Icon(Icons.Filled.Check, contentDescription = null)
-                    Text("  Finish workout $letter")
-                }
+                BigButton("Finish workout $letter", { confirmFinish = letter }, Modifier.padding(top = 8.dp), icon = Icons.Filled.Check, enabled = anyDone(p))
             }
         }
-        item { SectionTitle("Coming up") }
-        item { PlanStrip(w, today, offset) { offset = it } }
-        val recent = w.sessions.takeLast(8).reversed()
+        val recent = w.sessions.takeLast(6).reversed()
         if (recent.isNotEmpty()) {
-            item { SectionTitle("Done lately") }
-            items(recent, key = { "s" + it.t }) { s ->
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable { sessionDetail = s }.padding(vertical = 8.dp)) {
-                    Text(Day.label(s.day, today), modifier = Modifier.width(110.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("Workout ${s.letter}", fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                    Text("${s.sets} sets · ${s.minutes} min")
+            item { Header("Done lately") }
+            item {
+                Group {
+                    recent.forEach { s ->
+                        row {
+                            ListRow(
+                                it, "Workout ${s.letter} · ${Day.label(s.day, today)}", "${s.sets} sets · ${s.minutes} min" + if (s.rounds > 0) " · ${s.rounds} finisher rounds" else "",
+                                icon = Icons.Filled.CheckCircle, iconTint = MaterialTheme.colorScheme.onPrimaryContainer, iconBg = MaterialTheme.colorScheme.primaryContainer,
+                                onClick = { sessionDetail = s },
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -393,19 +398,22 @@ fun AnimBox(anim: Anim?, modifier: Modifier = Modifier, still: Float? = null, ba
 
 @Composable
 private fun UpNext(
-    w: WorkoutState, letter: String, next: Next, anims: Map<String, Anim>,
+    w: WorkoutState, letter: String, next: Next, anims: Map<String, Anim>, timeSets: Boolean,
     onDone: (SetLog?) -> Unit, onSkip: () -> Unit, onFinish: () -> Unit, onMoreRest: () -> Unit, onStopRest: () -> Unit, onHowTo: (String) -> Unit,
+    onStartSet: () -> Unit, onCancelSet: () -> Unit,
 ) {
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     val restEnd = w.restEnd ?: 0L
-    LaunchedEffect(restEnd) {
-        while (System.currentTimeMillis() < restEnd) {
+    val setStart = w.setStart
+    LaunchedEffect(restEnd, setStart) {
+        while (System.currentTimeMillis() < restEnd || setStart != null) {
             now = System.currentTimeMillis()
             delay(200)
         }
         now = System.currentTimeMillis()
     }
     val resting = restEnd > now
+    val timing = setStart != null && next is Next.Lifting
     val on = MaterialTheme.colorScheme.onPrimaryContainer
     val anim = when (next) {
         is Next.WarmUp -> next.warm.anim
@@ -419,77 +427,80 @@ private fun UpNext(
         else -> null
     }
     var log by remember(next) { mutableStateOf((next as? Next.Lifting)?.let { defaultSet(w, letter, it.lift, it.setNo) }) }
-    ElevatedCard(colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
-        Column(Modifier.fillMaxWidth().padding(20.dp)) {
-            if (resting) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Rest", style = MaterialTheme.typography.labelLarge, color = on)
-                        Text(clock(restEnd - now), style = MaterialTheme.typography.displayMedium, fontWeight = FontWeight.Bold, color = on)
-                    }
-                    FilledTonalButton(onClick = onMoreRest) { Text("+30 s") }
-                    Spacer(Modifier.width(8.dp))
-                    OutlinedButton(onClick = onStopRest, colors = ButtonDefaults.outlinedButtonColors(contentColor = on), border = BorderStroke(1.dp, on.copy(alpha = 0.5f))) { Text("Skip") }
-                }
-                Text("Then", style = MaterialTheme.typography.labelLarge, color = on, modifier = Modifier.padding(top = 12.dp))
-            } else {
-                Text("Up next", style = MaterialTheme.typography.labelLarge, color = on)
+    val quiet = ButtonDefaults.textButtonColors(contentColor = on)
+    FitCard(color = MaterialTheme.colorScheme.primaryContainer) {
+        if (resting) {
+            Text("REST", style = MaterialTheme.typography.titleSmall, color = on)
+            Text(clock(restEnd - now), style = MaterialTheme.typography.displayLarge.copy(fontSize = 80.sp, lineHeight = 84.sp), color = on)
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                BigButton("+30 s", onMoreRest, Modifier.weight(1f), tonal = true, height = 56.dp)
+                BigButton("Skip rest", onStopRest, Modifier.weight(1f), tonal = true, height = 56.dp)
             }
-            val (title, sub, note) = when (next) {
-                is Next.WarmUp -> Triple(next.warm.name, "Warm-up · ${next.warm.amount}", "")
-                is Next.Lifting -> Triple(
-                    next.lift.name,
-                    "Set ${next.setNo} of ${next.lift.sets} · ${next.lift.reps} reps" + (next.lift.load ?: next.lift.kg).let { if (it > 0) " · ${kg1(it)} kg" else "" },
-                    listOfNotNull(next.partner?.let { "${next.lift.group}: then ${it.name}" }, next.lift.tip.ifEmpty { null }).joinToString("\n"),
-                )
-                is Next.Fin -> Triple("Finisher", "${next.finisher.minutes} min · " + next.finisher.moves, "")
-                Next.Done -> Triple("All done", "Finish the workout to log it.", "")
+            Spacer(Modifier.height(16.dp))
+            Text("THEN", style = MaterialTheme.typography.titleSmall, color = on)
+        } else {
+            Text(if (timing) "SET IN PROGRESS" else "UP NEXT", style = MaterialTheme.typography.titleSmall, color = on)
+        }
+        val (title, sub, note) = when (next) {
+            is Next.WarmUp -> Triple(next.warm.name, "Warm-up · ${next.warm.amount}", "")
+            is Next.Lifting -> Triple(
+                next.lift.name,
+                "Set ${next.setNo} of ${next.lift.sets} · ${next.lift.reps} reps",
+                next.partner?.let { "${next.lift.group}: then ${it.name}" }.orEmpty(),
+            )
+            is Next.Fin -> Triple("Finisher", "${next.finisher.minutes} min · " + next.finisher.moves, "")
+            Next.Done -> Triple("All done", "Finish the workout to log it.", "")
+        }
+        Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.Top) {
+            Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.headlineMedium, color = on)
+                Text(sub, style = MaterialTheme.typography.titleMedium, color = on, modifier = Modifier.padding(top = 2.dp))
+                if (note.isNotEmpty() && !resting) Text(note, style = MaterialTheme.typography.bodyMedium, color = on, modifier = Modifier.padding(top = 6.dp))
             }
-            Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.Top) {
-                Column(Modifier.weight(1f)) {
-                    Text(title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = on)
-                    Text(sub, style = MaterialTheme.typography.bodyLarge, color = on)
-                    if (note.isNotEmpty()) Text(note, style = MaterialTheme.typography.bodySmall, color = on, modifier = Modifier.padding(top = 6.dp))
-                }
-                if (anim != null) {
-                    Spacer(Modifier.width(12.dp))
-                    Box {
-                        AnimBox(anim, Modifier.size(if (resting) 96.dp else 120.dp))
-                        if (exId != null) {
-                            Surface(
-                                onClick = { onHowTo(exId) }, shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.align(Alignment.TopEnd).padding(4.dp).size(28.dp),
-                            ) { Box(contentAlignment = Alignment.Center) { Icon(Icons.Filled.Info, contentDescription = "How to do $title", tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(18.dp)) } }
-                        }
+            if (anim != null) {
+                Spacer(Modifier.width(12.dp))
+                Box {
+                    AnimBox(anim, Modifier.size(if (resting) 88.dp else 112.dp))
+                    if (exId != null) {
+                        Surface(
+                            onClick = { onHowTo(exId) }, shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.align(Alignment.TopEnd).padding(4.dp).size(36.dp),
+                        ) { Box(contentAlignment = Alignment.Center) { Icon(Icons.Filled.Info, contentDescription = "How to do $title", tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(22.dp)) } }
                     }
                 }
             }
-            val l = log
-            if (next is Next.Lifting && l != null) {
-                Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Reps", style = MaterialTheme.typography.labelMedium, color = on)
-                        Stepper("${l.reps}", { log = l.copy(reps = (l.reps - 1).coerceAtLeast(1)) }, { log = l.copy(reps = (l.reps + 1).coerceAtMost(99)) }, "reps", minusEnabled = l.reps > 1)
-                    }
-                    Column(Modifier.weight(1f)) {
-                        Text("kg", style = MaterialTheme.typography.labelMedium, color = on)
-                        Stepper(kg1(l.kg), { log = l.copy(kg = roundKg((l.kg - w.step).coerceAtLeast(0.0))) }, { log = l.copy(kg = roundKg(l.kg + w.step)) }, "kg", minusEnabled = l.kg > 0)
-                    }
-                }
+        }
+        val l = log
+        if (next is Next.Lifting && l != null) {
+            Column(Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                BigStepper("Reps", "${l.reps}", { log = l.copy(reps = (l.reps - 1).coerceAtLeast(1)) }, { log = l.copy(reps = (l.reps + 1).coerceAtMost(99)) }, minusEnabled = l.reps > 1)
+                BigStepper("kg", kg1(l.kg), { log = l.copy(kg = roundKg((l.kg - w.step).coerceAtLeast(0.0))) }, { log = l.copy(kg = roundKg(l.kg + w.step)) }, minusEnabled = l.kg > 0)
             }
-            Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (next == Next.Done) {
-                    Button(onClick = onFinish, modifier = Modifier.weight(1f).height(48.dp)) { Text("Finish workout") }
-                } else {
-                    Button(onClick = { onDone(log) }, modifier = Modifier.weight(1f).height(48.dp)) {
-                        Icon(Icons.Filled.Check, contentDescription = null)
-                        Text(if (next is Next.Fin) "  Mark done" else if (next is Next.Lifting) "  Log set" else "  Done")
-                    }
-                    OutlinedButton(
-                        onClick = onSkip, modifier = Modifier.height(48.dp),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = on), border = BorderStroke(1.dp, on.copy(alpha = 0.5f)),
-                    ) { Text("Skip") }
+        }
+        if (timing && setStart != null) {
+            Row(Modifier.fillMaxWidth().padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.Timer, contentDescription = null, tint = on, modifier = Modifier.size(28.dp))
+                Text(clock(now - setStart), style = MaterialTheme.typography.displayMedium, color = on, modifier = Modifier.padding(start = 8.dp).weight(1f))
+                Text("SET TIME", style = MaterialTheme.typography.titleSmall, color = on)
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+        when {
+            next == Next.Done -> BigButton("Finish workout", onFinish, icon = Icons.Filled.Check)
+            next is Next.Lifting && timing -> BigButton("Done · log set", { onDone(log) }, icon = Icons.Filled.Check)
+            next is Next.Lifting && timeSets -> BigButton("Start set", onStartSet, icon = Icons.Filled.PlayArrow)
+            next is Next.Lifting -> BigButton("Log set", { onDone(log) }, icon = Icons.Filled.Check)
+            next is Next.Fin -> BigButton("Mark done", { onDone(log) }, icon = Icons.Filled.Check)
+            else -> BigButton("Done", { onDone(log) }, icon = Icons.Filled.Check)
+        }
+        if (next != Next.Done) {
+            Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                when {
+                    next is Next.Lifting && timing -> TextButton(onClick = onCancelSet, colors = quiet, modifier = Modifier.heightIn(min = 48.dp)) { Text("Stop timer", style = MaterialTheme.typography.titleSmall) }
+                    next is Next.Lifting && timeSets -> TextButton(onClick = { onDone(log) }, colors = quiet, modifier = Modifier.heightIn(min = 48.dp)) { Text("Log without timing", style = MaterialTheme.typography.titleSmall) }
+                    else -> Spacer(Modifier.width(1.dp))
                 }
+                TextButton(onClick = onSkip, colors = quiet, modifier = Modifier.heightIn(min = 48.dp)) { Text("Skip", style = MaterialTheme.typography.titleSmall) }
             }
         }
     }
@@ -502,15 +513,15 @@ private fun LiftCard(
     onHowTo: (() -> Unit)?, onSwap: (() -> Unit)?, onUnswap: (() -> Unit)?, onDelete: (() -> Unit)?,
 ) {
     val c = MaterialTheme.colorScheme
-    OutlinedCard(border = BorderStroke(if (current) 2.dp else 1.dp, if (current) c.primary else c.outlineVariant)) {
-        Column(Modifier.fillMaxWidth().padding(16.dp)) {
+    FitCard(border = if (current) BorderStroke(2.dp, c.primary) else null, padding = 16.dp) {
+        Column(Modifier.fillMaxWidth()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (anim != null) {
-                    AnimBox(anim, Modifier.size(56.dp).then(if (onHowTo != null) Modifier.clickable(onClick = onHowTo) else Modifier), still = 0.5f, background = c.surfaceContainerHigh)
+                    AnimBox(anim, Modifier.size(64.dp).then(if (onHowTo != null) Modifier.clickable(onClick = onHowTo) else Modifier), still = 0.5f, background = c.surfaceContainerHighest)
                     Spacer(Modifier.width(12.dp))
                 }
                 Column(Modifier.weight(1f)) {
-                    Text(lift.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, textDecoration = if (skipped) TextDecoration.LineThrough else null)
+                    Text(lift.name, style = MaterialTheme.typography.titleMedium, textDecoration = if (skipped) TextDecoration.LineThrough else null)
                     Text("${lift.sets} × ${lift.reps}" + if (skipped) " · skipped" else if (done >= lift.sets) " · done" else "", color = c.onSurfaceVariant)
                 }
                 if (onDelete != null) IconButton(onClick = onDelete) { Icon(Icons.Filled.Delete, contentDescription = "Remove ${lift.name}") }
@@ -520,16 +531,19 @@ private fun LiftCard(
                     val on = k <= done
                     val s = logs.getOrNull(k - 1)
                     Box(
-                        Modifier.heightIn(min = 40.dp).widthIn(min = 40.dp).clip(RoundedCornerShape(20.dp)).background(if (on) c.primary else c.surfaceVariant)
+                        Modifier.heightIn(min = 52.dp).widthIn(min = 52.dp).clip(RoundedCornerShape(26.dp)).background(if (on) c.primary else c.surfaceContainerHighest)
                             .clickable { onSet(k) }
                             .semantics { contentDescription = "${lift.name}, set $k, " + if (on) "done" + (s?.let { ", " + setText(it) } ?: "") + ". Edit" else "not done" }
                             .padding(horizontal = 12.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         when {
-                            on && s != null -> Text(setText(s), style = MaterialTheme.typography.labelLarge, color = c.onPrimary)
+                            on && s != null -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(setText(s), style = MaterialTheme.typography.titleSmall, color = c.onPrimary)
+                                if (s.sec != null) Text(mmss(s.sec), style = MaterialTheme.typography.labelSmall, color = c.onPrimary)
+                            }
                             on -> Icon(Icons.Filled.Check, contentDescription = null, tint = c.onPrimary, modifier = Modifier.size(20.dp))
-                            else -> Text("$k", style = MaterialTheme.typography.labelLarge, color = c.onSurfaceVariant)
+                            else -> Text("$k", style = MaterialTheme.typography.titleMedium, color = c.onSurfaceVariant)
                         }
                     }
                 }
@@ -580,10 +594,10 @@ private fun FinisherCard(
         now = System.currentTimeMillis()
     }
     val running = end != null && end > now
-    OutlinedCard {
-        Column(Modifier.fillMaxWidth().padding(16.dp)) {
+    FitCard(padding = 16.dp) {
+        Column(Modifier.fillMaxWidth()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Finisher", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                Text("Finisher", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                 Text("${fin.minutes} min", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Text(fin.moves, modifier = Modifier.padding(top = 4.dp))
@@ -591,7 +605,7 @@ private fun FinisherCard(
                 Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     fin.parts.forEach { m ->
                         Column(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).clickable(enabled = m.ex != null) { m.ex?.let(onHowTo) }, horizontalAlignment = Alignment.CenterHorizontally) {
-                            AnimBox(anims[m.anim], Modifier.fillMaxWidth().aspectRatio(1f), background = MaterialTheme.colorScheme.surfaceContainerHigh)
+                            AnimBox(anims[m.anim], Modifier.fillMaxWidth().aspectRatio(1f), background = MaterialTheme.colorScheme.surfaceContainerHighest)
                             Text(m.name, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
                         }
                     }
@@ -624,8 +638,8 @@ private fun FinisherCard(
 @Composable
 private fun DoneCard(s: Session?, nextLetter: String, onTomorrow: () -> Unit) {
     val on = MaterialTheme.colorScheme.onPrimaryContainer
-    ElevatedCard(colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
-        Column(Modifier.fillMaxWidth().padding(20.dp)) {
+    FitCard(color = MaterialTheme.colorScheme.primaryContainer) {
+        Column(Modifier.fillMaxWidth()) {
             Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = on, modifier = Modifier.size(40.dp))
             Text(if (s != null) "Workout ${s.letter} done" else "Done for today", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = on, modifier = Modifier.padding(top = 8.dp))
             if (s != null) Text("${s.minutes} min · ${s.sets} sets" + if (s.rounds > 0) " · ${s.rounds} finisher rounds" else "", color = on)
@@ -688,11 +702,12 @@ private fun SessionDialog(s: Session, today: String, onDismiss: () -> Unit) {
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("${s.minutes} min · ${s.sets} sets" + (if (s.rounds > 0) " · ${s.rounds} finisher rounds" else "") + (s.week?.let { " · week $it" } ?: ""))
+                workSeconds(s).takeIf { it > 0 }?.let { Text("${mmss(it)} of timed sets", fontWeight = FontWeight.SemiBold) }
                 if (s.lifts.isEmpty()) Text("Reps and weights are logged from version 1.1 on.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 s.lifts.forEach { l ->
                     Column {
                         Text(l.name, fontWeight = FontWeight.SemiBold)
-                        Text(l.sets.joinToString("  ·  ") { setText(it) }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(l.sets.joinToString("  ·  ") { setText(it) + (it.sec?.let { t -> " in " + mmss(t) } ?: "") }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }

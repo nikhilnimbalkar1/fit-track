@@ -116,11 +116,11 @@ fun nextUp(w: WorkoutState, letter: String, day: String = Day.today()): Next {
 fun defaultSet(w: WorkoutState, letter: String, lift: Lift, setNo: Int): SetLog {
     val kgToday = lift.load ?: lift.kg
     val low = repRange(lift.reps)?.first ?: 10
-    progressOf(w, letter).logs[lift.id]?.lastOrNull()?.let { return it }
+    progressOf(w, letter).logs[lift.id]?.lastOrNull()?.let { return it.copy(sec = null) }
     val last = w.sessions.lastOrNull { s -> s.lifts.any { it.id == lift.id && it.sets.isNotEmpty() } }?.lifts?.first { it.id == lift.id }?.sets
     if (last != null) {
         val s = last.getOrElse(setNo - 1) { last.last() }
-        return if (kotlin.math.abs(s.kg - kgToday) < 1e-9) s else SetLog(low, kgToday)
+        return if (kotlin.math.abs(s.kg - kgToday) < 1e-9) s.copy(sec = null) else SetLog(low, kgToday)
     }
     return SetLog(low, kgToday)
 }
@@ -142,17 +142,26 @@ private fun Progress.doneTo(w: WorkoutState, letter: String, lift: Lift, k: Int,
     return copy(sets = sets + (lift.id to k), logs = this.logs + (lift.id to logs), skipped = skipped - lift.id)
 }
 
-/** Ticks off whatever is next: a warm-up move, a set (with its reps and kg), or the finisher. */
-fun tick(w: WorkoutState, letter: String, today: String, log: SetLog? = null): WorkoutState = when (val n = nextUp(w, letter, today)) {
+/** Seconds since the set was started; null if it wasn't, or if it ran so long it was clearly forgotten. */
+fun setSeconds(w: WorkoutState, now: Long): Int? = w.setStart?.let { ((now - it) / 1000).toInt() }?.takeIf { it in 1..900 }
+
+fun startSet(w: WorkoutState, now: Long = System.currentTimeMillis()): WorkoutState = w.copy(setStart = now)
+
+/** Ticks off whatever is next: a warm-up move, a set (with its reps, kg and time), or the finisher. */
+fun tick(w: WorkoutState, letter: String, today: String, log: SetLog? = null, now: Long = System.currentTimeMillis()): WorkoutState = when (val n = nextUp(w, letter, today)) {
     is Next.WarmUp -> withProgress(w, letter, today) { it.copy(warm = it.warm + n.warm.id) }
-    is Next.Lifting -> withProgress(w, letter, today) { it.doneTo(w, letter, n.lift, n.setNo, log ?: defaultSet(w, letter, n.lift, n.setNo)) }
+    is Next.Lifting -> {
+        val base = log ?: defaultSet(w, letter, n.lift, n.setNo).copy(sec = null)
+        val timed = if (base.sec == null) base.copy(sec = setSeconds(w, now)) else base
+        withProgress(w, letter, today) { it.doneTo(w, letter, n.lift, n.setNo, timed) }.copy(setStart = null)
+    }
     is Next.Fin -> withProgress(w, letter, today) { it.copy(fin = true) }
     Next.Done -> w
 }
 
-fun skip(w: WorkoutState, letter: String, today: String): WorkoutState = when (val n = nextUp(w, letter, today)) {
+fun skip(w: WorkoutState, letter: String, today: String): WorkoutState = when (val n = nextUp(w.copy(setStart = null), letter, today)) {
     is Next.WarmUp -> withProgress(w, letter, today) { it.copy(skipped = it.skipped + n.warm.id) }
-    is Next.Lifting -> withProgress(w, letter, today) { it.copy(skipped = it.skipped + n.lift.id) }
+    is Next.Lifting -> withProgress(w, letter, today) { it.copy(skipped = it.skipped + n.lift.id) }.copy(setStart = null)
     is Next.Fin -> withProgress(w, letter, today) { it.copy(skipped = it.skipped + "fin") }
     Next.Done -> w
 }
@@ -256,6 +265,7 @@ fun finishWorkout(d: AppData, letter: String, today: String, now: Long = System.
         sessions = (w.sessions + Session(today, letter, minutes, sets, p.rounds, now, logs, if (w.programOn) programWeek(w, today) else null)).takeLast(300),
         finisherEnd = null,
         restEnd = null,
+        setStart = null,
         suggest = suggest,
         programStart = w.programStart ?: if (w.programOn) today else null,
     )

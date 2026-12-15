@@ -1,0 +1,305 @@
+package app.fittrack.ui
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsBottomHeight
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LargeTopAppBar
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.rememberTopAppBarState
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import app.fittrack.data.Day
+
+/** A filled, borderless card with generous corners: the app's basic surface. */
+@Composable
+fun FitCard(
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
+    color: Color = MaterialTheme.colorScheme.surfaceContainer,
+    border: BorderStroke? = null,
+    padding: Dp = 20.dp,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val inner: @Composable () -> Unit = { Column(Modifier.fillMaxWidth().padding(padding), content = content) }
+    if (onClick != null) Surface(onClick = onClick, modifier = modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = color, border = border, content = inner)
+    else Surface(modifier = modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = color, border = border, content = inner)
+}
+
+/** An icon in a tinted circle, as list rows and tiles use. */
+@Composable
+fun IconBadge(icon: ImageVector, modifier: Modifier = Modifier, tint: Color = MaterialTheme.colorScheme.onPrimaryContainer, background: Color = MaterialTheme.colorScheme.primaryContainer, size: Dp = 40.dp) {
+    Box(modifier.size(size).clip(CircleShape).background(background), contentAlignment = Alignment.Center) {
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(size * 0.5f))
+    }
+}
+
+/** A heading above a group of cards, with an optional text action. */
+@Composable
+fun Header(title: String, modifier: Modifier = Modifier, action: String? = null, onAction: (() -> Unit)? = null) {
+    Row(modifier.fillMaxWidth().padding(top = 16.dp, start = 4.dp).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+        if (action != null && onAction != null) TextButton(onClick = onAction) { Text(action) }
+        else if (action != null) Text(action, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(end = 12.dp))
+    }
+}
+
+/** Corner shape for row [i] of [n] in a grouped list: round at the ends, slight in between. */
+fun groupShape(i: Int, n: Int): Shape {
+    val big = 24.dp
+    val small = 6.dp
+    return RoundedCornerShape(
+        topStart = if (i == 0) big else small, topEnd = if (i == 0) big else small,
+        bottomStart = if (i == n - 1) big else small, bottomEnd = if (i == n - 1) big else small,
+    )
+}
+
+class GroupScope {
+    internal val rows = mutableListOf<@Composable (Shape) -> Unit>()
+    fun row(content: @Composable (Shape) -> Unit) {
+        rows += content
+    }
+}
+
+/** Rows joined into one rounded block, like the settings of recent Android versions. */
+@Composable
+fun Group(modifier: Modifier = Modifier, title: String? = null, build: GroupScope.() -> Unit) {
+    val g = GroupScope().apply(build)
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        if (title != null) Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 8.dp))
+        g.rows.forEachIndexed { i, r -> r(groupShape(i, g.rows.size)) }
+    }
+}
+
+@Composable
+fun GroupItem(shape: Shape, onClick: (() -> Unit)? = null, role: Role? = null, content: @Composable RowScope.() -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(shape).background(MaterialTheme.colorScheme.surfaceContainer)
+            .then(if (onClick != null) Modifier.clickable(role = role, onClick = onClick) else Modifier)
+            .heightIn(min = 72.dp).padding(horizontal = 18.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        content = content,
+    )
+}
+
+/** A list row: icon badge, title and subtitle, then a chevron or [trailing]. */
+@Composable
+fun ListRow(
+    shape: Shape, title: String, subtitle: String? = null, icon: ImageVector? = null,
+    iconTint: Color = MaterialTheme.colorScheme.onSecondaryContainer, iconBg: Color = MaterialTheme.colorScheme.secondaryContainer,
+    onClick: (() -> Unit)? = null, trailing: (@Composable () -> Unit)? = null,
+) {
+    GroupItem(shape, onClick) {
+        if (icon != null) {
+            IconBadge(icon, tint = iconTint, background = iconBg, size = 44.dp)
+            Spacer(Modifier.width(16.dp))
+        }
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            if (!subtitle.isNullOrEmpty()) Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        when {
+            trailing != null -> { Spacer(Modifier.width(8.dp)); trailing() }
+            onClick != null -> Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+fun SwitchItem(shape: Shape, title: String, subtitle: String?, checked: Boolean, icon: ImageVector? = null, onChange: (Boolean) -> Unit) {
+    GroupItem(shape, onClick = { onChange(!checked) }, role = Role.Switch) {
+        if (icon != null) {
+            IconBadge(icon, tint = MaterialTheme.colorScheme.onSecondaryContainer, background = MaterialTheme.colorScheme.secondaryContainer)
+            Spacer(Modifier.width(16.dp))
+        }
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            if (!subtitle.isNullOrEmpty()) Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Spacer(Modifier.width(12.dp))
+        Switch(checked = checked, onCheckedChange = null)
+    }
+}
+
+/** The person's initial in a circle; a person icon until they add a name. */
+@Composable
+fun Avatar(name: String, size: Dp = 36.dp, onClick: (() -> Unit)? = null) {
+    val c = MaterialTheme.colorScheme
+    val initial = name.trim().firstOrNull()?.uppercase()
+    Box(
+        Modifier.size(size).clip(CircleShape).background(c.tertiaryContainer)
+            .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
+            .semantics { contentDescription = "Profile" },
+        contentAlignment = Alignment.Center,
+    ) {
+        if (initial != null) Text(initial, style = if (size >= 56.dp) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleMedium, color = c.onTertiaryContainer)
+        else Icon(Icons.Filled.Person, contentDescription = null, tint = c.onTertiaryContainer, modifier = Modifier.size(size * 0.6f))
+    }
+}
+
+/**
+ * A page with a large title that collapses as the list scrolls, like current Android apps.
+ * [onBack] adds a back arrow; [bottomBar] stays pinned (such as a main button).
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ScreenScaffold(
+    title: String,
+    onBack: (() -> Unit)? = null,
+    actions: @Composable RowScope.() -> Unit = {},
+    floating: @Composable () -> Unit = {},
+    bottomBar: (@Composable () -> Unit)? = null,
+    contentPadding: PaddingValues = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 32.dp),
+    spacing: Dp = 12.dp,
+    edgeToEdgeBottom: Boolean = false,
+    content: LazyListScope.() -> Unit,
+) {
+    val behavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState())
+    Scaffold(
+        modifier = Modifier.nestedScroll(behavior.nestedScrollConnection),
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        topBar = {
+            LargeTopAppBar(
+                title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                navigationIcon = { if (onBack != null) IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") } },
+                actions = actions,
+                scrollBehavior = behavior,
+                colors = TopAppBarDefaults.largeTopAppBarColors(containerColor = MaterialTheme.colorScheme.surface, scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer),
+            )
+        },
+        floatingActionButton = floating,
+        bottomBar = { if (bottomBar != null) Surface(color = MaterialTheme.colorScheme.surface) { Column { bottomBar(); if (edgeToEdgeBottom) Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars)) } } },
+        containerColor = MaterialTheme.colorScheme.surface,
+    ) { pad ->
+        LazyColumn(Modifier.fillMaxSize().padding(pad), contentPadding = contentPadding, verticalArrangement = Arrangement.spacedBy(spacing)) {
+            content()
+            if (edgeToEdgeBottom && bottomBar == null) item { Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars)) }
+        }
+    }
+}
+
+/**
+ * A row of day pills to pick a date, as calendar and fitness apps show.
+ * [badge] adds a small line under the date, such as the workout letter.
+ */
+@Composable
+fun DateStrip(days: List<String>, selected: String, today: String, onPick: (String) -> Unit, badge: (String) -> String? = { null }) {
+    val c = MaterialTheme.colorScheme
+    val start = (days.indexOf(selected) - 2).coerceAtLeast(0)
+    val state = rememberLazyListState(initialFirstVisibleItemIndex = start)
+    LazyRow(state = state, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        itemsIndexed(days, key = { _, d -> d }) { _, day ->
+            val on = day == selected
+            val isToday = day == today
+            Column(
+                Modifier.width(60.dp).clip(RoundedCornerShape(24.dp))
+                    .background(if (on) c.primary else c.surfaceContainer)
+                    .then(if (isToday && !on) Modifier.border(1.5.dp, c.primary, RoundedCornerShape(24.dp)) else Modifier)
+                    .clickable(role = Role.Tab) { onPick(day) }
+                    .semantics { this.selected = on; contentDescription = Day.label(day, today) + (badge(day)?.let { ", $it" } ?: "") }
+                    .padding(vertical = 12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(if (isToday) "Today" else Day.weekday(day), style = MaterialTheme.typography.labelSmall, color = if (on) c.onPrimary else c.onSurfaceVariant, maxLines = 1)
+                Text(day.takeLast(2).trimStart('0'), style = MaterialTheme.typography.titleLarge, color = if (on) c.onPrimary else c.onSurface)
+                val b = badge(day)
+                Text(b ?: " ", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = if (on) c.onPrimary else c.primary, maxLines = 1)
+            }
+        }
+    }
+}
+
+/** A small tile with a label, a big value and a note, for rows of two or three. */
+@Composable
+fun StatTile(label: String, value: String, modifier: Modifier = Modifier, note: String? = null, icon: ImageVector? = null, highlight: Boolean = false, onClick: (() -> Unit)? = null) {
+    val c = MaterialTheme.colorScheme
+    val bg = if (highlight) c.primaryContainer else c.surfaceContainer
+    val fg = if (highlight) c.onPrimaryContainer else c.onSurface
+    val soft = if (highlight) c.onPrimaryContainer else c.onSurfaceVariant
+    FitCard(modifier, onClick = onClick, color = bg, padding = 16.dp) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (icon != null) {
+                Icon(icon, contentDescription = null, tint = if (highlight) fg else c.primary, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+            }
+            Text(label, style = MaterialTheme.typography.labelLarge, color = soft, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Text(value, style = MaterialTheme.typography.headlineSmall, color = fg, maxLines = 1, modifier = Modifier.padding(top = 6.dp))
+        if (note != null) Text(note, style = MaterialTheme.typography.bodySmall, color = soft, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** A pill-shaped label for small facts like "Week 2 · Foundation". */
+@Composable
+fun Pill(text: String, color: Color = MaterialTheme.colorScheme.secondaryContainer, content: Color = MaterialTheme.colorScheme.onSecondaryContainer, icon: ImageVector? = null) {
+    Row(Modifier.clip(CircleShape).background(color).padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (icon != null) {
+            Icon(icon, contentDescription = null, tint = content, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(4.dp))
+        }
+        Text(text, style = MaterialTheme.typography.labelLarge, color = content, maxLines = 1)
+    }
+}
+
+/** A centred empty state: icon, line and hint. */
+@Composable
+fun Empty(icon: ImageVector, title: String, hint: String) {
+    Column(Modifier.fillMaxWidth().padding(vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        IconBadge(icon, size = 56.dp)
+        Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 12.dp), textAlign = TextAlign.Center)
+        Text(hint, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+    }
+}

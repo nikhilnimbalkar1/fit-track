@@ -1,0 +1,50 @@
+package app.fittrack
+
+import android.content.Intent
+import android.graphics.Color
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import app.fittrack.data.Settings
+import app.fittrack.data.Store
+import app.fittrack.ui.App
+import app.fittrack.ui.FitTheme
+import app.fittrack.ui.isDark
+import kotlinx.coroutines.flow.MutableStateFlow
+
+const val ACTION_ADD_FOOD = "app.fittrack.ADD_FOOD"
+const val ACTION_CAMERA = "app.fittrack.CAMERA"
+const val ACTION_WORKOUT = "app.fittrack.WORKOUT"
+const val ACTION_WEIGH = "app.fittrack.WEIGH"
+const val ACTION_REPORT = "app.fittrack.REPORT"
+
+class MainActivity : ComponentActivity() {
+    private val launches = MutableStateFlow<String?>(null)
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
+        super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) launches.value = intent?.action
+        setContent {
+            val d by Store.data.collectAsState()
+            val s = d?.settings ?: Settings()
+            val dark = isDark(s, isSystemInDarkTheme())
+            LaunchedEffect(dark) {
+                val style = if (dark) SystemBarStyle.dark(Color.TRANSPARENT) else SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+                enableEdgeToEdge(style, style)
+            }
+            FitTheme(s) { App(launches) }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        launches.value = intent.action
+    }
+}

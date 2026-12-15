@@ -1,1 +1,55 @@
-# fit-track
+# FitTrack
+
+A personal Android app for a dumbbell-and-bench workout plan and a calorie tracker, with two home-screen widgets. Everything is stored on the phone; nothing is sent anywhere except photos or text you explicitly ask Gemini to estimate (with your own API key) and barcodes looked up on Open Food Facts.
+
+## What it does
+
+**Workouts**
+- Workouts A and B alternate every day, each with a warm-up, supersets/tri-sets and an 8-minute finisher. You can add exercises or whole extra workouts (C, D…).
+- Log reps and kg for every set. The next set is prefilled from your last set, or from the same set last time.
+- **Heavier-weight suggestions**: hit the top of the rep range on every set and the lift shows "Ready for 13 kg".
+- **Personal bests** (estimated one-rep max, Epley) and a strength chart per lift.
+- **12-week program**: Foundation (weeks 1–3), deload (4), Build with an extra set on the main lifts (5–7), deload (8), Strength with 6–8 reps (9–11), deload (12), then it repeats. It can be switched off.
+- **Rest and finisher timers that ring with the screen off** (exact alarms plus a countdown notification).
+- **Exercise library**: 887 exercises from free-exercise-db, filtered by your gear and muscle group. You can swap a plan lift for another exercise.
+- **Animations**: 43 stick-figure animations drawn for this app, covering every move in the plan and most dumbbell staples.
+
+**Food**
+- An offline food list of 240 Indian and everyday foods with portions. "2 rotis, dal and a bowl of curd" is read locally, with no AI needed.
+- Voice input, barcode scanning (Google code scanner + Open Food Facts), saved meals, a quick-add list.
+- Gemini photo and text estimates for anything else, using your own key.
+- Water tracker.
+
+**Progress**
+- Trend weight (an exponential moving average that smooths out water swings) with kg per week.
+- A weekly report with food, training, new bests, body trend and two plain tips for next week.
+
+**Everywhere**
+- Themes: wallpaper colours (Material You) or Ember, Ocean, Forest, Berry and Slate, in light, dark or pure black. The widgets follow the theme.
+- Reminders: meals, workout, water, Monday weigh-in, Sunday report. Each one stays quiet if you've already done the thing.
+- Daily automatic backup to a folder you pick (keeps 14 days), plus manual export and restore. Backups never include the API key.
+
+## Build
+
+Requirements: JDK 17+ and the Android SDK (platform 35, build-tools 35).
+
+```
+./gradlew assembleRelease      # app/build/outputs/apk/release/app-release.apk
+./gradlew testDebugUnitTest    # 54 tests, including screen renders into app/build/shots
+```
+
+To sign a release that installs over an existing copy, put the original `fittrack.jks` in `app/` and its password in `~/.gradle/gradle.properties` as `fittrack.keyPassword=…` (or the `FITTRACK_KEY_PASSWORD` environment variable). Neither is in git. Without them, the release is signed with the debug key, which can't update an app signed with the original key.
+
+## Data and tools
+
+- `app/src/main/assets/exercises.json`: built by `tools/build_exercises.py` from [free-exercise-db](https://github.com/yuhonas/free-exercise-db) (public domain). Text only, no images.
+- `app/src/main/assets/foods.json`: written by `tools/foods.py`, which checks every food's calories against 4·protein + 4·carbs + 9·fat.
+- `app/src/main/assets/anims.json`: written by `tools/anims.py` (key poses). `tools/render.py` draws preview sheets with the same geometry as the app. `tools/export_geometry.py` writes the reference data the unit tests use to check that the Kotlin engine matches.
+- Barcode data comes from [Open Food Facts](https://world.openfoodfacts.org) (Open Database License).
+
+## Code map
+
+- `data/`: models, the JSON store with undo, the workout plan and program, food search and parsing, reports.
+- `anim/`: the animation engine (two-bone IK, pose blending) and its Compose view.
+- `system/`: notifications, timers, reminders, auto backup, barcode lookup.
+- `ui/`: Compose screens. `widget/`: Glance widgets.

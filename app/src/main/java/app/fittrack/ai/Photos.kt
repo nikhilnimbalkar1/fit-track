@@ -1,0 +1,43 @@
+package app.fittrack.ai
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.ImageDecoder
+import android.net.Uri
+import android.os.Build
+import androidx.core.content.FileProvider
+import java.io.ByteArrayOutputStream
+import java.io.File
+import kotlin.math.max
+import kotlin.math.min
+
+/** Meal photos: shrunk to 1280 px JPEG before they go to Gemini. Nothing is kept. */
+object Photos {
+    fun cameraUri(context: Context): Uri {
+        val dir = File(context.cacheDir, "photos").apply { mkdirs() }
+        val file = File(dir, "meal.jpg")
+        return FileProvider.getUriForFile(context, context.packageName + ".files", file)
+    }
+
+    fun load(context: Context, uri: Uri): ByteArray? = runCatching {
+        val bmp: Bitmap = if (Build.VERSION.SDK_INT >= 28) {
+            ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, uri)) { dec, info, _ ->
+                val s = info.size
+                val scale = min(1f, 1280f / max(s.width, s.height))
+                dec.setTargetSize((s.width * scale).toInt().coerceAtLeast(1), (s.height * scale).toInt().coerceAtLeast(1))
+                dec.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+            }
+        } else {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+            var sample = 1
+            while (max(bounds.outWidth, bounds.outHeight) / (sample * 2) >= 1280) sample *= 2
+            val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+            context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) } ?: error("no image")
+        }
+        val out = ByteArrayOutputStream()
+        bmp.compress(Bitmap.CompressFormat.JPEG, 85, out)
+        out.toByteArray()
+    }.getOrNull()
+}

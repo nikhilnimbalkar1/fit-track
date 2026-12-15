@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">FitTrack</string>
+    <string name="workout_widget">Next exercise</string>
+    <string name="workout_widget_desc">Today\'s workout and the next set to do</string>
+    <string name="food_widget">Calories left</string>
+    <string name="food_widget_desc">Calories and protein left today, with quick logging</string>
+</resources>

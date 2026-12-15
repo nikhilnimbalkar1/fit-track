@@ -1,0 +1,187 @@
+package app.fittrack.data
+
+import kotlinx.serialization.Serializable
+
+/** One part of a meal, as Gemini or the food list split it. */
+@Serializable
+data class FoodItem(val n: String, val q: String = "", val kcal: Int, val p: Int = 0, val c: Int = 0, val f: Int = 0)
+
+@Serializable
+data class Food(
+    val id: Long,
+    val name: String,
+    val kcal: Int,
+    val p: Int? = null,
+    val c: Int? = null,
+    val f: Int? = null,
+    val meal: String = "snack",
+    val t: Long = 0,
+    val items: List<FoodItem> = emptyList(),
+    val src: String = "manual",
+)
+
+@Serializable
+data class ExLog(val n: String, val sets: Int? = null, val reps: Int? = null, val kg: Double? = null)
+
+/** A workout on the calorie side: a walk, a run, or a finished gym session. */
+@Serializable
+data class Activity(
+    val id: Long,
+    val type: String,
+    val name: String,
+    val min: Int = 0,
+    val intensity: String = "mod",
+    val kcal: Int = 0,
+    val t: Long = 0,
+    val ex: List<ExLog> = emptyList(),
+    val src: String = "manual",
+)
+
+@Serializable
+data class DayLog(val food: List<Food> = emptyList(), val act: List<Activity> = emptyList(), val water: Int = 0)
+
+@Serializable
+data class Regular(val id: Long, val name: String, val kcal: Int, val p: Int? = null, val c: Int? = null, val f: Int? = null)
+
+/** Several foods saved together, such as a usual breakfast. */
+@Serializable
+data class SavedMeal(val id: Long, val name: String, val parts: List<FoodItem>)
+
+@Serializable
+data class Weigh(val day: String, val kg: Double)
+
+/** The page's "About you" and goals. */
+@Serializable
+data class Profile(
+    val sex: String = "",
+    val age: Int? = null,
+    val heightCm: Double = 180.3,
+    val startKg: Double = 93.0,
+    val goalKg: Double = 80.0,
+    val activity: Double = 1.375,
+    val rate: Double = 0.5,
+    val ownKcal: Int? = null,
+    val eatBack: Double = 0.0,
+)
+
+@Serializable
+data class Lift(
+    val id: String,
+    val name: String,
+    val sets: Int,
+    val reps: String,
+    val kg: Double = 0.0,
+    val group: String? = null,
+    val rest: Int = 90,
+    val tip: String = "",
+    val custom: Boolean = false,
+    /** Key of its animation in anims.json. */
+    val anim: String? = null,
+    /** Id in the exercise list, for the how-to. */
+    val ex: String? = null,
+    /** In a deload week: the lighter weight to use today. The working weight stays in [kg]. */
+    val load: Double? = null,
+)
+
+/** One logged set. */
+@Serializable
+data class SetLog(val reps: Int, val kg: Double)
+
+@Serializable
+data class LiftLog(val id: String, val name: String, val sets: List<SetLog>)
+
+/** How far one workout (A, B, ...) has got. Each workout keeps its own. */
+@Serializable
+data class Progress(
+    val warm: Set<String> = emptySet(),
+    val sets: Map<String, Int> = emptyMap(),
+    val skipped: Set<String> = emptySet(),
+    val rounds: Int = 0,
+    val fin: Boolean = false,
+    val startedAt: Long? = null,
+    /** Reps and kg of each done set, per lift. May be shorter than [sets] for sets ticked before v1.1. */
+    val logs: Map<String, List<SetLog>> = emptyMap(),
+)
+
+@Serializable
+data class Session(
+    val day: String,
+    val letter: String,
+    val minutes: Int,
+    val sets: Int,
+    val rounds: Int,
+    val t: Long,
+    val lifts: List<LiftLog> = emptyList(),
+    val week: Int? = null,
+)
+
+/** Another exercise in place of one of the plan's. */
+@Serializable
+data class Swap(val name: String, val ex: String? = null, val anim: String? = null)
+
+@Serializable
+data class WorkoutState(
+    val letter: String = "A",
+    val due: String? = null,
+    val progress: Map<String, Progress> = emptyMap(),
+    val kg: Map<String, Double> = emptyMap(),
+    val custom: Map<String, List<Lift>> = emptyMap(),
+    val sessions: List<Session> = emptyList(),
+    val finisherEnd: Long? = null,
+    /** The day week 1 of the 12-week program began; set when the first workout is finished. */
+    val programStart: String? = null,
+    /** Plan lift id to the exercise used instead. */
+    val swaps: Map<String, Swap> = emptyMap(),
+    /** Lift id to the heavier weight it's ready for. */
+    val suggest: Map<String, Double> = emptyMap(),
+    val restEnd: Long? = null,
+    val restLabel: String = "",
+    /** Follow the 12-week program (deloads, extra sets, strength weeks). */
+    val programOn: Boolean = true,
+    /** The smallest weight jump the person's dumbbells allow. */
+    val step: Double = 1.0,
+)
+
+@Serializable
+data class Tip(val title: String = "", val text: String = "")
+
+@Serializable
+data class Tips(val key: String, val headline: String, val tips: List<Tip>, val at: Long)
+
+/** Times are minutes after midnight. */
+@Serializable
+data class Settings(
+    val theme: String = "dynamic",
+    val mode: String = "system",
+    val black: Boolean = false,
+    val waterGoal: Int = 8,
+    val glassMl: Int = 250,
+    val remindMeals: Boolean = false,
+    val breakfastAt: Int = 9 * 60,
+    val lunchAt: Int = 13 * 60 + 30,
+    val dinnerAt: Int = 20 * 60 + 30,
+    val remindWorkout: Boolean = false,
+    val workoutAt: Int = 18 * 60,
+    val remindWater: Boolean = false,
+    val remindWeigh: Boolean = false,
+    val remindReport: Boolean = false,
+    val backupUri: String? = null,
+    val lastBackup: String? = null,
+)
+
+@Serializable
+data class AppData(
+    val version: Int = 2,
+    val days: Map<String, DayLog> = emptyMap(),
+    val weights: List<Weigh> = emptyList(),
+    val regulars: List<Regular> = emptyList(),
+    val profile: Profile = Profile(),
+    val workout: WorkoutState = WorkoutState(),
+    val tips: Tips? = null,
+    val apiKey: String = "",
+    val model: String = DEFAULT_MODEL,
+    val meals: List<SavedMeal> = emptyList(),
+    val settings: Settings = Settings(),
+)
+
+const val DEFAULT_MODEL = "gemini-flash-latest"

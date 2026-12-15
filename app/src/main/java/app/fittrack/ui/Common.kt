@@ -1,5 +1,6 @@
 package app.fittrack.ui
 
+import app.fittrack.system.Sounds
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -59,9 +60,9 @@ fun DayNav(label: String, canBack: Boolean, canForward: Boolean, onBack: () -> U
 @Composable
 fun Stepper(value: String, onMinus: () -> Unit, onPlus: () -> Unit, what: String, minusEnabled: Boolean = true) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        FilledTonalIconButton(onClick = onMinus, enabled = minusEnabled, modifier = Modifier.size(48.dp)) { Icon(Icons.Filled.Remove, contentDescription = "Less $what") }
+        FilledTonalIconButton(onClick = { Sounds.click(); onMinus() }, enabled = minusEnabled, modifier = Modifier.size(48.dp)) { Icon(Icons.Filled.Remove, contentDescription = "Less $what") }
         Text(value, modifier = Modifier.widthIn(min = 72.dp), textAlign = TextAlign.Center, style = MaterialTheme.typography.titleLarge, maxLines = 1)
-        FilledTonalIconButton(onClick = onPlus, modifier = Modifier.size(48.dp)) { Icon(Icons.Filled.Add, contentDescription = "More $what") }
+        FilledTonalIconButton(onClick = { Sounds.click(); onPlus() }, modifier = Modifier.size(48.dp)) { Icon(Icons.Filled.Add, contentDescription = "More $what") }
     }
 }
 
@@ -70,9 +71,9 @@ fun Stepper(value: String, onMinus: () -> Unit, onPlus: () -> Unit, what: String
 fun BigStepper(label: String, value: String, onMinus: () -> Unit, onPlus: () -> Unit, modifier: Modifier = Modifier, minusEnabled: Boolean = true) {
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(label.uppercase(), style = MaterialTheme.typography.titleSmall, color = LocalContentColor.current.copy(alpha = 0.8f), modifier = Modifier.weight(1f))
-        FilledTonalIconButton(onClick = onMinus, enabled = minusEnabled, modifier = Modifier.size(56.dp)) { Icon(Icons.Filled.Remove, contentDescription = "Less ${label.lowercase()}", modifier = Modifier.size(28.dp)) }
+        FilledTonalIconButton(onClick = { Sounds.click(); onMinus() }, enabled = minusEnabled, modifier = Modifier.size(56.dp)) { Icon(Icons.Filled.Remove, contentDescription = "Less ${label.lowercase()}", modifier = Modifier.size(28.dp)) }
         Text(value, modifier = Modifier.widthIn(min = 88.dp), textAlign = TextAlign.Center, style = MaterialTheme.typography.headlineLarge, maxLines = 1)
-        FilledTonalIconButton(onClick = onPlus, modifier = Modifier.size(56.dp)) { Icon(Icons.Filled.Add, contentDescription = "More ${label.lowercase()}", modifier = Modifier.size(28.dp)) }
+        FilledTonalIconButton(onClick = { Sounds.click(); onPlus() }, modifier = Modifier.size(56.dp)) { Icon(Icons.Filled.Add, contentDescription = "More ${label.lowercase()}", modifier = Modifier.size(28.dp)) }
     }
 }
 
@@ -86,8 +87,9 @@ fun BigButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, 
         }
         Text(text, style = MaterialTheme.typography.titleMedium, maxLines = 1)
     }
-    if (tonal) FilledTonalButton(onClick = onClick, enabled = enabled, modifier = modifier.fillMaxWidth().height(height), shape = CircleShape, content = content)
-    else Button(onClick = onClick, enabled = enabled, modifier = modifier.fillMaxWidth().height(height), shape = CircleShape, content = content)
+    val tap = { Sounds.click(); onClick() }
+    if (tonal) FilledTonalButton(onClick = tap, enabled = enabled, modifier = modifier.fillMaxWidth().height(height), shape = CircleShape, content = content)
+    else Button(onClick = tap, enabled = enabled, modifier = modifier.fillMaxWidth().height(height), shape = CircleShape, content = content)
 }
 
 @Composable

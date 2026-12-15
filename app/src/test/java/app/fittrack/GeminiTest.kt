@@ -155,4 +155,55 @@ class GeminiTest {
             Gemini.pickFallbacks(list.body),
         )
     }
+
+    private val bodies = mutableListOf<String>()
+
+    private fun recording(vararg answers: Reply) {
+        val queue = answers.toMutableList()
+        Gemini.transport = object : GeminiTransport {
+            override fun generate(model: String, key: String, body: String, timeoutMs: Int): Reply {
+                calls += model; bodies += body
+                return if (queue.isEmpty()) ok else queue.removeAt(0)
+            }
+            override fun listModels(key: String): Reply = list
+        }
+    }
+
+    @Test
+    fun fastAsksForMinimalThinking() = runBlocking {
+        recording()
+        Gemini.ask(d, "hi")
+        assertTrue(bodies.single().contains("\"thinkingLevel\":\"minimal\""))
+    }
+
+    @Test
+    fun aModelThatRefusesMinimalGetsLowThenNoSetting() = runBlocking {
+        val refuse = Reply(400, """{"error":{"code":400,"message":"Thinking level MINIMAL is not supported for this model.","status":"INVALID_ARGUMENT"}}""")
+        recording(refuse, refuse.copy(body = refuse.body.replace("MINIMAL", "LOW")))
+        Gemini.ask(d, "hi")
+        assertEquals(3, bodies.size)
+        assertTrue(bodies[1].contains("\"thinkingLevel\":\"low\""))
+        assertTrue(!bodies[2].contains("thinking"))
+        assertTrue(sleeps.isEmpty())
+        // Remembered: the next request goes straight to what worked.
+        bodies.clear()
+        Gemini.ask(d, "again")
+        assertTrue(!bodies.single().contains("thinking"))
+    }
+
+    @Test
+    fun gemini25GetsABudgetOfZeroAndThoroughLeavesThinkingAlone() = runBlocking {
+        recording()
+        Gemini.ask(d.copy(model = "gemini-2.5-flash"), "hi")
+        assertTrue(bodies.last().contains("\"thinkingBudget\":0"))
+        Gemini.ask(d.copy(aiSpeed = "thorough"), "hi")
+        assertTrue(!bodies.last().contains("thinking"))
+    }
+
+    @Test
+    fun fastestTriesTheLiteModelFirst() = runBlocking {
+        recording()
+        Gemini.ask(d.copy(aiSpeed = "fastest"), "hi")
+        assertEquals(listOf("gemini-flash-lite-latest"), calls)
+    }
 }

@@ -1,5 +1,7 @@
 package app.fittrack.ui
 
+import androidx.compose.material.icons.filled.Explore
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import android.Manifest
 import android.content.Intent
 import android.net.Uri
@@ -175,7 +177,16 @@ private fun SettingsHome(d: AppData) {
                     )
                 }
                 row { ListRow(it, "AI assistant", if (d.apiKey.isNotBlank()) "Gemini key saved · ${d.model}" else "Add a Gemini key for photos and tips", icon = Icons.Filled.AutoAwesome, iconTint = c.onPrimaryContainer, iconBg = c.primaryContainer, onClick = { nav.push("settings/ai") }) }
-                row { ListRow(it, "About", "Version 1.4 · data sources", icon = Icons.Filled.Info, onClick = { nav.push("settings/about") }) }
+                row { ListRow(it, "About", "Version 1.5 · data sources", icon = Icons.Filled.Info, onClick = { nav.push("settings/about") }) }
+            }
+        }
+        item {
+            Group {
+                row {
+                    ListRow(it, "Guided setup", "Walk through the setup again, or start fresh", icon = Icons.Filled.Explore, onClick = {
+                        nav.scope.launch { Store.update(ctx) { x -> x.copy(setupDone = false) } }
+                    })
+                }
             }
         }
     }
@@ -351,6 +362,8 @@ private fun WorkoutsPage(d: AppData, snack: SnackbarHostState) {
             Group(title = "During a workout") {
                 row { SwitchItem(it, "Time each set", "Start a stopwatch for every set; set times show in Progress", d.settings.timeSets, Icons.Filled.Timer) { v -> set.run { x -> x.copy(timeSets = v) } } }
                 row { SwitchItem(it, "Keep screen on", "While a set, rest or finisher timer runs", d.settings.keepScreenOn, Icons.Filled.LightMode) { v -> set.run { x -> x.copy(keepScreenOn = v) } } }
+                row { SwitchItem(it, "Sounds", "Clicks, 3-2-1 beeps and a chime for each set. Also on the speaker in Up next.", d.settings.sounds, Icons.AutoMirrored.Filled.VolumeUp) { v -> set.run { x -> x.copy(sounds = v) } } }
+                row { SwitchItem(it, "Clock ticking", "A soft tick each second while a timer runs", d.settings.ticks, Icons.Filled.Timer) { v -> set.run { x -> x.copy(ticks = v) } } }
             }
         }
         item {
@@ -422,8 +435,8 @@ private fun FoodPage(d: AppData, snack: SnackbarHostState) {
             }
         }
         item {
-            Group(title = "Quick add") {
-                if (d.regulars.isEmpty()) row { ListRow(it, "None yet", "Star a food to keep it in quick add") }
+            Group(title = "Favourite foods") {
+                if (d.regulars.isEmpty()) row { ListRow(it, "None yet", "Star a food to keep it here and on the Food tab") }
                 d.regulars.forEach { r ->
                     row {
                         ListRow(it, r.name, "${fmt(r.kcal)} kcal", trailing = {
@@ -556,8 +569,10 @@ private fun AiPage(d: AppData, snack: SnackbarHostState) {
                             testing = true
                             nav.scope.launch {
                                 try {
+                                    val t0 = System.currentTimeMillis()
                                     Gemini.ask(d.copy(apiKey = key, model = model.ifBlank { DEFAULT_MODEL }, fallbackModel = backup), "Reply with only this JSON: {\"ok\":true}")
-                                    snack.say("Gemini works" + (Gemini.lastModel?.let { m -> " ($m answered)" } ?: ""))
+                                    val secs = (System.currentTimeMillis() - t0) / 100 / 10.0
+                                    snack.say("Gemini works: answered in $secs s" + (Gemini.lastModel?.let { m -> " by $m" } ?: ""))
                                 } catch (x: AiError) {
                                     snack.say(x.message ?: "Gemini didn't answer")
                                 } finally {
@@ -565,6 +580,25 @@ private fun AiPage(d: AppData, snack: SnackbarHostState) {
                                 }
                             }
                         }, modifier = Modifier.weight(1f)) { Text(if (testing) "Testing…" else "Test") }
+                    }
+                }
+            }
+        }
+        item {
+            Group(title = "Speed") {
+                listOf(
+                    Triple("fastest", "Fastest", "Lite model first, no thinking. Quickest, a little less precise"),
+                    Triple("fast", "Fast", "Your model, with thinking turned down. Recommended"),
+                    Triple("thorough", "Thorough", "Your model thinks as long as it likes. Slowest"),
+                ).forEach { (k, title, sub) ->
+                    row { shape ->
+                        GroupItem(shape, onClick = { nav.scope.launch { Store.update(ctx) { it.copy(aiSpeed = k) } } }, role = androidx.compose.ui.semantics.Role.RadioButton) {
+                            Column(Modifier.weight(1f)) {
+                                Text(title, style = MaterialTheme.typography.titleMedium)
+                                Text(sub, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            RadioButton(selected = d.aiSpeed == k, onClick = null)
+                        }
                     }
                 }
             }
@@ -597,7 +631,7 @@ private fun AboutPage() {
             Column(Modifier.fillMaxWidth().padding(vertical = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 IconBadge(Icons.Filled.FitnessCenter, size = 72.dp)
                 Text("FitTrack", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(top = 12.dp))
-                Text("Version 1.4 · your data stays on this phone", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Version 1.5 · your data stays on this phone", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         item {

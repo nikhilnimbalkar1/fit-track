@@ -12,7 +12,7 @@ import java.io.File
 import kotlin.math.max
 import kotlin.math.min
 
-/** Meal photos: shrunk to 1280 px JPEG before they go to Gemini. Nothing is kept. */
+/** Meal photos: shrunk to 1024 px JPEG before they go to Gemini. Nothing is kept. */
 object Photos {
     fun cameraUri(context: Context): Uri {
         val dir = File(context.cacheDir, "photos").apply { mkdirs() }
@@ -24,7 +24,7 @@ object Photos {
         val bmp: Bitmap = if (Build.VERSION.SDK_INT >= 28) {
             ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, uri)) { dec, info, _ ->
                 val s = info.size
-                val scale = min(1f, 1280f / max(s.width, s.height))
+                val scale = min(1f, 1024f / max(s.width, s.height))
                 dec.setTargetSize((s.width * scale).toInt().coerceAtLeast(1), (s.height * scale).toInt().coerceAtLeast(1))
                 dec.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
             }
@@ -32,12 +32,12 @@ object Photos {
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
             var sample = 1
-            while (max(bounds.outWidth, bounds.outHeight) / (sample * 2) >= 1280) sample *= 2
+            while (max(bounds.outWidth, bounds.outHeight) / (sample * 2) >= 1024) sample *= 2
             val opts = BitmapFactory.Options().apply { inSampleSize = sample }
             context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) } ?: error("no image")
         }
         val out = ByteArrayOutputStream()
-        bmp.compress(Bitmap.CompressFormat.JPEG, 85, out)
+        bmp.compress(Bitmap.CompressFormat.JPEG, 80, out)
         out.toByteArray()
     }.getOrNull()
 }

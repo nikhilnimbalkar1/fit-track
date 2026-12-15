@@ -551,7 +551,7 @@ private fun EstimateView(d: AppData, day: String, e: Estimate, onChange: (Estima
     }
     Row(Modifier.fillMaxWidth().clickable { onChange(e.copy(reg = !e.reg)) }, verticalAlignment = Alignment.CenterVertically) {
         Checkbox(checked = e.reg, onCheckedChange = { onChange(e.copy(reg = it)) })
-        Text("Add to quick add")
+        Text("Add to favourites")
     }
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         OutlinedButton(onClick = onDiscard, modifier = Modifier.weight(1f).height(52.dp)) { Text("Discard") }

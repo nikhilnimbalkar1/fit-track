@@ -32,7 +32,7 @@ class AssetsTest {
 
     @Test
     fun everyPlanMoveHasAnAnimationAndAHowTo() {
-        for (l in BASE.values.flatten()) {
+        for (l in BASE.values.flatten() + app.fittrack.data.TEMPLATES.flatMap { it.lifts } + app.fittrack.data.WARM_MOVES.map { app.fittrack.data.Lift(it.id, it.name, 1, it.amount, 0.0, anim = it.anim, ex = it.ex) }.filter { it.ex != null }) {
             assertNotNull(l.name, anims[l.anim])
             assertTrue(l.name, l.ex in ids)
             assertEquals("${l.name} links the right animation", l.anim, exercises.first { it.id == l.ex }.a)

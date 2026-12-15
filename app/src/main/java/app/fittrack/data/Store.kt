@@ -75,6 +75,21 @@ object Store {
         return done
     }
 
+    /**
+     * Deletes everything (logs, workouts, weigh-ins, settings and the undo history) so the guided setup starts again.
+     * The Gemini key and model names stay unless [keepKey] is false.
+     */
+    suspend fun reset(context: Context, keepKey: Boolean = true) {
+        withContext(Dispatchers.IO) {
+            mutex.withLock {
+                val cur = read(context)
+                history.clear()
+                write(context, if (keepKey) AppData(apiKey = cur.apiKey, model = cur.model, fallbackModel = cur.fallbackModel) else AppData())
+            }
+        }
+        Widgets.refresh(context)
+    }
+
     /** A backup without the API key. */
     fun export(d: AppData): String = json.encodeToString(AppData.serializer(), d.copy(apiKey = ""))
 

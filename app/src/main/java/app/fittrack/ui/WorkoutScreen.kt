@@ -1,5 +1,8 @@
 package app.fittrack.ui
 
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import app.fittrack.system.Sounds
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.graphics.Shape
@@ -235,7 +238,16 @@ fun WorkoutScreen(d: AppData, snack: SnackbarHostState, request: String? = null,
             ProfileAction(d)
         },
     ) {
-        if (letter == null) {
+        if (plansOf(w).isEmpty()) {
+            item {
+                FitCard {
+                    Icon(Icons.Filled.FitnessCenter, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(40.dp))
+                    Text("No workouts yet", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(top = 8.dp))
+                    Text("Make your own, or start from a ready-made one, and choose your training days.", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
+                    BigButton("Plan your workouts", { nav.push("plan") }, Modifier.padding(top = 16.dp), icon = Icons.Filled.EditCalendar, height = 56.dp)
+                }
+            }
+        } else if (letter == null) {
             if (isRestDay(w, today, today)) {
                 item { RestCard(nextLine(w, today), onChoose = { switching = true }) }
             } else {
@@ -256,8 +268,15 @@ fun WorkoutScreen(d: AppData, snack: SnackbarHostState, request: String? = null,
             }
             item {
                 UpNext(
-                    w, letter, next, anims, d.settings.timeSets, p,
+                    w, letter, next, anims, d.settings.timeSets, p, d.settings.sounds,
+                    onToggleSound = {
+                        val v = !d.settings.sounds
+                        Sounds.on = v
+                        scope.launch { Store.update(ctx) { it.copy(settings = it.settings.copy(sounds = v)) } }
+                        scope.launch { snack.showSnackbar(if (v) "Sounds on" else "Sounds off") }
+                    },
                     onDone = { log ->
+                        Sounds.done()
                         val after = tick(w, letter, today, log)
                         val label = nextLabel(nextUp(after, letter, today))
                         if (next is Next.Lifting) {
@@ -271,7 +290,7 @@ fun WorkoutScreen(d: AppData, snack: SnackbarHostState, request: String? = null,
                     onMoreRest = { w.restEnd?.let { e -> startRest(((e - System.currentTimeMillis()) / 1000 + 30).toInt().coerceAtLeast(30), w.restLabel) } },
                     onStopRest = { stopRest() },
                     onHowTo = { id -> nav.push("ex/$id") },
-                    onStartSet = { askNotifications(); changeW { startSet(it) } },
+                    onStartSet = { askNotifications(); Timers.cancel(ctx, Timers.REST); changeW { startSet(it) } },
                     onCancelSet = { changeW { it.copy(setStart = null) } },
                     onStartFinisher = { f ->
                         val end = System.currentTimeMillis() + f.minutes * 60_000L
@@ -286,7 +305,7 @@ fun WorkoutScreen(d: AppData, snack: SnackbarHostState, request: String? = null,
             if (hasWarmup(w, letter)) {
                 item(key = "warm") {
                     WarmupCard(
-                        p, anims, current = (next as? Next.WarmUp)?.warm?.id,
+                        warmOf(w, letter), p, anims, current = (next as? Next.WarmUp)?.warm?.id,
                         onToggle = { id -> changeW { toggleWarm(it, letter, id, today) } },
                         onHowTo = { id -> nav.push("ex/$id") },
                     )
@@ -298,7 +317,7 @@ fun WorkoutScreen(d: AppData, snack: SnackbarHostState, request: String? = null,
                 if (block.size > 1) {
                     item(key = "g-" + block.first().id) {
                         Text(
-                            "${block.first().group}: one set of each in turn",
+                            "${blockName(block.size)}: one set of each in turn, then rest",
                             style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.padding(start = 4.dp, top = 4.dp),
                         )
@@ -463,7 +482,7 @@ fun AnimBox(anim: Anim?, modifier: Modifier = Modifier, still: Float? = null, ba
 
 @Composable
 private fun UpNext(
-    w: WorkoutState, letter: String, next: Next, anims: Map<String, Anim>, timeSets: Boolean, p: Progress,
+    w: WorkoutState, letter: String, next: Next, anims: Map<String, Anim>, timeSets: Boolean, p: Progress, soundOn: Boolean, onToggleSound: () -> Unit,
     onDone: (SetLog?) -> Unit, onSkip: () -> Unit, onFinish: () -> Unit, onMoreRest: () -> Unit, onStopRest: () -> Unit, onHowTo: (String) -> Unit,
     onStartSet: () -> Unit, onCancelSet: () -> Unit, onStartFinisher: (Finisher) -> Unit, onStopFinisher: () -> Unit, onRounds: (Int) -> Unit,
 ) {
@@ -474,12 +493,25 @@ private fun UpNext(
     LaunchedEffect(restEnd, setStart, finEnd) {
         while (System.currentTimeMillis() < maxOf(restEnd, finEnd) || setStart != null) {
             now = System.currentTimeMillis()
-            delay(200)
+            delay(100)
         }
         now = System.currentTimeMillis()
     }
     val resting = restEnd > now
     val timing = setStart != null && next is Next.Lifting
+    // One sound per second of whichever clock is running: ticks, then 3-2-1 beeps and a rising "go" when a countdown ends.
+    val restLeft = if (resting) ((restEnd - now + 999) / 1000).toInt() else 0
+    LaunchedEffect(restLeft) { if (restLeft in 1..3) Sounds.beep() else if (restLeft > 3) Sounds.tick() }
+    val setSec = if (timing) ((now - setStart!!) / 1000).toInt() else 0
+    LaunchedEffect(setSec) { if (setSec > 0) Sounds.tick() }
+    val finLeft = if (finEnd > now) ((finEnd - now + 999) / 1000).toInt() else 0
+    LaunchedEffect(finLeft) { if (finLeft in 1..3) Sounds.beep() else if (finLeft > 3) Sounds.tick() }
+    var wasCounting by remember { mutableStateOf(resting || finLeft > 0) }
+    val counting = resting || finLeft > 0
+    LaunchedEffect(counting) {
+        if (wasCounting && !counting && ((restEnd in 1..now) || (finEnd in 1..now))) Sounds.go()
+        wasCounting = counting
+    }
     val on = MaterialTheme.colorScheme.onPrimaryContainer
     val anim = when (next) {
         is Next.WarmUp -> next.warm.anim
@@ -495,8 +527,13 @@ private fun UpNext(
     var log by remember(next) { mutableStateOf((next as? Next.Lifting)?.let { defaultSet(w, letter, it.lift, it.setNo) }) }
     val quiet = ButtonDefaults.textButtonColors(contentColor = on)
     FitCard(color = MaterialTheme.colorScheme.primaryContainer) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(if (resting) "REST" else if (timing) "SET IN PROGRESS" else "UP NEXT", style = MaterialTheme.typography.titleSmall, color = on, modifier = Modifier.weight(1f))
+            IconButton(onClick = onToggleSound, modifier = Modifier.size(40.dp)) {
+                Icon(if (soundOn) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff, contentDescription = if (soundOn) "Turn sounds off" else "Turn sounds on", tint = on)
+            }
+        }
         if (resting) {
-            Text("REST", style = MaterialTheme.typography.titleSmall, color = on)
             Text(clock(restEnd - now), style = MaterialTheme.typography.displayLarge.copy(fontSize = 80.sp, lineHeight = 84.sp), color = on)
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 BigButton("+30 s", onMoreRest, Modifier.weight(1f), tonal = true, height = 56.dp)
@@ -504,15 +541,13 @@ private fun UpNext(
             }
             Spacer(Modifier.height(16.dp))
             Text("THEN", style = MaterialTheme.typography.titleSmall, color = on)
-        } else {
-            Text(if (timing) "SET IN PROGRESS" else "UP NEXT", style = MaterialTheme.typography.titleSmall, color = on)
         }
         val (title, sub, note) = when (next) {
             is Next.WarmUp -> Triple(next.warm.name, "Warm-up · ${next.warm.amount}", "")
             is Next.Lifting -> Triple(
                 next.lift.name,
                 "Set ${next.setNo} of ${next.lift.sets} · ${next.lift.reps}" + if (next.lift.reps.any { it.isLetter() }) "" else " reps",
-                next.partner?.let { "${next.lift.group}: then ${it.name}" }.orEmpty(),
+                next.partner?.let { "Then ${it.name}, no rest between" }.orEmpty(),
             )
             is Next.Fin -> Triple("Finisher", "${next.finisher.minutes} min, as many rounds as you can", "")
             Next.Done -> Triple("All done", "Finish the workout to log it.", "")

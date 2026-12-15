@@ -1,6 +1,9 @@
 package app.fittrack.data
 
+import kotlinx.serialization.Serializable
+
 /** The dumbbell-and-bench plan: warm-up, workouts A and B, and a finisher each. Every day is a workout day: A, B, A, B... plus any workout letters the person adds. */
+@Serializable
 data class Warm(val id: String, val name: String, val amount: String, val anim: String? = null, val ex: String? = null)
 data class Move(val name: String, val anim: String, val ex: String? = null)
 data class Finisher(val moves: String, val minutes: Int, val parts: List<Move> = emptyList())
@@ -66,7 +69,13 @@ fun letters(w: WorkoutState): List<String> = plansOf(w).map { it.id }
 
 fun finisherOf(w: WorkoutState, letter: String): Finisher? = planOf(w, letter)?.finisher?.let { FINISHERS[it] }
 
-fun hasWarmup(w: WorkoutState, letter: String): Boolean = planOf(w, letter)?.warmup != false
+/** The warm-up moves of a workout: its own, the standard five, or none when the warm-up is off. */
+fun warmOf(w: WorkoutState, letter: String): List<Warm> {
+    val p = planOf(w, letter) ?: return WARM
+    return if (!p.warmup) emptyList() else p.warm ?: WARM
+}
+
+fun hasWarmup(w: WorkoutState, letter: String): Boolean = warmOf(w, letter).isNotEmpty()
 
 /** The lifts of a workout as planned for [day]: the person's weights, extra sets today and the program week applied. */
 fun liftsOf(w: WorkoutState, letter: String, day: String = Day.today()): List<Lift> {
@@ -143,16 +152,15 @@ fun setPlanWarmup(w: WorkoutState, letter: String, on: Boolean) = withPlan(w, le
 
 fun setPlanFinisher(w: WorkoutState, letter: String, key: String?) = withPlan(w, letter) { it.copy(finisher = key?.takeIf { k -> k in FINISHERS }) }
 
-/** Deletes a workout and its progress; the schedule's days for it become rest days. Keeps at least one workout. */
+/** Deletes a workout and its progress; the schedule's days for it become rest days. The last one can go too. */
 fun deletePlan(w: WorkoutState, letter: String): WorkoutState {
     val m = materialize(w)
-    if (m.plans!!.size <= 1) return m
-    val left = m.plans.filter { it.id != letter }
+    val left = m.plans!!.filter { it.id != letter }
     return m.copy(
         plans = left,
         progress = m.progress - letter,
         schedule = m.schedule.filterValues { it != letter },
-        letter = if (m.letter == letter) left.first().id else m.letter,
+        letter = if (m.letter == letter) left.firstOrNull()?.id ?: "A" else m.letter,
         picked = m.picked.takeIf { it != letter },
     )
 }
@@ -162,11 +170,77 @@ fun editLift(w: WorkoutState, letter: String, liftId: String, sets: Int, reps: S
     p.copy(lifts = p.lifts.map { if (it.id == liftId) it.copy(sets = sets.coerceIn(1, 20), reps = reps.trim().ifEmpty { it.reps }.take(14), rest = rest.coerceIn(0, 600)) else it })
 }
 
-/** Moves an exercise up (-1) or down (+1) in its workout. */
+/** Moves an exercise up (-1) or down (+1) in its workout. Moving out of a superset takes it out of the superset. */
 fun moveLift(w: WorkoutState, letter: String, liftId: String, by: Int) = withPlan(w, letter) { p ->
     val i = p.lifts.indexOfFirst { it.id == liftId }
     val j = i + by
-    if (i < 0 || j !in p.lifts.indices) p else p.copy(lifts = p.lifts.toMutableList().also { l -> val x = l[i]; l[i] = l[j]; l[j] = x })
+    if (i < 0 || j !in p.lifts.indices) p else {
+        val l = p.lifts.toMutableList()
+        val moving = l[i]; val other = l[j]
+        l[i] = other; l[j] = if (moving.group != null && moving.group != other.group) moving.copy(group = null) else moving
+        p.copy(lifts = tidyGroups(l))
+    }
+}
+
+/** Groups of one aren't supersets. */
+fun tidyGroups(lifts: List<Lift>): List<Lift> {
+    val out = lifts.toMutableList()
+    var i = 0
+    while (i < out.size) {
+        var j = i + 1
+        val g = out[i].group
+        while (g != null && j < out.size && out[j].group == g) j++
+        if (g != null && j - i == 1) out[i] = out[i].copy(group = null)
+        i = j
+    }
+    return out
+}
+
+/** "Superset" for two moves done back to back, "Tri-set" for three, "Giant set" for more. */
+fun blockName(size: Int) = when (size) { 2 -> "Superset"; 3 -> "Tri-set"; else -> "Giant set" }
+
+/** Joins an exercise with the one after it, so they're done back to back, one set of each, then the rest. */
+fun linkNext(w: WorkoutState, letter: String, liftId: String) = withPlan(w, letter) { p ->
+    val i = p.lifts.indexOfFirst { it.id == liftId }
+    if (i < 0 || i + 1 >= p.lifts.size) return@withPlan p
+    val a = p.lifts[i]; val b = p.lifts[i + 1]
+    val g = a.group ?: b.group ?: ("g" + newId())
+    val old = setOfNotNull(a.group, b.group) - g
+    p.copy(lifts = p.lifts.mapIndexed { k, l -> if (k == i || k == i + 1 || (l.group != null && l.group in old)) l.copy(group = g) else l })
+}
+
+/** Takes an exercise out of its superset; the rest of the superset stays together if two or more are left on a side. */
+fun unlink(w: WorkoutState, letter: String, liftId: String) = withPlan(w, letter) { p ->
+    val i = p.lifts.indexOfFirst { it.id == liftId }
+    if (i < 0 || p.lifts[i].group == null) return@withPlan p
+    val g = p.lifts[i].group
+    // The moves after it get their own group, so the two sides don't join up again.
+    val after = "g" + newId()
+    var k = i + 1
+    val l = p.lifts.toMutableList()
+    l[i] = l[i].copy(group = null)
+    while (k < l.size && l[k].group == g) { l[k] = l[k].copy(group = after); k++ }
+    p.copy(lifts = tidyGroups(l))
+}
+
+/** Adds a move to a workout's warm-up (starting from the standard five if it had none of its own). */
+fun addWarm(w: WorkoutState, letter: String, move: Warm) = withPlan(w, letter) { p ->
+    val list = p.warm ?: WARM
+    val id = if (list.any { it.id == move.id }) "wu" + newId() else move.id
+    p.copy(warm = list + move.copy(id = id), warmup = true)
+}
+
+fun editWarm(w: WorkoutState, letter: String, id: String, amount: String) = withPlan(w, letter) { p ->
+    p.copy(warm = (p.warm ?: WARM).map { if (it.id == id) it.copy(amount = amount.trim().ifEmpty { it.amount }.take(20)) else it })
+}
+
+fun removeWarm(w: WorkoutState, letter: String, id: String) = withPlan(w, letter) { p -> p.copy(warm = (p.warm ?: WARM).filter { it.id != id }) }
+
+fun moveWarm(w: WorkoutState, letter: String, id: String, by: Int) = withPlan(w, letter) { p ->
+    val l = (p.warm ?: WARM).toMutableList()
+    val i = l.indexOfFirst { it.id == id }
+    val j = i + by
+    if (i < 0 || j !in l.indices) p else { val x = l[i]; l[i] = l[j]; l[j] = x; p.copy(warm = l) }
 }
 
 fun setSchedule(w: WorkoutState, weekday: Int, letter: String?): WorkoutState =
@@ -221,12 +295,12 @@ fun nextUp(w: WorkoutState, letter: String, day: String = Day.today()): Next {
         null -> {}
         "fin" -> if (finOpen) return Next.Fin(fin!!)
         else -> {
-            WARM.firstOrNull { it.id == f && it.id !in p.warm }?.let { return Next.WarmUp(it) }
+            warmOf(w, letter).firstOrNull { it.id == f && it.id !in p.warm }?.let { return Next.WarmUp(it) }
             blocks(lifts).firstOrNull { b -> b.any { it.id == f } }?.let { b -> nextIn(b, p)?.let { return it } }
         }
     }
     val lifted = p.sets.values.any { it > 0 }
-    if (hasWarmup(w, letter) && !lifted) WARM.firstOrNull { it.id !in p.warm && it.id !in p.skipped }?.let { return Next.WarmUp(it) }
+    if (!lifted) warmOf(w, letter).firstOrNull { it.id !in p.warm && it.id !in p.skipped }?.let { return Next.WarmUp(it) }
     for (block in blocks(lifts)) nextIn(block, p)?.let { return it }
     if (finOpen) return Next.Fin(fin!!)
     return Next.Done
@@ -269,7 +343,8 @@ private fun Progress.doneTo(w: WorkoutState, letter: String, lift: Lift, k: Int,
 /** Seconds since the set was started; null if it wasn't, or if it ran so long it was clearly forgotten. */
 fun setSeconds(w: WorkoutState, now: Long): Int? = w.setStart?.let { ((now - it) / 1000).toInt() }?.takeIf { it in 1..900 }
 
-fun startSet(w: WorkoutState, now: Long = System.currentTimeMillis()): WorkoutState = w.copy(setStart = now)
+/** Starts timing a set. Only one clock runs at a time, so any rest still counting down ends here. */
+fun startSet(w: WorkoutState, now: Long = System.currentTimeMillis()): WorkoutState = w.copy(setStart = now, restEnd = null)
 
 /** Ticks off whatever is next: a warm-up move, a set (with its reps, kg and time), or the finisher. */
 fun tick(w: WorkoutState, letter: String, today: String, log: SetLog? = null, now: Long = System.currentTimeMillis()): WorkoutState = when (val n = nextUp(w, letter, today)) {
@@ -343,7 +418,7 @@ fun addCustom(w: WorkoutState, letter: String, name: String, sets: Int, reps: St
 
 /** Takes an exercise out of a saved workout (any exercise, the built-in ones too). */
 fun removeCustom(w: WorkoutState, letter: String, id: String): WorkoutState {
-    val m = withPlan(w, letter) { p -> p.copy(lifts = p.lifts.filter { it.id != id }) }
+    val m = withPlan(w, letter) { p -> p.copy(lifts = tidyGroups(p.lifts.filter { it.id != id })) }
     val p = m.progress[letter]?.let { it.copy(sets = it.sets - id, skipped = it.skipped - id, logs = it.logs - id, extra = it.extra - id) }
     return m.copy(progress = if (p == null) m.progress else m.progress + (letter to p))
 }
@@ -351,7 +426,7 @@ fun removeCustom(w: WorkoutState, letter: String, id: String): WorkoutState {
 /** Uses another exercise in place of [baseId] in every workout that has it; null puts the plan's own back. Sets and reps stay. */
 fun swapLift(w: WorkoutState, baseId: String, swap: Swap?): WorkoutState {
     val m = materialize(w)
-    val original = BASE.values.flatten().firstOrNull { it.id == baseId }
+    val original = KNOWN_LIFTS[baseId]
     return m.copy(plans = m.plans!!.map { p ->
         p.copy(lifts = p.lifts.map { l ->
             if (baseIdOf(l.id) != baseId) l
@@ -382,7 +457,7 @@ fun finishWorkout(d: AppData, letter: String, today: String, now: Long = System.
     val logs = liftLogs(w, letter, today)
     val sets = p.sets.values.sum()
     val minutes = p.startedAt?.let { ((now - it) / 60000).toInt().coerceIn(10, 180) } ?: (10 + sets * 3).coerceAtMost(120)
-    val ls = letters(w)
+    val ls = letters(w).ifEmpty { listOf(letter) }
     val next = ls[(ls.indexOf(letter).coerceAtLeast(0) + 1) % ls.size]
     val suggest = w.suggest.toMutableMap()
     for (l in lifts) {

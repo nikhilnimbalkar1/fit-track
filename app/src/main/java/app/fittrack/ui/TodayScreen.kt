@@ -214,7 +214,8 @@ private fun WorkoutTodayCard(d: AppData, today: String, onOpen: () -> Unit) {
             IconBadge(Icons.Filled.FitnessCenter)
             Column(Modifier.weight(1f).padding(start = 12.dp)) {
                 val rest = letter == null && isRestDay(w, today, today)
-                Text(if (letter != null) planName(w, letter) else if (rest) "Rest day" else "Workout done", style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                val none = app.fittrack.data.letters(w).isEmpty()
+                Text(if (none) "No workouts yet" else if (letter != null) planName(w, letter) else if (rest) "Rest day" else "Workout done", style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(phase?.let { "Week ${it.week} · ${it.name}" } ?: "Today's plan", style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant)
             }
             if (days > 0) Pill("$days-day streak", c.tertiaryContainer, c.onTertiaryContainer, Icons.Filled.LocalFireDepartment)
@@ -222,7 +223,7 @@ private fun WorkoutTodayCard(d: AppData, today: String, onOpen: () -> Unit) {
         if (letter == null) {
             val s = w.sessions.lastOrNull { it.day == today }
             Text(
-                (if (s != null) "${s.minutes} min · ${s.sets} sets. " else "") + (nextLine(w, today)?.let { "Next: $it." } ?: ""),
+                (if (s != null) "${s.minutes} min · ${s.sets} sets. " else "") + (nextLine(w, today)?.let { "Next: $it." } ?: if (app.fittrack.data.letters(w).isEmpty()) "Set up your workouts on the Workout tab." else ""),
                 style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = 16.dp),
             )
             return@FitCard

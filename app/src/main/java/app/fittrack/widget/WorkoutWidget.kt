@@ -112,8 +112,8 @@ private fun WorkoutBody(context: Context, d: AppData) {
     Column(cardModifier.clickable(open)) {
         if (letter == null) {
             val s = w.sessions.lastOrNull { it.day == today }
-            WLabel(if (isRestDay(w, today, today)) "Rest day" else (s?.let { planName(w, it.letter) } ?: "Workout") + " done ✓")
-            WTitle(nextLine(w, today) ?: "Nothing planned")
+            WLabel(if (app.fittrack.data.letters(w).isEmpty()) "No workouts yet" else if (isRestDay(w, today, today)) "Rest day" else (s?.let { planName(w, it.letter) } ?: "Workout") + " done ✓")
+            WTitle(nextLine(w, today) ?: "Tap to plan your workouts")
             if (roomy && s != null) WDetail("${s.minutes} min · ${s.sets} sets")
             return@Column
         }

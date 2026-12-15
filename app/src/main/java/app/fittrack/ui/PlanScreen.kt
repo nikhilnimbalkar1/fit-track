@@ -1,5 +1,17 @@
 package app.fittrack.ui
 
+import androidx.compose.runtime.key
+import app.fittrack.data.*
+import androidx.compose.material3.Switch
+import androidx.compose.material.icons.filled.LinkOff
+import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -123,6 +135,7 @@ private fun PlanHome(d: AppData, snack: SnackbarHostState) {
             )
         }
         item { Header("Your workouts") }
+        if (plans.isEmpty()) item { Empty(Icons.Filled.FitnessCenter, "No workouts yet", "Make your own, or start from a ready-made one.") }
         plans.forEach { p ->
             item(key = "p-" + p.id) {
                 FitCard(onClick = { nav.push("plan/${p.id}") }, padding = 16.dp) {
@@ -183,15 +196,50 @@ private fun PlanHome(d: AppData, snack: SnackbarHostState) {
         }
     }
     if (naming) {
-        NameDialog("New workout", "", onDismiss = { naming = false }) { name ->
+        NewWorkoutDialog(onDismiss = { naming = false }) { name, template ->
             naming = false
             nav.scope.launch {
                 var newId = ""
-                Store.update(ctx, undoable = true) { x -> val (nw, id) = addPlan(x.workout, name); newId = id; x.copy(workout = nw) }
+                Store.update(ctx, undoable = true) { x ->
+                    val (nw, id) = if (template != null) addTemplate(x.workout, template) else addPlan(x.workout, name)
+                    newId = id; x.copy(workout = nw)
+                }
                 nav.push("plan/$newId")
             }
         }
     }
+
+}
+
+/** Name a new empty workout, or start from a ready-made one. */
+@Composable
+fun NewWorkoutDialog(onDismiss: () -> Unit, onCreate: (String, String?) -> Unit) {
+    var name by remember { mutableStateOf("") }
+    val c = MaterialTheme.colorScheme
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("New workout") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    name, { name = it.take(30) }, label = { Text("Name") }, placeholder = { Text("e.g. Arms and abs") }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done), modifier = Modifier.fillMaxWidth(),
+                )
+                Text("Or start from a ready-made one", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 8.dp))
+                TEMPLATES.forEach { t ->
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { onCreate(t.name, t.key) }.padding(vertical = 10.dp, horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(t.name, style = MaterialTheme.typography.titleSmall)
+                            Text(t.lifts.take(3).joinToString(", ") { it.name } + "…", style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        Icon(Icons.Filled.Add, contentDescription = "Add ${t.name}", tint = c.primary)
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { onCreate(name, null) }) { Text("Create empty") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }
 
 /** Mon, Wed, Fri, … through the workouts; the other days rest. */
@@ -229,6 +277,8 @@ private fun PlanEditor(d: AppData, snack: SnackbarHostState, id: String) {
     var renaming by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<Lift?>(null) }
+    var addingWarm by remember { mutableStateOf(false) }
+    var warmAmount by remember { mutableStateOf<Warm?>(null) }
     fun change(message: String = "", f: (WorkoutState) -> WorkoutState) = nav.scope.launch {
         Store.update(ctx, undoable = true) { it.copy(workout = f(it.workout)) }
         if (message.isNotEmpty()) snack.undoable(ctx, message)
@@ -237,9 +287,10 @@ private fun PlanEditor(d: AppData, snack: SnackbarHostState, id: String) {
         ScreenScaffold("Workout", onBack = nav.pop) { item { Empty(Icons.Filled.FitnessCenter, "Workout deleted", "Go back to your plan.") } }
         return
     }
+    val c = MaterialTheme.colorScheme
     ScreenScaffold(
         planName(p), onBack = nav.pop, edgeToEdgeBottom = true,
-        actions = { if (plansOf(w).size > 1) IconButton(onClick = { deleting = true }) { Icon(Icons.Filled.Delete, contentDescription = "Delete this workout") } },
+        actions = { IconButton(onClick = { deleting = true }) { Icon(Icons.Filled.Delete, contentDescription = "Delete this workout") } },
         bottomBar = {
             BigButton("Do this workout today", {
                 nav.scope.launch {
@@ -251,54 +302,122 @@ private fun PlanEditor(d: AppData, snack: SnackbarHostState, id: String) {
     ) {
         item {
             Group {
-                row { ListRow(it, "Name", planName(p), onClick = { renaming = true }) }
-                row { SwitchItem(it, "Warm-up", "Five moves before the first set", p.warmup) { v -> change { x -> setPlanWarmup(x, id, v) } } }
+                row { ListRow(it, "Name", planName(p), icon = Icons.Filled.Edit, onClick = { renaming = true }) }
                 row {
                     GroupItem(it) {
                         Column(Modifier.weight(1f)) {
                             Text("Finisher", style = MaterialTheme.typography.titleMedium)
-                            Text("8 minutes, as many rounds as you can", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("8 minutes, as many rounds as you can", style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant)
                             FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                FilterChip(selected = p.finisher == null, onClick = { change { x -> setPlanFinisher(x, id, null) } }, label = { Text("None") })
-                                FINISHERS.keys.forEach { k -> FilterChip(selected = p.finisher == k, onClick = { change { x -> setPlanFinisher(x, id, k) } }, label = { Text("Finisher $k") }) }
+                                FilterChip(selected = p.finisher == null, onClick = { change { x -> setPlanFinisher(x, id, null) } }, label = { Text("None") }, modifier = Modifier.heightIn(min = 40.dp))
+                                FINISHERS.keys.forEach { k -> FilterChip(selected = p.finisher == k, onClick = { change { x -> setPlanFinisher(x, id, k) } }, label = { Text("Finisher $k") }, modifier = Modifier.heightIn(min = 40.dp)) }
                             }
                         }
                     }
                 }
             }
         }
-        item { Header("Exercises", action = "Add", onAction = { nav.push("library/add/$id") }) }
+        // Warm-up: its own moves, in order.
+        item {
+            Row(Modifier.padding(start = 4.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Warm-up", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                Switch(checked = p.warmup, onCheckedChange = { v -> change { x -> setPlanWarmup(x, id, v) } })
+            }
+        }
+        if (p.warmup) {
+            val moves = p.warm ?: WARM
+            moves.forEachIndexed { i, m ->
+                item(key = "w-" + m.id) {
+                    var menu by remember { mutableStateOf(false) }
+                    FitCard(onClick = { warmAmount = m }, padding = 12.dp) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            AnimBox(m.anim?.let { anims[it] }, Modifier.size(48.dp), background = c.surfaceContainerHighest, interactive = false)
+                            Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                                Text(m.name, style = MaterialTheme.typography.titleMedium)
+                                Text(m.amount, style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant)
+                            }
+                            Box {
+                                IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, contentDescription = "More for ${m.name}") }
+                                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                                    DropdownMenuItem(text = { Text("Change amount") }, onClick = { menu = false; warmAmount = m })
+                                    if (i > 0) DropdownMenuItem(text = { Text("Move up") }, onClick = { menu = false; change { x -> moveWarm(x, id, m.id, -1) } })
+                                    if (i < moves.size - 1) DropdownMenuItem(text = { Text("Move down") }, onClick = { menu = false; change { x -> moveWarm(x, id, m.id, 1) } })
+                                    DropdownMenuItem(text = { Text("Remove") }, onClick = { menu = false; change("Removed ${m.name}") { x -> removeWarm(x, id, m.id) } })
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            item { BigButton("Add warm-up move", { addingWarm = true }, icon = Icons.Filled.Add, tonal = true, height = 52.dp) }
+        }
+        // Exercises, with supersets drawn as one bracketed group.
+        item {
+            Row(Modifier.padding(start = 4.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Exercises", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                TextButton(onClick = { nav.push("library/add/$id") }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Add") }
+            }
+        }
         if (p.lifts.isEmpty()) item { Empty(Icons.Filled.FitnessCenter, "No exercises yet", "Add some from the exercise library.") }
-        p.lifts.forEachIndexed { i, l ->
-            item(key = "l-" + l.id) {
-                var menu by remember { mutableStateOf(false) }
-                FitCard(onClick = { editing = l }, padding = 12.dp) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        AnimBox(l.anim?.let { anims[it] }, Modifier.size(56.dp), background = MaterialTheme.colorScheme.surfaceContainerHighest, interactive = false)
+        val all = p.lifts
+        blocks(all).forEach { block ->
+            item(key = "b-" + block.first().id) {
+                val inner: @Composable (Lift) -> Unit = { l ->
+                    val i = all.indexOf(l)
+                    var menu by remember { mutableStateOf(false) }
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable { editing = l }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        AnimBox(l.anim?.let { anims[it] }, Modifier.size(52.dp), background = c.surfaceContainerHighest, interactive = false)
                         Column(Modifier.weight(1f).padding(start = 12.dp)) {
                             Text(l.name, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            Text("${l.sets} × ${l.reps} · ${l.rest} s rest" + (l.group?.let { " · $it" } ?: ""), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("${l.sets} × ${l.reps} · ${l.rest} s rest", style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant)
                         }
                         Box {
                             IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, contentDescription = "More for ${l.name}") }
                             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                                 DropdownMenuItem(text = { Text("Sets, reps and rest") }, onClick = { menu = false; editing = l })
+                                if (i < all.size - 1 && (l.group == null || all[i + 1].group != l.group)) {
+                                    DropdownMenuItem(text = { Text("Superset with ${all[i + 1].name}") }, leadingIcon = { Icon(Icons.Filled.Link, contentDescription = null) }, onClick = { menu = false; change("Superset: ${l.name} and ${all[i + 1].name}") { x -> linkNext(x, id, l.id) } })
+                                }
+                                if (l.group != null) DropdownMenuItem(text = { Text("Take out of the superset") }, leadingIcon = { Icon(Icons.Filled.LinkOff, contentDescription = null) }, onClick = { menu = false; change { x -> unlink(x, id, l.id) } })
                                 if (i > 0) DropdownMenuItem(text = { Text("Move up") }, onClick = { menu = false; change { x -> moveLift(x, id, l.id, -1) } })
-                                if (i < p.lifts.size - 1) DropdownMenuItem(text = { Text("Move down") }, onClick = { menu = false; change { x -> moveLift(x, id, l.id, 1) } })
+                                if (i < all.size - 1) DropdownMenuItem(text = { Text("Move down") }, onClick = { menu = false; change { x -> moveLift(x, id, l.id, 1) } })
                                 DropdownMenuItem(text = { Text("Remove") }, onClick = { menu = false; change("Removed ${l.name}") { x -> removeCustom(x, id, l.id) } })
                             }
                         }
                     }
                 }
+                if (block.size > 1) {
+                    FitCard(border = BorderStroke(2.dp, c.primary), padding = 12.dp) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 4.dp, bottom = 4.dp)) {
+                            Icon(Icons.Filled.Link, contentDescription = null, tint = c.primary, modifier = Modifier.size(18.dp))
+                            Text("  ${blockName(block.size)}: one set of each, back to back, then rest", style = MaterialTheme.typography.labelLarge, color = c.primary)
+                        }
+                        block.forEach { l -> key(l.id) { inner(l) } }
+                    }
+                } else {
+                    FitCard(padding = 12.dp) { inner(block.first()) }
+                }
             }
         }
-        item { BigButton("Add exercise", { nav.push("library/add/$id") }, icon = Icons.Filled.Add, tonal = true, height = 56.dp) }
+        item { BigButton("Add exercise", { nav.push("library/add/$id") }, icon = Icons.Filled.Add, tonal = true, height = 52.dp) }
+        if (p.lifts.size >= 2 && p.lifts.none { it.group != null }) item {
+            Text(
+                "To make a superset, open an exercise's ⋮ menu and choose \"Superset with…\" the one below it.",
+                style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp),
+            )
+        }
         if (p.lifts.isNotEmpty()) item {
-            Text(planSummary(p), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp))
+            Text(planSummary(p), style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp))
         }
     }
     if (renaming) NameDialog("Rename workout", p.name, onDismiss = { renaming = false }) { name -> renaming = false; change { x -> renamePlan(x, id, name) } }
     editing?.let { l -> LiftEditDialog(l, onDismiss = { editing = null }) { sets, reps, rest -> editing = null; change { x -> editLift(x, id, l.id, sets, reps, rest) } } }
+    warmAmount?.let { m ->
+        AmountDialog(m.name, m.amount, onDismiss = { warmAmount = null }) { a -> warmAmount = null; change { x -> editWarm(x, id, m.id, a) } }
+    }
+    if (addingWarm) {
+        WarmPicker(anims, have = (p.warm ?: WARM).map { it.name }.toSet(), onDismiss = { addingWarm = false }) { m -> addingWarm = false; change("Added ${m.name} to the warm-up") { x -> addWarm(x, id, m) } }
+    }
     if (deleting) {
         AlertDialog(
             onDismissRequest = { deleting = false },
@@ -308,6 +427,58 @@ private fun PlanEditor(d: AppData, snack: SnackbarHostState, id: String) {
             dismissButton = { TextButton(onClick = { deleting = false }) { Text("Cancel") } },
         )
     }
+}
+
+/** How much of a warm-up move: "30 sec", "10 reps", "10 / leg". */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun AmountDialog(name: String, start: String, onDismiss: () -> Unit, onSave: (String) -> Unit) {
+    var amount by remember { mutableStateOf(start) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(name) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedTextField(amount, { amount = it.take(20) }, label = { Text("How much") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("30 sec", "45 sec", "60 sec", "10 reps", "15 reps", "20 reps", "10 / leg").forEach { a -> FilterChip(selected = amount == a, onClick = { amount = a }, label = { Text(a) }) }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { onSave(amount) }) { Text("Save") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+/** Choose a warm-up move from the animated ones, or type your own. */
+@Composable
+fun WarmPicker(anims: Map<String, app.fittrack.anim.Anim>, have: Set<String>, onDismiss: () -> Unit, onPick: (Warm) -> Unit) {
+    var own by remember { mutableStateOf("") }
+    var amount by remember { mutableStateOf("30 sec") }
+    val c = MaterialTheme.colorScheme
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Add warm-up move") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                WARM_MOVES.filter { it.name !in have }.forEach { m ->
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { onPick(m) }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        AnimBox(m.anim?.let { anims[it] }, Modifier.size(44.dp), background = c.surfaceContainerHighest, interactive = false)
+                        Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                            Text(m.name, style = MaterialTheme.typography.titleSmall)
+                            Text(m.amount, style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
+                        }
+                        Icon(Icons.Filled.Add, contentDescription = "Add ${m.name}", tint = c.primary)
+                    }
+                }
+                Text("Or your own", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 8.dp))
+                OutlinedTextField(own, { own = it.take(30) }, label = { Text("Move") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(amount, { amount = it.take(20) }, label = { Text("How much") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            }
+        },
+        confirmButton = { TextButton(enabled = own.isNotBlank(), onClick = { onPick(Warm("wu" + newId(), own.trim(), amount.trim().ifEmpty { "30 sec" })) }) { Text("Add") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }
 
 /** Sets, reps and rest for one exercise of a saved workout. */

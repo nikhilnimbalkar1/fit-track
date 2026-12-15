@@ -1,5 +1,6 @@
 package app.fittrack.ui
 
+import app.fittrack.system.Sounds
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -72,7 +73,7 @@ import app.fittrack.data.Phase
 import app.fittrack.data.Progress
 import app.fittrack.data.Session
 import app.fittrack.data.SetLog
-import app.fittrack.data.WARM
+import app.fittrack.data.Warm
 import app.fittrack.data.WorkoutPlan
 import app.fittrack.data.kg1
 import app.fittrack.data.mmss
@@ -115,7 +116,7 @@ fun MoveRow(
                 MoveState.Now -> Box(Modifier.heightIn(min = 32.dp).clip(CircleShape).background(c.primary).padding(horizontal = 12.dp, vertical = 6.dp), contentAlignment = Alignment.Center) {
                     Text("Now", style = MaterialTheme.typography.labelLarge, color = c.onPrimary)
                 }
-                else -> FilledTonalIconButton(onClick = onAction, modifier = Modifier.size(48.dp)) {
+                else -> FilledTonalIconButton(onClick = { Sounds.click(); onAction() }, modifier = Modifier.size(48.dp)) {
                     Icon(Icons.Filled.PlayArrow, contentDescription = actionLabel, modifier = Modifier.size(28.dp))
                 }
             }
@@ -125,10 +126,10 @@ fun MoveRow(
 
 /** The warm-up folded into one card; it opens while it's under way, and any time you tap it. */
 @Composable
-fun WarmupCard(p: Progress, anims: Map<String, Anim>, current: String?, onToggle: (String) -> Unit, onHowTo: (String) -> Unit) {
+fun WarmupCard(moves: List<Warm>, p: Progress, anims: Map<String, Anim>, current: String?, onToggle: (String) -> Unit, onHowTo: (String) -> Unit) {
     val c = MaterialTheme.colorScheme
-    val done = WARM.count { it.id in p.warm }
-    val all = done == WARM.size
+    val done = moves.count { it.id in p.warm }
+    val all = done == moves.size
     var open by rememberSaveable { mutableStateOf<Boolean?>(null) }
     val expanded = open ?: (current != null)
     FitCard(padding = 12.dp) {
@@ -142,7 +143,7 @@ fun WarmupCard(p: Progress, anims: Map<String, Anim>, current: String?, onToggle
             }
             Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
                 Text("Warm-up", style = MaterialTheme.typography.titleMedium)
-                Text(if (all) "Done · ${WARM.size} moves" else "${WARM.size} moves · about 4 min" + if (done > 0) " · $done done" else "", style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant)
+                Text(if (all) "Done · ${moves.size} moves" else "${moves.size} moves" + if (done > 0) " · $done done" else "", style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant)
             }
             Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
                 Icon(if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, contentDescription = null, tint = c.onSurfaceVariant)
@@ -150,13 +151,13 @@ fun WarmupCard(p: Progress, anims: Map<String, Anim>, current: String?, onToggle
         }
         if (expanded) {
             Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                WARM.forEach { wu ->
+                moves.forEach { wu ->
                     val on = wu.id in p.warm
                     val now = wu.id == current
                     Row(
                         Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
                             .background(if (now) c.primaryContainer else c.surfaceContainer)
-                            .clickable(onClickLabel = if (on) "Mark ${wu.name} not done" else "Mark ${wu.name} done") { onToggle(wu.id) }
+                            .clickable(onClickLabel = if (on) "Mark ${wu.name} not done" else "Mark ${wu.name} done") { if (on) Sounds.click() else Sounds.done(); onToggle(wu.id) }
                             .padding(vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -314,7 +315,7 @@ fun ExerciseSheet(
                         val s = logs.getOrNull(k - 1)
                         Box(
                             Modifier.heightIn(min = 56.dp).widthIn(min = 56.dp).clip(RoundedCornerShape(28.dp)).background(if (on) c.primary else c.surfaceContainerHighest)
-                                .clickable { onSet(k) }
+                                .clickable { Sounds.click(); onSet(k) }
                                 .semantics { contentDescription = "Set $k, " + if (on) "done" + (s?.let { ", " + setText(it) } ?: "") + ". Edit" else "not done. Mark done" }
                                 .padding(horizontal = 12.dp),
                             contentAlignment = Alignment.Center,

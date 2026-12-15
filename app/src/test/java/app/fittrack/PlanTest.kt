@@ -100,8 +100,12 @@ class PlanTest {
         assertEquals(listOf("A"), letters(w))
         assertEquals(mapOf(1 to "A"), w.schedule)
         assertEquals("A", w.letter)
-        // The last workout can't be deleted.
-        assertEquals(listOf("A"), letters(deletePlan(w, "A")))
+        // The last one can go too; then nothing is planned and the app asks you to plan.
+        val none = deletePlan(w, "A")
+        assertTrue(letters(none).isEmpty())
+        assertNull(todayLetter(none, today))
+        assertNull(nextLine(none, today))
+        assertFalse(isRestDay(none.copy(scheduleOn = false), today, today))
     }
 
     @Test
@@ -201,5 +205,70 @@ class PlanTest {
         val plans = plansOf(WorkoutState())
         assertEquals(mapOf(1 to "A", 3 to "B", 5 to "A"), app.fittrack.ui.defaultSchedule(plans))
         assertTrue(app.fittrack.ui.estimateMinutes(plans.first()) in 30..90)
+    }
+
+    @Test
+    fun startingASetEndsTheRest() {
+        val w = noProgram.copy(restEnd = 5_000L, restLabel = "Bench, set 2")
+        val started = startSet(w, now = 1_000L)
+        assertNull(started.restEnd)
+        assertEquals(1_000L, started.setStart)
+    }
+
+    @Test
+    fun supersetsCanBeMadeAndUndone() {
+        val (w0, id) = addTemplate(noProgram, "full")
+        val lifts = liftsOf(w0, id, today)
+        var w = linkNext(w0, id, lifts[1].id)
+        assertEquals(listOf(1, 2, 1, 1, 1), blocks(liftsOf(w, id, today)).map { it.size })
+        // Linking the next one too makes a tri-set.
+        w = linkNext(w, id, lifts[2].id)
+        assertEquals(listOf(1, 3, 1, 1), blocks(liftsOf(w, id, today)).map { it.size })
+        assertEquals("Tri-set", blockName(3))
+        // Taking out the middle one leaves two singles, which aren't supersets.
+        w = unlink(w, id, lifts[2].id)
+        assertTrue(liftsOf(w, id, today).all { it.group == null })
+        // Two separate supersets side by side stay separate.
+        w = linkNext(linkNext(w0, id, lifts[0].id), id, lifts[2].id)
+        assertEquals(listOf(2, 2, 1, 1), blocks(liftsOf(w, id, today)).map { it.size })
+        // Moving an exercise out of a superset takes it out.
+        w = moveLift(w, id, lifts[1].id, 1)
+        assertNull(liftsOf(w, id, today).first { it.id == lifts[1].id }.group)
+    }
+
+    @Test
+    fun eachWorkoutHasItsOwnWarmUp() {
+        var w = addWarm(noProgram, "A", WARM_MOVES.first { it.name == "Plank" })
+        assertEquals(WARM.size + 1, warmOf(w, "A").size)
+        assertEquals(WARM.size, warmOf(w, "B").size)
+        w = removeWarm(w, "A", "wu1")
+        w = editWarm(w, "A", "wu2", "45 sec")
+        w = moveWarm(w, "A", "wu9", -10)
+        assertEquals("45 sec", warmOf(w, "A").first { it.id == "wu2" }.amount)
+        assertTrue(warmOf(w, "A").none { it.id == "wu1" })
+        assertEquals("wu2", (nextUp(w, "A", today) as Next.WarmUp).warm.id)
+        // Ticking walks through this workout's own moves.
+        repeat(warmOf(w, "A").size) { w = tick(w, "A", today) }
+        assertTrue(nextUp(w, "A", today) is Next.Lifting)
+        // With the warm-up off there's none.
+        assertTrue(warmOf(setPlanWarmup(w, "B", false), "B").isEmpty())
+    }
+
+    @Test
+    fun programsSetUpWorkoutsAndDays() {
+        val ppl = applyProgram(WorkoutState(), "ppl", listOf(5, 1, 3))
+        assertEquals(listOf("Push", "Pull", "Legs"), plansOf(ppl).map { it.name })
+        assertEquals(mapOf(1 to "A", 3 to "B", 5 to "C"), ppl.schedule)
+        assertTrue(ppl.scheduleOn)
+        val rotate = applyProgram(WorkoutState(), "ul", null)
+        assertFalse(rotate.scheduleOn)
+        assertEquals("A", todayLetter(rotate, today))
+        assertEquals("B", letterOn(rotate, Day.add(today, 1), today))
+        assertTrue(letters(applyProgram(WorkoutState(), "empty", listOf(1))).isEmpty())
+        assertEquals(listOf("A", "B"), letters(applyProgram(WorkoutState(), "ab", null)))
+        // Template exercises can be swapped and put back.
+        val first = liftsOf(rotate, "A", today).first()
+        val back = swapLift(swapLift(rotate, first.id, Swap("Floor press", "Dumbbell_Floor_Press", "floor_press")), first.id, null)
+        assertEquals(first.name, liftsOf(back, "A", today).first().name)
     }
 }

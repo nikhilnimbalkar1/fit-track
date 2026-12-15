@@ -151,24 +151,11 @@ fun metKcal(type: String, intensity: String, minutes: Int, kg: Double): Int {
     return (max(0.0, met - 1) * kg * minutes / 60 / 5).roundToInt() * 5
 }
 
-/** Quick add: starred regulars first, then foods eaten in the last 3 weeks. */
+/** Quick add: only the foods the person starred as favourites. */
 data class Quick(val name: String, val kcal: Int, val p: Int?, val c: Int?, val f: Int?, val regularId: Long?, val items: List<FoodItem> = emptyList())
 
-fun quickList(d: AppData, today: String): List<Quick> {
-    val out = d.regulars.map { Quick(it.name, it.kcal, it.p, it.c, it.f, it.id) }.toMutableList()
-    val seen = out.map { it.name.trim().lowercase() }.toMutableSet()
-    var recent = 0
-    for (k in d.days.keys.filter { it <= today && Day.between(it, today) < 21 }.sortedDescending()) {
-        for (e in d.days.getValue(k).food.sortedByDescending { it.t }) {
-            val n = e.name.trim().lowercase()
-            if (n.isEmpty() || n in seen) continue
-            seen += n
-            out += Quick(e.name, e.kcal, e.p, e.c, e.f, null, e.items)
-            if (++recent >= 10) return out
-        }
-    }
-    return out
-}
+@Suppress("UNUSED_PARAMETER")
+fun quickList(d: AppData, today: String): List<Quick> = d.regulars.map { Quick(it.name, it.kcal, it.p, it.c, it.f, it.id) }
 
 fun isRegular(d: AppData, name: String) = d.regulars.any { it.name.trim().equals(name.trim(), ignoreCase = true) }
 

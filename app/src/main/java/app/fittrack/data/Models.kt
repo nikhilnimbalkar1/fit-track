@@ -129,6 +129,8 @@ data class WorkoutPlan(
     val warmup: Boolean = true,
     /** Key into FINISHERS, or null for none. */
     val finisher: String? = null,
+    /** The warm-up moves; null for the standard five. */
+    val warm: List<Warm>? = null,
 )
 
 /** Another exercise in place of one of the plan's. */
@@ -198,6 +200,10 @@ data class Settings(
     val timeSets: Boolean = true,
     /** Keep the screen awake while a set, rest or finisher timer runs. */
     val keepScreenOn: Boolean = true,
+    /** Clicks, countdown beeps and the set chime. */
+    val sounds: Boolean = true,
+    /** The clock ticking each second while a rest, set or finisher timer runs. */
+    val ticks: Boolean = true,
 )
 
 @Serializable
@@ -215,6 +221,10 @@ data class AppData(
     val settings: Settings = Settings(),
     /** Tried when the main model is overloaded or out of quota. */
     val fallbackModel: String = DEFAULT_FALLBACK_MODEL,
+    /** "fastest" (the Lite model first), "fast" (little thinking) or "thorough" (the model's own thinking). */
+    val aiSpeed: String = "fast",
+    /** False until the guided setup is finished (also for data from before it existed). */
+    val setupDone: Boolean = false,
 )
 
 const val DEFAULT_MODEL = "gemini-flash-latest"

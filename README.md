@@ -15,12 +15,18 @@ Headings use Plus Jakarta Sans (SIL Open Font License, see `licenses/`).
 
 ## What it does
 
+**Guided setup**: on first launch (and from Settings → Guided setup) a short walkthrough sets your profile and goal, picks a training plan (Classic A/B, Upper/Lower, Push/Pull/Legs, Full body or your own) and training days, reminders, colours and sounds, and the optional Gemini key. If there's data already, it offers to start fresh (deletes everything) or keep it.
+
 **Workouts**
 - **Your own workouts**: start from the built-in A and B (warm-up, supersets/tri-sets, 8-minute finisher), then rename them, add new ones, add, remove, reorder or swap exercises, and set sets, reps and rest for each. Warm-up and finisher are per workout.
 - **Plan**: either rotate through the workouts every day, or fix them to weekdays (Mon Upper body, Wed Lower body, the rest rest days).
 - **Any workout, any day**: tap Change to do another workout today, even on a rest day or after finishing one; the plan carries on the next day.
 - **Any exercise, any order**: each exercise is a short row with a play button; tap it to do that exercise now. Tap the row for its sets, weight, swap, skip and edit options.
 - **One more set**: add an extra set to any exercise for today only, without changing the plan.
+- **Supersets you define**: in a workout's editor, "Superset with…" joins an exercise to the one below it (two make a superset, three a tri-set). They're done back to back, one set of each in turn, and the rest comes after the round.
+- **Warm-up per workout**: each workout has its own warm-up moves (pick from animated moves or type your own, set the amount, reorder), or none.
+- **One clock at a time**: starting a set ends any rest that's still counting down.
+- **Sounds**: clicks, a soft tick each second while a timer runs, 3-2-1 beeps and a chime per set. A speaker button in Up next mutes them; Settings has separate switches for sounds and ticking.
 - The warm-up folds into one card once done; every row's thumbnail plays its animation. The finisher (timer, rounds) runs in the Up next card.
 - Log reps and kg for every set. The next set is prefilled from your last set, or from the same set last time.
 - **Set timer**: start a stopwatch for each set; set times feed "average set time" per lift and "time under work" per workout in Progress.
@@ -35,8 +41,8 @@ Headings use Plus Jakarta Sans (SIL Open Font License, see `licenses/`).
 
 **Food**
 - An offline food list of 240 Indian and everyday foods with portions. "2 rotis, dal and a bowl of curd" is read locally, with no AI needed.
-- Voice input, barcode scanning (Google code scanner + Open Food Facts), saved meals, a quick-add list.
-- Gemini photo and text estimates for anything else, using your own key. When Google answers 503 (overloaded) or 429 (out of quota), the app retries with growing waits, then tries a backup model, then other Flash models the key can use (found with models.list).
+- Voice input, barcode scanning (Google code scanner + Open Food Facts), saved meals, and Favourites: only foods you star.
+- Gemini photo and text estimates for anything else, using your own key. Speed setting: Fast (default) asks the model to think as little as possible (thinkingLevel minimal, or a budget of 0 on Gemini 2.5; it steps down automatically if a model refuses), Fastest tries the Lite model first, Thorough leaves thinking alone. Photos go up at 1024 px. When Google answers 503 (overloaded) or 429 (out of quota), the app retries with growing waits, then tries a backup model, then other Flash models the key can use (found with models.list).
 - Water tracker.
 
 **Progress**
@@ -54,7 +60,7 @@ Requirements: JDK 17+ and the Android SDK (platform 35, build-tools 35).
 
 ```
 ./gradlew assembleRelease      # app/build/outputs/apk/release/app-release.apk
-./gradlew testDebugUnitTest    # 95 tests, including screen renders into app/build/shots
+./gradlew testDebugUnitTest    # 110 tests, including screen renders into app/build/shots
 ```
 
 To sign a release that installs over an existing copy, put the original `fittrack.jks` in `app/` and its password in `~/.gradle/gradle.properties` as `fittrack.keyPassword=…` (or the `FITTRACK_KEY_PASSWORD` environment variable). Neither is in git. Without them, the release is signed with the debug key, which can't update an app signed with the original key.
@@ -63,6 +69,7 @@ To sign a release that installs over an existing copy, put the original `fittrac
 
 - `app/src/main/assets/exercises.json`: built by `tools/build_exercises.py` from [free-exercise-db](https://github.com/yuhonas/free-exercise-db) (public domain). Text only, no images.
 - `app/src/main/assets/foods.json`: written by `tools/foods.py`, which checks every food's calories against 4·protein + 4·carbs + 9·fat.
+- `app/src/main/res/raw/*.wav`: the UI sounds, written by `tools/sounds.py`.
 - `app/src/main/assets/anims.json`: written by `tools/anims.py` (key poses). `tools/render.py` draws preview sheets with the same geometry as the app. `tools/export_geometry.py` writes the reference data the unit tests use to check that the Kotlin engine matches.
 - Barcode data comes from [Open Food Facts](https://world.openfoodfacts.org) (Open Database License).
 

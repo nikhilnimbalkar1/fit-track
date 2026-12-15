@@ -37,8 +37,8 @@ import app.fittrack.data.kg1
 import app.fittrack.data.plan
 import kotlinx.coroutines.launch
 
-private val PACES = listOf(0.25, 0.5, 0.75, 1.0)
-private val ACTIVITY = listOf(1.2 to "Desk job", 1.375 to "Light", 1.55 to "Moderate", 1.725 to "Very active")
+val PACES = listOf(0.25, 0.5, 0.75, 1.0)
+val ACTIVITY = listOf(1.2 to "Desk job", 1.375 to "Light", 1.55 to "Moderate", 1.725 to "Very active")
 private val EAT_BACK = listOf(0.0 to "Don't add", 0.5 to "Add half", 1.0 to "Add all")
 
 /** "Profile and goals": who you are and what you're aiming for; the daily target follows from it. */

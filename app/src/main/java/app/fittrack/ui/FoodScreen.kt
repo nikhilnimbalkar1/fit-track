@@ -190,7 +190,7 @@ fun FoodScreen(d: AppData, snack: SnackbarHostState, request: String?, onRequest
                     },
                 ) { q ->
                     if (editQuick) {
-                        if (q.regularId != null) save("Removed from quick add") { it.copy(regulars = it.regulars.filter { r -> r.id != q.regularId }) }
+                        if (q.regularId != null) save("Removed from favourites") { it.copy(regulars = it.regulars.filter { r -> r.id != q.regularId }) }
                     } else {
                         logFood(q.name, q.kcal, q.p, q.c, q.f, q.items, "quick")
                     }
@@ -216,7 +216,7 @@ fun FoodScreen(d: AppData, snack: SnackbarHostState, request: String?, onRequest
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(foods.joinToString(", ") { it.name } + " · ${fmt(foods.sumOf { it.kcal })} kcal", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     OutlinedTextField(name, { name = it.take(30) }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    Text("Log it again in one tap from quick add.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Log it again in one tap from Favourites.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             },
             confirmButton = {
@@ -249,11 +249,11 @@ fun FoodScreen(d: AppData, snack: SnackbarHostState, request: String?, onRequest
                     }
                     Row(Modifier.fillMaxWidth().clickable {
                         foodDetail = null
-                        if (reg) save("Removed from quick add") { it.copy(regulars = it.regulars.filterNot { r -> r.name.equals(e.name, true) }) }
-                        else save("Saved to quick add") { it.copy(regulars = it.regulars + Regular(newId(), e.name, e.kcal, e.p, e.c, e.f)) }
+                        if (reg) save("Removed from favourites") { it.copy(regulars = it.regulars.filterNot { r -> r.name.equals(e.name, true) }) }
+                        else save("Added to favourites") { it.copy(regulars = it.regulars + Regular(newId(), e.name, e.kcal, e.p, e.c, e.f)) }
                     }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(if (reg) Icons.Filled.Star else Icons.Filled.StarBorder, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                        Text(if (reg) "  In quick add" else "  Add to quick add")
+                        Text(if (reg) "  In favourites" else "  Add to favourites")
                     }
                 }
             },
@@ -321,7 +321,7 @@ private fun Hero(t: Totals, tg: Int, pl: Plan, acts: List<Activity>) {
 private fun QuickAdd(quick: List<Quick>, meals: List<SavedMeal>, edit: Boolean, hasRegulars: Boolean, onToggleEdit: () -> Unit, onMeal: (SavedMeal) -> Unit, onTap: (Quick) -> Unit) {
     Column {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Quick add", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f).padding(start = 4.dp))
+            Text("Favourites", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f).padding(start = 4.dp))
             if (hasRegulars) TextButton(onClick = onToggleEdit) { Text(if (edit) "Done" else "Edit") }
         }
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -366,7 +366,7 @@ private fun MealCard(meal: String, list: List<Food>, d: AppData, onAdd: () -> Un
         if (list.isNotEmpty()) Column(Modifier.padding(top = 8.dp)) {
             list.forEach { e ->
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { onOpen(e) }.padding(horizontal = 4.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (isRegular(d, e.name)) Icon(Icons.Filled.Star, contentDescription = "In quick add", tint = c.primary, modifier = Modifier.size(16.dp).padding(end = 2.dp))
+                    if (isRegular(d, e.name)) Icon(Icons.Filled.Star, contentDescription = "Favourite", tint = c.primary, modifier = Modifier.size(16.dp).padding(end = 2.dp))
                     Text(e.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = 4.dp))
                     Text(fmt(e.kcal), style = MaterialTheme.typography.titleSmall)
                 }

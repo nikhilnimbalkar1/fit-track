@@ -1,5 +1,6 @@
 package app.fittrack.ui
 
+import app.fittrack.system.Sounds
 import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
@@ -111,6 +112,10 @@ fun App(launches: MutableStateFlow<String?>) {
         AutoBackup.run(ctx)
     }
     val data by Store.data.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { Sounds.init(ctx) }
+    LaunchedEffect(data?.settings?.sounds, data?.settings?.ticks) {
+        data?.settings?.let { Sounds.on = it.sounds; Sounds.ticks = it.ticks }
+    }
     var tab by rememberSaveable { mutableIntStateOf(TAB_TODAY) }
     var stack by rememberSaveable { mutableStateOf("") }
     val routes = stack.split('|').filter { it.isNotEmpty() }
@@ -143,6 +148,11 @@ fun App(launches: MutableStateFlow<String?>) {
     BackHandler(enabled = routes.isNotEmpty()) { nav.pop() }
     BackHandler(enabled = routes.isEmpty() && tab != TAB_TODAY) { tab = TAB_TODAY }
     CompositionLocalProvider(LocalNav provides nav) {
+        val first = data
+        if (first != null && !first.setupDone) {
+            SetupScreen(first)
+            return@CompositionLocalProvider
+        }
         Box(Modifier.fillMaxSize()) {
             Scaffold(
                 contentWindowInsets = WindowInsets(0, 0, 0, 0),

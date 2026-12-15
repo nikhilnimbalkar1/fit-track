@@ -128,6 +128,7 @@ class ScreensTest {
             ),
             tips = Tips("day:$today", "You have 920 kcal and 98 g protein left for the evening.", listOf(Tip("Protein-first dinner", "Have 150 g paneer bhurji with 2 rotis and a cucumber salad."), Tip("Skip the second chai", "Swap it for green tea and save about 90 kcal."), Tip("Walk after dinner", "A 20-minute walk helps you stay under target.")), now),
             apiKey = "test-key",
+            setupDone = true,
         )
     }
 
@@ -191,11 +192,23 @@ class ScreensTest {
         w = app.fittrack.data.renamePlan(w, "A", "Upper body")
         w = app.fittrack.data.renamePlan(w, "B", "Lower body")
         val (w2, id) = app.fittrack.data.addPlan(w, "Push day")
-        w = app.fittrack.data.addCustom(w2, id, "Overhead press", 4, "6–8", 10.0, "shoulder_press", "Dumbbell_Shoulder_Press")
+        w = app.fittrack.data.addCustom(w2, id, "Overhead press", 4, "6–8", 10.0, "standing_press", "Standing_Dumbbell_Press")
         w = app.fittrack.data.addCustom(w, id, "Push-ups", 3, "12–15", 0.0, "push_up", "Pushups")
         w = app.fittrack.data.setPlanWarmup(w, id, true)
         return d.copy(workout = w.copy(scheduleOn = true, schedule = mapOf(1 to "A", 3 to "B", 5 to id, 6 to "A")))
     }
+    @Test fun setupWelcome() = shot("34-setup-welcome") { app.fittrack.ui.SetupScreen(AppData()) }
+    @Test fun setupExisting() = shot("35-setup-existing", Settings(mode = "dark")) { app.fittrack.ui.SetupScreen(sample().copy(setupDone = false)) }
+    @Test fun setupGoal() = shot("36-setup-goal") { app.fittrack.ui.SetupScreen(sample().copy(setupDone = false), startStep = 2) }
+    @Test fun setupTraining() = shot("37-setup-training") { app.fittrack.ui.SetupScreen(AppData(), startStep = 3) }
+    @Test fun setupDone() = shot("38-setup-tour", Settings(theme = "forest")) { app.fittrack.ui.SetupScreen(sample(), startStep = 7) }
+    @Test fun planSuperset() = shot("39-plan-superset") {
+        val d = planned()
+        var w = app.fittrack.data.linkNext(d.workout, "C", app.fittrack.data.liftsOf(d.workout, "C", today).first().id)
+        w = app.fittrack.data.addWarm(w, "C", app.fittrack.data.WARM_MOVES.first { it.name == "Plank" })
+        app.fittrack.ui.PlanScreen(d.copy(workout = w), SnackbarHostState(), "C")
+    }
+    @Test fun workoutNoPlans() = shot("40-workout-empty") { WorkoutScreen(sample().let { it.copy(workout = app.fittrack.data.applyProgram(it.workout, "empty", null)) }, SnackbarHostState()) }
     @Test fun plan() = shot("27-plan") { app.fittrack.ui.PlanScreen(planned(), SnackbarHostState(), null) }
     @Test fun planEditor() = shot("28-plan-editor") { app.fittrack.ui.PlanScreen(planned(), SnackbarHostState(), "C") }
     @Test fun workoutRestDay() = shot("29-workout-rest-day", Settings(mode = "dark")) {

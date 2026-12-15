@@ -71,6 +71,40 @@ object Gemini {
 
     @Volatile private var discovered: List<String>? = null
 
+    /** The thinking setting each model accepted, so a model that refuses one isn't asked twice. */
+    private val thinkingFor = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    /**
+     * How much the model may think before answering. Thinking is most of the wait on Flash models, and food
+     * estimates don't need it: Gemini 3 takes thinkingLevel "minimal" (some newer Flash models only "low"),
+     * Gemini 2.5 Flash takes a budget of 0. "none" leaves the model's own default.
+     */
+    internal fun firstThinking(model: String, speed: String): String = when {
+        speed == "thorough" -> "none"
+        thinkingFor[model] != null -> thinkingFor.getValue(model)
+        "2.5-pro" in model || "1.5" in model || "2.0" in model -> "none"
+        "2.5" in model -> "budget0"
+        else -> "minimal"
+    }
+
+    private fun lessStrict(t: String) = when (t) { "minimal" -> "low"; "low", "budget0" -> "none"; else -> null }
+
+    internal fun body(prompt: String, image: ByteArray?, thinking: String): String {
+        val parts = JSONArray().put(JSONObject().put("text", prompt))
+        if (image != null) {
+            parts.put(JSONObject().put("inline_data", JSONObject().put("mime_type", "image/jpeg").put("data", Base64.encodeToString(image, Base64.NO_WRAP))))
+        }
+        val config = JSONObject().put("responseMimeType", "application/json")
+        when (thinking) {
+            "minimal", "low" -> config.put("thinkingConfig", JSONObject().put("thinkingLevel", thinking))
+            "budget0" -> config.put("thinkingConfig", JSONObject().put("thinkingBudget", 0))
+        }
+        return JSONObject()
+            .put("contents", JSONArray().put(JSONObject().put("role", "user").put("parts", parts)))
+            .put("generationConfig", config)
+            .toString()
+    }
+
     private fun clean(m: String) = m.trim().removePrefix("models/")
 
     /** Flash models the key can call, newest-looking first; the "-latest" aliases lead. */
@@ -97,18 +131,13 @@ object Gemini {
     suspend fun ask(d: AppData, prompt: String, image: ByteArray? = null): JSONObject = withContext(Dispatchers.IO) {
         val key = d.apiKey.trim()
         if (key.isEmpty()) throw AiError("Add your Gemini API key in Settings → AI assistant first.")
-        val parts = JSONArray().put(JSONObject().put("text", prompt))
-        if (image != null) {
-            parts.put(JSONObject().put("inline_data", JSONObject().put("mime_type", "image/jpeg").put("data", Base64.encodeToString(image, Base64.NO_WRAP))))
-        }
-        val body = JSONObject()
-            .put("contents", JSONArray().put(JSONObject().put("role", "user").put("parts", parts)))
-            .put("generationConfig", JSONObject().put("responseMimeType", "application/json"))
-            .toString()
         val timeout = if (image != null) 60_000 else 40_000
+        val speed = d.aiSpeed
 
-        val chain = mutableListOf(clean(d.model).ifEmpty { DEFAULT_MODEL })
-        clean(d.fallbackModel).takeIf { it.isNotEmpty() }?.let { chain += it }
+        val primary = clean(d.model).ifEmpty { DEFAULT_MODEL }
+        val backup = clean(d.fallbackModel)
+        val chain = if (speed == "fastest" && backup.isNotEmpty()) mutableListOf(backup, primary) else mutableListOf(primary).also { if (backup.isNotEmpty()) it += backup }
+        val chain0 = chain.distinct(); chain.clear(); chain += chain0
         var discoveryDone = false
         var busy = 0
         var networkFailures = 0
@@ -117,19 +146,29 @@ object Gemini {
         while (i < chain.size && i < 4) {
             val model = chain[i]
             val tries = if (i == 0) 3 else 2
-            attempts@ for (attempt in 0 until tries) {
+            var thinking = firstThinking(model, speed)
+            var attempt = 0
+            attempts@ while (attempt < tries) {
                 val r = try {
-                    transport.generate(model, key, body, timeout)
+                    transport.generate(model, key, body(prompt, image, thinking), timeout)
                 } catch (e: IOException) {
                     networkFailures++
                     if (networkFailures >= 2) throw AiError("Couldn't reach Gemini. Check your internet connection and try again.")
                     sleep(backoff(attempt))
+                    attempt++
                     continue@attempts
                 }
                 when {
                     r.code in 200..299 -> {
                         lastModel = model
+                        if (speed != "thorough") thinkingFor[model] = thinking
                         return@withContext answer(r.body)
+                    }
+                    // This model doesn't take that thinking setting: ask again at once with a looser one.
+                    r.code == 400 && thinking != "none" && errorMessage(r).contains("thinking", ignoreCase = true) -> {
+                        thinking = lessStrict(thinking) ?: "none"
+                        thinkingFor[model] = thinking
+                        continue@attempts
                     }
                     r.code == 400 && errorMessage(r).contains("API key", ignoreCase = true) -> throw AiError("Gemini didn't accept your API key. Check it in Settings → AI assistant.")
                     r.code == 401 || r.code == 403 -> throw AiError("Gemini didn't accept your API key. Check it in Settings → AI assistant.")
@@ -150,6 +189,7 @@ object Gemini {
                     }
                     else -> throw AiError("Gemini error ${r.code}. ${errorMessage(r).take(140)}")
                 }
+                attempt++
             }
             if (i == chain.size - 1 && !discoveryDone) {
                 discoveryDone = true
@@ -188,6 +228,7 @@ object Gemini {
     /** For tests. */
     fun reset() {
         discovered = null
+        thinkingFor.clear()
         lastModel = null
     }
 }

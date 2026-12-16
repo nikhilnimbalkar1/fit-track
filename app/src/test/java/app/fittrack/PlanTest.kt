@@ -254,6 +254,67 @@ class PlanTest {
     }
 
     @Test
+    fun anyWorkoutCanBePutOnAnyDays() {
+        // Starting from rotation (no fixed days), picking a day turns the weekly schedule on.
+        var w = noProgram.copy(scheduleOn = false, schedule = emptyMap())
+        w = toggleDay(w, "B", 2)
+        assertTrue(w.scheduleOn)
+        assertEquals(listOf(2), daysOf(w, "B"))
+        w = toggleDay(toggleDay(w, "A", 1), "A", 4)
+        assertEquals(listOf(1, 4), daysOf(w, "A"))
+        // A day holds one workout: giving Tuesday to A takes it from B.
+        w = toggleDay(w, "A", 2)
+        assertEquals(listOf(1, 2, 4), daysOf(w, "A"))
+        assertTrue(daysOf(w, "B").isEmpty())
+        // Tapping an own day again makes it a rest day.
+        w = toggleDay(w, "A", 4)
+        assertEquals(listOf(1, 2), daysOf(w, "A"))
+        assertNull(w.schedule[4])
+        // A weekday can be set straight to a workout or to rest.
+        w = setDay(w, 6, "B")
+        assertEquals(listOf(6), daysOf(w, "B"))
+        w = setDay(w, 6, null)
+        assertTrue(daysOf(w, "B").isEmpty())
+        // My own new workout gets days like any other.
+        val (withMine, mine) = addPlan(w, "Arms and abs")
+        val placed = toggleDay(toggleDay(withMine, mine, 3), mine, 5)
+        assertEquals(listOf(3, 5), daysOf(placed, mine))
+        assertEquals(mine, letterOn(placed, nextWeekday(3), today))
+        // With every day in turn, no workout has fixed days.
+        assertTrue(daysOf(placed.copy(scheduleOn = false), mine).isEmpty())
+    }
+
+    private fun nextWeekday(dow: Int): String = (1..7).map { Day.add(today, it.toLong()) }.first { weekday(it) == dow }
+
+    @Test
+    fun supersetsCanBeSplitAnywhere() {
+        val (w0, id) = addTemplate(noProgram, "full")
+        val l = liftsOf(w0, id, today)
+        // Three in a row, then split after the first or the second.
+        val tri = linkNext(linkNext(w0, id, l[0].id), id, l[1].id)
+        assertEquals(listOf(3, 1, 1, 2), blocks(liftsOf(tri, id, today)).map { it.size })
+        assertEquals(listOf(1, 2, 1, 1, 2), blocks(liftsOf(splitAfter(tri, id, l[0].id), id, today)).map { it.size })
+        assertEquals(listOf(2, 1, 1, 1, 2), blocks(liftsOf(splitAfter(tri, id, l[1].id), id, today)).map { it.size })
+        // Splitting a pair leaves two single exercises.
+        val pair = linkNext(w0, id, l[0].id)
+        assertTrue(liftsOf(splitAfter(pair, id, l[0].id), id, today).take(2).all { it.group == null })
+        // Nothing happens between exercises that aren't joined.
+        assertEquals(liftsOf(w0, id, today), liftsOf(splitAfter(w0, id, l[0].id), id, today))
+    }
+
+    @Test
+    fun finishersAreNamedByTheirMoves() {
+        assertEquals("Thrusters, push-ups, mountain climbers", finisherName(FINISHERS.getValue("A")))
+        assertEquals("Dumbbell swings, lunges, push-ups", finisherName(FINISHERS.getValue("B")))
+        assertEquals("Plank, mountain climbers, bicycle crunches", finisherName(FINISHERS.getValue("core")))
+        // An old saved workout C doesn't pick up a finisher by its letter.
+        val old = WorkoutState(custom = mapOf("C" to listOf(Lift("c1", "Curl", 3, "10", 6.0, custom = true))))
+        assertEquals(listOf("A", "B", "C"), letters(old))
+        assertNull(planOf(old, "C")!!.finisher)
+        assertEquals("A", planOf(old, "A")!!.finisher)
+    }
+
+    @Test
     fun startingASetEndsTheRest() {
         val w = noProgram.copy(restEnd = 5_000L, restLabel = "Bench, set 2")
         val started = startSet(w, now = 1_000L)

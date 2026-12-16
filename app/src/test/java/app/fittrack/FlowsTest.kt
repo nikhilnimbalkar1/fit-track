@@ -7,9 +7,14 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -89,8 +94,21 @@ class FlowsTest {
     }
 
     private fun tap(text: String, substring: Boolean = false) {
+        bringUp(hasText(text, substring = substring))
         rule.onNodeWithText(text, substring = substring).performScrollTo().performClick()
         settle()
+    }
+
+    /** Scrolls the page's list until [m] is composed, for things further down than the first screen. */
+    private fun bringUp(m: androidx.compose.ui.test.SemanticsMatcher) {
+        // Swipes, with frames run in between: the test clock doesn't move on its own here, so scrolling has to be stepped.
+        repeat(12) {
+            if (rule.onAllNodes(m).fetchSemanticsNodes().isNotEmpty()) return
+            rule.onAllNodes(androidx.compose.ui.test.hasScrollToNodeAction()).onFirst().performTouchInput { swipeUp(durationMillis = 200) }
+            repeat(30) { rule.mainClock.advanceTimeByFrame() }
+            settle()
+        }
+        assertTrue("Couldn't scroll to $m", rule.onAllNodes(m).fetchSemanticsNodes().isNotEmpty())
     }
 
     private fun waitFor(what: String, check: (AppData) -> Boolean) {
@@ -183,6 +201,58 @@ class FlowsTest {
         settle()
         waitFor("the plan") { plansOf(it.workout).map { p -> p.name } == listOf("Bodyweight A", "Bodyweight B") }
         assertEquals(mapOf(1 to "A", 3 to "B", 5 to "A"), saved().workout.schedule)
+    }
+
+    @Test
+    fun myOwnWorkoutGetsItsDaysSupersetsAndFinisherInTheEditor() {
+        // A new workout of my own with three exercises, and the plan following set days.
+        var w = applyProgram(WorkoutState(), "ab", listOf(1, 3, 5))
+        val (withMine, mine) = app.fittrack.data.addPlan(w, "Arms and abs")
+        w = app.fittrack.data.addCustom(app.fittrack.data.addCustom(app.fittrack.data.addCustom(withMine, mine, "Curl", 3, "10", 6.0), mine, "Dips", 3, "10", 0.0), mine, "Plank", 3, "30 s", 0.0)
+        seed(AppData(setupDone = true, workout = w, settings = Settings(sounds = false)))
+        show { app.fittrack.ui.PlanScreen(it, SnackbarHostState(), mine) }
+
+        // Days: Tuesday and Saturday, then Monday taken over from workout A.
+        rule.onNode(hasContentDescription("Tuesday")).performClick(); settle()
+        rule.onNode(hasContentDescription("Saturday")).performClick(); settle()
+        waitFor("two days") { app.fittrack.data.daysOf(it.workout, mine) == listOf(2, 6) }
+        rule.onNode(hasContentDescription("Monday, now Workout A")).performClick(); settle()
+        waitFor("Monday moved") { app.fittrack.data.daysOf(it.workout, mine) == listOf(1, 2, 6) && it.workout.schedule[1] == mine }
+
+        // Supersets: join curl and dips, then dips and plank, then split them again.
+        bringUp(hasContentDescription("Superset Curl with Dips"))
+        rule.onNode(hasContentDescription("Superset Curl with Dips")).performScrollTo().performClick(); settle()
+        waitFor("a superset") { liftsOf(it.workout, mine, today).let { l -> l[0].group != null && l[0].group == l[1].group && l[2].group == null } }
+        assertTrue(seen("Superset"))
+        bringUp(hasContentDescription("Superset Dips with Plank"))
+        rule.onNode(hasContentDescription("Superset Dips with Plank")).performScrollTo().performClick(); settle()
+        waitFor("a tri-set") { liftsOf(it.workout, mine, today).map { l -> l.group }.toSet().size == 1 }
+        assertTrue(seen("Tri-set"))
+        bringUp(hasContentDescription("Split Curl and Dips"))
+        rule.onNode(hasContentDescription("Split Curl and Dips")).performScrollTo().performClick(); settle()
+        waitFor("split") { liftsOf(it.workout, mine, today).let { l -> l[0].group == null && l[1].group != null && l[1].group == l[2].group } }
+
+        // Finisher: chosen by what it is.
+        tap("Plank, mountain climbers, bicycle crunches")
+        waitFor("finisher") { app.fittrack.data.planOf(it.workout, mine)?.finisher == "core" }
+        tap("None")
+        waitFor("no finisher") { app.fittrack.data.planOf(it.workout, mine)?.finisher == null }
+    }
+
+    @Test
+    fun aDayOfTheWeekCanBeGivenAWorkoutOrRest() {
+        seed(AppData(setupDone = true, workout = applyProgram(WorkoutState(), "ppl", listOf(1, 3, 5)), settings = Settings(sounds = false)))
+        show { app.fittrack.ui.PlanScreen(it, SnackbarHostState(), null) }
+        rule.onNode(hasContentDescription("Tuesday, rest")).performClick(); settle()
+        rule.onAllNodesWithText("Legs").onLast().performClick(); settle()
+        waitFor("Tuesday is legs") { it.workout.schedule[2] == "C" }
+        rule.onNode(hasContentDescription("Monday, Push")).performClick(); settle()
+        rule.onNodeWithText("Rest").performClick(); settle()
+        waitFor("Monday rests") { it.workout.schedule[1] == null }
+        // Every day in turn: no set days to pick, and the row shows the order.
+        tap("Every day")
+        waitFor("rotation") { !it.workout.scheduleOn }
+        assertTrue("no day pickers", rule.onAllNodes(hasContentDescription("Wednesday")).fetchSemanticsNodes().isEmpty())
     }
 
     @Test

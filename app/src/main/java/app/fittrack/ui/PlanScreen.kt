@@ -1,6 +1,23 @@
 package app.fittrack.ui
 
 import androidx.compose.runtime.key
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.material.icons.filled.CheckCircle
+import app.fittrack.system.Sounds
 import app.fittrack.data.*
 import androidx.compose.material3.Switch
 import androidx.compose.material.icons.filled.LinkOff
@@ -115,25 +132,33 @@ fun PlanScreen(d: AppData, snack: SnackbarHostState, id: String?) {
     if (id != null) PlanEditor(d, snack, id) else PlanHome(d, snack)
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun PlanHome(d: AppData, snack: SnackbarHostState) {
     val ctx = LocalContext.current
     val nav = LocalNav.current
     val w = d.workout
     val plans = plansOf(w)
+    val today = Day.today()
     var naming by remember { mutableStateOf(false) }
+    var pickingDay by rememberSaveable { mutableStateOf<Int?>(null) }
     fun change(message: String = "", f: (WorkoutState) -> WorkoutState) = nav.scope.launch {
         Store.update(ctx, undoable = true) { it.copy(workout = f(it.workout)) }
         if (message.isNotEmpty()) snack.undoable(ctx, message)
     }
     ScreenScaffold("Plan", onBack = nav.pop, edgeToEdgeBottom = true) {
-        item {
-            val today = Day.today()
-            DateStrip(
-                (0..6).map { Day.add(today, it.toLong()) }, today, today,
-                onPick = { day -> app.fittrack.data.letterOn(w, day, today)?.let { nav.push("plan/$it") } },
-                badge = { dayBadge(w, it, today) },
-            )
+        if (plans.isNotEmpty()) {
+            item {
+                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                    listOf(true to "Set days", false to "Every day").forEachIndexed { i, (on, label) ->
+                        SegmentedButton(
+                            selected = w.scheduleOn == on, shape = SegmentedButtonDefaults.itemShape(i, 2), modifier = Modifier.heightIn(min = 48.dp),
+                            onClick = { change { x -> x.copy(scheduleOn = on, schedule = if (on && x.schedule.isEmpty()) defaultSchedule(plans) else x.schedule) } },
+                        ) { Text(label) }
+                    }
+                }
+            }
+            item { WeekRow(w, today, onPick = if (w.scheduleOn) ({ dow -> pickingDay = dow }) else null) }
         }
         item { Header("Your workouts") }
         if (plans.isEmpty()) item { Empty(Icons.Filled.FitnessCenter, "No workouts yet") }
@@ -143,13 +168,12 @@ private fun PlanHome(d: AppData, snack: SnackbarHostState) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         PlanBadge(p.id)
                         Column(Modifier.weight(1f).padding(start = 14.dp)) {
-                            Text(planName(p), style = MaterialTheme.typography.titleMedium)
+                            Text(planName(p), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Facts(planSummary(p), if (p.lifts.isEmpty()) null else "${estimateMinutes(p)} min")
-                            val days = (1..7).filter { w.scheduleOn && w.schedule[it] == p.id }
-                            if (days.isNotEmpty()) Text(days.joinToString(", ") { dayName(it).take(3) }, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 2.dp))
                         }
                         Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
+                    if (w.scheduleOn) DayPicker(w, p.id, Modifier.padding(top = 12.dp), showOthers = false) { dow -> change { x -> toggleDay(x, p.id, dow) } }
                 }
             }
         }
@@ -157,42 +181,14 @@ private fun PlanHome(d: AppData, snack: SnackbarHostState) {
         item {
             Group {
                 row { ListRow(it, "Ready-made plans", null, icon = Icons.Filled.AutoAwesome, onClick = { nav.push("programs") }) }
+                row { ListRow(it, "Exercise library", null, icon = Icons.AutoMirrored.Filled.MenuBook, onClick = { nav.push("library") }) }
             }
         }
-        item {
-            Group(title = "Schedule") {
-                row { SwitchItem(it, "Same days every week", null, w.scheduleOn) { v -> change { x -> x.copy(scheduleOn = v, schedule = if (v && x.schedule.isEmpty()) defaultSchedule(plans) else x.schedule) } } }
-                if (w.scheduleOn) {
-                    (1..7).forEach { dow ->
-                        row { shape ->
-                            var open by remember { mutableStateOf(false) }
-                            val current = w.schedule[dow]
-                            val isToday = weekday(Day.today()) == dow
-                            GroupItem(shape, onClick = { open = true }) {
-                                Column(Modifier.weight(1f)) {
-                                    Text(dayName(dow), style = MaterialTheme.typography.titleMedium)
-                                    if (isToday) Text("Today", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                                }
-                                Box {
-                                    FilledTonalButton(onClick = { open = true }) {
-                                        Text(current?.let { c -> plans.firstOrNull { it.id == c }?.let { planName(it) } } ?: "Rest", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        Icon(Icons.Filled.ArrowDropDown, contentDescription = null)
-                                    }
-                                    DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-                                        plans.forEach { p ->
-                                            DropdownMenuItem(text = { Text(planName(p)) }, leadingIcon = { Icon(Icons.Filled.FitnessCenter, contentDescription = null) }, onClick = { open = false; change { x -> setSchedule(x, dow, p.id) } })
-                                        }
-                                        DropdownMenuItem(text = { Text("Rest") }, leadingIcon = { Icon(Icons.Filled.SelfImprovement, contentDescription = null) }, onClick = { open = false; change { x -> setSchedule(x, dow, null) } })
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        item {
-            Group { row { ListRow(it, "Exercise library", null, icon = Icons.AutoMirrored.Filled.MenuBook, onClick = { nav.push("library") }) } }
+    }
+    pickingDay?.let { dow ->
+        DaySheet(dow, plans, w.schedule[dow].takeIf { w.scheduleOn }, onDismiss = { pickingDay = null }) { letter ->
+            pickingDay = null
+            change { x -> setDay(x, dow, letter) }
         }
     }
     if (naming) {
@@ -208,7 +204,102 @@ private fun PlanHome(d: AppData, snack: SnackbarHostState) {
             }
         }
     }
+}
 
+private val DAY_INITIALS = listOf("M", "T", "W", "T", "F", "S", "S")
+
+/** Monday to Sunday with each day's workout letter (a dash for rest); tapping a day chooses its workout. */
+@Composable
+fun WeekRow(w: WorkoutState, today: String, onPick: ((Int) -> Unit)?) {
+    val c = MaterialTheme.colorScheme
+    val todayDow = weekday(today)
+    // With set days the row is the weekly plan; with every day it's the next seven days in turn.
+    val cells: List<Pair<Int, String?>> =
+        if (w.scheduleOn) (1..7).map { it to w.schedule[it]?.takeIf { l -> l in letters(w) } }
+        else (0..6).map { k -> Day.add(today, k.toLong()).let { day -> weekday(day) to letterOn(w, day, today) } }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        cells.forEachIndexed { i, (dow, letter) ->
+            val isToday = if (w.scheduleOn) dow == todayDow else i == 0
+            Column(
+                Modifier.weight(1f).clip(RoundedCornerShape(16.dp))
+                    .background(if (isToday) c.secondaryContainer else c.surfaceContainer)
+                    .then(if (onPick != null) Modifier.clickable(onClickLabel = "Choose the workout for ${dayName(dow)}") { onPick(dow) } else Modifier)
+                    .semantics(mergeDescendants = true) { contentDescription = dayName(dow) + ", " + (letter?.let { l -> planName(w, l) } ?: "rest") }
+                    .padding(vertical = 10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(DayOfWeek.of(dow).getDisplayName(TextStyle.SHORT, Locale.ENGLISH), style = MaterialTheme.typography.labelMedium, color = if (isToday) c.onSecondaryContainer else c.onSurfaceVariant)
+                Box(
+                    Modifier.padding(top = 6.dp).size(32.dp).clip(CircleShape).background(if (letter != null) c.primary else Color.Transparent),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(letter ?: "–", style = MaterialTheme.typography.titleSmall, color = if (letter != null) c.onPrimary else c.onSurfaceVariant)
+                }
+            }
+        }
+    }
+}
+
+/**
+ * M T W T F S S as round toggles for one workout: filled on its days. A day another workout has shows that
+ * workout's letter under it; tapping it moves the day here.
+ */
+@Composable
+fun DayPicker(w: WorkoutState, letter: String, modifier: Modifier = Modifier, showOthers: Boolean = true, onToggle: (Int) -> Unit) {
+    val c = MaterialTheme.colorScheme
+    val ls = letters(w)
+    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        (1..7).forEach { dow ->
+            val on = w.scheduleOn && w.schedule[dow] == letter
+            val other = w.schedule[dow]?.takeIf { w.scheduleOn && it != letter && it in ls }
+            Column(
+                Modifier.clip(RoundedCornerShape(12.dp))
+                    .toggleable(value = on, role = Role.Checkbox) { Sounds.click(); onToggle(dow) }
+                    .semantics { contentDescription = dayName(dow) + (other?.let { o -> ", now " + planName(w, o) } ?: "") }
+                    .padding(2.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Box(
+                    Modifier.size(38.dp).clip(CircleShape)
+                        .background(if (on) c.primary else c.surfaceContainerHighest),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(DAY_INITIALS[dow - 1], style = MaterialTheme.typography.titleSmall, color = if (on) c.onPrimary else c.onSurfaceVariant)
+                }
+                if (showOthers) Text(other ?: " ", style = MaterialTheme.typography.labelSmall, color = c.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp))
+            }
+        }
+    }
+}
+
+/** What one weekday holds: one of the workouts, or rest. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun DaySheet(dow: Int, plans: List<WorkoutPlan>, current: String?, onDismiss: () -> Unit, onPick: (String?) -> Unit) {
+    val c = MaterialTheme.colorScheme
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(dayName(dow), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(bottom = 8.dp))
+            plans.forEach { p ->
+                val on = p.id == current
+                FitCard(onClick = { onPick(p.id) }, color = if (on) c.primaryContainer else c.surfaceContainer, border = if (on) BorderStroke(2.dp, c.primary) else null, padding = 14.dp) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        PlanBadge(p.id, selected = on)
+                        Text(planName(p), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f).padding(start = 14.dp))
+                        if (on) Icon(Icons.Filled.CheckCircle, contentDescription = "Chosen", tint = c.onPrimaryContainer)
+                    }
+                }
+            }
+            val rest = current == null
+            FitCard(onClick = { onPick(null) }, color = if (rest) c.primaryContainer else c.surfaceContainer, border = if (rest) BorderStroke(2.dp, c.primary) else null, padding = 14.dp) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconBadge(Icons.Filled.SelfImprovement, size = 44.dp)
+                    Text("Rest", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f).padding(start = 14.dp))
+                    if (rest) Icon(Icons.Filled.CheckCircle, contentDescription = "Chosen", tint = c.onPrimaryContainer)
+                }
+            }
+        }
+    }
 }
 
 /** Name a new empty workout, or start from a ready-made one. */
@@ -268,7 +359,6 @@ fun NameDialog(title: String, start: String, onDismiss: () -> Unit, onSave: (Str
     )
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PlanEditor(d: AppData, snack: SnackbarHostState, id: String) {
     val ctx = LocalContext.current
@@ -292,7 +382,10 @@ private fun PlanEditor(d: AppData, snack: SnackbarHostState, id: String) {
     val c = MaterialTheme.colorScheme
     ScreenScaffold(
         planName(p), onBack = nav.pop, edgeToEdgeBottom = true,
-        actions = { IconButton(onClick = { deleting = true }) { Icon(Icons.Filled.Delete, contentDescription = "Delete this workout") } },
+        actions = {
+            IconButton(onClick = { renaming = true }) { Icon(Icons.Filled.Edit, contentDescription = "Rename this workout") }
+            IconButton(onClick = { deleting = true }) { Icon(Icons.Filled.Delete, contentDescription = "Delete this workout") }
+        },
         bottomBar = {
             BigButton("Do this workout today", {
                 nav.scope.launch {
@@ -302,29 +395,62 @@ private fun PlanEditor(d: AppData, snack: SnackbarHostState, id: String) {
             }, Modifier.padding(16.dp), icon = Icons.Filled.PlayArrow, enabled = p.lifts.isNotEmpty())
         },
     ) {
-        item {
-            Group {
-                row { ListRow(it, "Name", planName(p), icon = Icons.Filled.Edit, onClick = { renaming = true }) }
-                row {
-                    GroupItem(it) {
-                        Column(Modifier.weight(1f)) {
-                            Text("Finisher", style = MaterialTheme.typography.titleMedium)
-                            FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                FilterChip(selected = p.finisher == null, onClick = { change { x -> setPlanFinisher(x, id, null) } }, label = { Text("None") }, modifier = Modifier.heightIn(min = 40.dp))
-                                FINISHERS.keys.forEach { k -> FilterChip(selected = p.finisher == k, onClick = { change { x -> setPlanFinisher(x, id, k) } }, label = { Text("Finisher $k") }, modifier = Modifier.heightIn(min = 40.dp)) }
+        // Days first: which weekdays this workout is on.
+        item { SectionHead("Days") }
+        item { FitCard(padding = 12.dp) { DayPicker(w, id) { dow -> change { x -> toggleDay(x, id, dow) } } } }
+
+        // Exercises, with a link between every two: joined ones are a superset and share one card.
+        item { SectionHead("Exercises") { TextButton(onClick = { nav.push("library/add/$id") }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Add") } } }
+        if (p.lifts.isEmpty()) item { Empty(Icons.Filled.FitnessCenter, "No exercises yet") }
+        val all = p.lifts
+        val bs = blocks(all)
+        bs.forEachIndexed { bi, block ->
+            item(key = "b-" + block.first().id) {
+                val row: @Composable (Lift) -> Unit = { l ->
+                    val i = all.indexOf(l)
+                    var menu by remember { mutableStateOf(false) }
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable(onClickLabel = "Edit sets, reps and rest") { editing = l }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        AnimBox(l.anim?.let { anims[it] }, Modifier.size(52.dp), background = c.surfaceContainerHighest, interactive = false)
+                        Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                            Text(l.name, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Facts("${l.sets} × ${l.reps}", "${l.rest} s rest")
+                        }
+                        Box {
+                            IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, contentDescription = "More for ${l.name}") }
+                            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                                DropdownMenuItem(text = { Text("Sets, reps and rest") }, onClick = { menu = false; editing = l })
+                                if (i > 0) DropdownMenuItem(text = { Text("Move up") }, onClick = { menu = false; change { x -> moveLift(x, id, l.id, -1) } })
+                                if (i < all.size - 1) DropdownMenuItem(text = { Text("Move down") }, onClick = { menu = false; change { x -> moveLift(x, id, l.id, 1) } })
+                                DropdownMenuItem(text = { Text("Remove") }, onClick = { menu = false; change("Removed ${l.name}") { x -> removeCustom(x, id, l.id) } })
                             }
                         }
                     }
                 }
+                if (block.size > 1) {
+                    FitCard(border = BorderStroke(2.dp, c.primary), padding = 12.dp) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 4.dp, bottom = 4.dp)) {
+                            Icon(Icons.Filled.Link, contentDescription = null, tint = c.primary, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(blockName(block.size), style = MaterialTheme.typography.labelLarge, color = c.primary)
+                        }
+                        block.forEachIndexed { k, l ->
+                            key(l.id) { row(l) }
+                            if (k < block.size - 1) LinkButton(linked = true, a = l.name, b = block[k + 1].name) { change { x -> splitAfter(x, id, l.id) } }
+                        }
+                    }
+                } else {
+                    FitCard(padding = 12.dp) { row(block.first()) }
+                }
+            }
+            if (bi < bs.size - 1) {
+                val a = block.last(); val b = bs[bi + 1].first()
+                item(key = "link-" + a.id) { LinkButton(linked = false, a = a.name, b = b.name) { change { x -> linkNext(x, id, a.id) } } }
             }
         }
+        item { BigButton("Add exercise", { nav.push("library/add/$id") }, icon = Icons.Filled.Add, tonal = true, height = 52.dp) }
+
         // Warm-up: its own moves, in order.
-        item {
-            Row(Modifier.padding(start = 4.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Warm-up", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-                Switch(checked = p.warmup, onCheckedChange = { v -> change { x -> setPlanWarmup(x, id, v) } })
-            }
-        }
+        item { SectionHead("Warm-up") { Switch(checked = p.warmup, onCheckedChange = { v -> change { x -> setPlanWarmup(x, id, v) } }) } }
         if (p.warmup) {
             val moves = p.warm ?: WARM
             moves.forEachIndexed { i, m ->
@@ -352,55 +478,17 @@ private fun PlanEditor(d: AppData, snack: SnackbarHostState, id: String) {
             }
             item { BigButton("Add warm-up move", { addingWarm = true }, icon = Icons.Filled.Add, tonal = true, height = 52.dp) }
         }
-        // Exercises, with supersets drawn as one bracketed group.
+
+        // Finisher: none, or a short circuit named by its moves.
+        item { SectionHead("Finisher") }
         item {
-            Row(Modifier.padding(start = 4.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Exercises", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-                TextButton(onClick = { nav.push("library/add/$id") }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Add") }
-            }
-        }
-        if (p.lifts.isEmpty()) item { Empty(Icons.Filled.FitnessCenter, "No exercises yet") }
-        val all = p.lifts
-        blocks(all).forEach { block ->
-            item(key = "b-" + block.first().id) {
-                val inner: @Composable (Lift) -> Unit = { l ->
-                    val i = all.indexOf(l)
-                    var menu by remember { mutableStateOf(false) }
-                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable { editing = l }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        AnimBox(l.anim?.let { anims[it] }, Modifier.size(52.dp), background = c.surfaceContainerHighest, interactive = false)
-                        Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                            Text(l.name, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            Facts("${l.sets} × ${l.reps}", "${l.rest} s rest")
-                        }
-                        Box {
-                            IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, contentDescription = "More for ${l.name}") }
-                            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                                DropdownMenuItem(text = { Text("Sets, reps and rest") }, onClick = { menu = false; editing = l })
-                                if (i < all.size - 1 && (l.group == null || all[i + 1].group != l.group)) {
-                                    DropdownMenuItem(text = { Text("Superset with ${all[i + 1].name}") }, leadingIcon = { Icon(Icons.Filled.Link, contentDescription = null) }, onClick = { menu = false; change("Superset: ${l.name} and ${all[i + 1].name}") { x -> linkNext(x, id, l.id) } })
-                                }
-                                if (l.group != null) DropdownMenuItem(text = { Text("Take out of the superset") }, leadingIcon = { Icon(Icons.Filled.LinkOff, contentDescription = null) }, onClick = { menu = false; change { x -> unlink(x, id, l.id) } })
-                                if (i > 0) DropdownMenuItem(text = { Text("Move up") }, onClick = { menu = false; change { x -> moveLift(x, id, l.id, -1) } })
-                                if (i < all.size - 1) DropdownMenuItem(text = { Text("Move down") }, onClick = { menu = false; change { x -> moveLift(x, id, l.id, 1) } })
-                                DropdownMenuItem(text = { Text("Remove") }, onClick = { menu = false; change("Removed ${l.name}") { x -> removeCustom(x, id, l.id) } })
-                            }
-                        }
-                    }
-                }
-                if (block.size > 1) {
-                    FitCard(border = BorderStroke(2.dp, c.primary), padding = 12.dp) {
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 4.dp, bottom = 4.dp)) {
-                            Icon(Icons.Filled.Link, contentDescription = null, tint = c.primary, modifier = Modifier.size(18.dp))
-                            Text("  ${blockName(block.size)}", style = MaterialTheme.typography.labelLarge, color = c.primary)
-                        }
-                        block.forEach { l -> key(l.id) { inner(l) } }
-                    }
-                } else {
-                    FitCard(padding = 12.dp) { inner(block.first()) }
+            Group {
+                row { FinisherOption(it, "None", null, p.finisher == null) { change { x -> setPlanFinisher(x, id, null) } } }
+                FINISHERS.forEach { (k, f) ->
+                    row { FinisherOption(it, finisherName(f), "${f.minutes} min, as many rounds as you can", p.finisher == k) { change { x -> setPlanFinisher(x, id, k) } } }
                 }
             }
         }
-        item { BigButton("Add exercise", { nav.push("library/add/$id") }, icon = Icons.Filled.Add, tonal = true, height = 52.dp) }
     }
     if (renaming) NameDialog("Rename workout", p.name, onDismiss = { renaming = false }) { name -> renaming = false; change { x -> renamePlan(x, id, name) } }
     editing?.let { l -> LiftEditDialog(l, onDismiss = { editing = null }) { sets, reps, rest -> editing = null; change { x -> editLift(x, id, l.id, sets, reps, rest) } } }
@@ -418,6 +506,42 @@ private fun PlanEditor(d: AppData, snack: SnackbarHostState, id: String) {
             confirmButton = { TextButton(onClick = { deleting = false; nav.pop(); change("Deleted ${planName(p)}") { x -> deletePlan(x, id) } }) { Text("Delete") } },
             dismissButton = { TextButton(onClick = { deleting = false }) { Text("Cancel") } },
         )
+    }
+}
+
+/** A section's title on the left and an optional control on the right. */
+@Composable
+private fun SectionHead(title: String, trailing: (@Composable () -> Unit)? = null) {
+    Row(Modifier.fillMaxWidth().padding(start = 4.dp, top = 12.dp).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+        trailing?.invoke()
+    }
+}
+
+/** The link between two exercises: "Superset" joins them, "Unlink" splits them again. */
+@Composable
+private fun LinkButton(linked: Boolean, a: String, b: String, onClick: () -> Unit) {
+    val c = MaterialTheme.colorScheme
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        TextButton(
+            onClick = { Sounds.click(); onClick() }, modifier = Modifier.heightIn(min = 40.dp).semantics { contentDescription = if (linked) "Split $a and $b" else "Superset $a with $b" },
+            colors = ButtonDefaults.textButtonColors(contentColor = if (linked) c.onSurfaceVariant else c.primary),
+        ) {
+            Icon(if (linked) Icons.Filled.LinkOff else Icons.Filled.Link, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(if (linked) "Unlink" else "Superset", style = MaterialTheme.typography.labelLarge)
+        }
+    }
+}
+
+@Composable
+private fun FinisherOption(shape: Shape, title: String, sub: String?, selected: Boolean, onClick: () -> Unit) {
+    GroupItem(shape, onClick = onClick, role = Role.RadioButton) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            if (sub != null) Text(sub, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        RadioButton(selected = selected, onClick = null)
     }
 }
 

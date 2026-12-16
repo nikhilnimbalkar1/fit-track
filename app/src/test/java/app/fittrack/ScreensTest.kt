@@ -296,6 +296,8 @@ class ScreensTest {
     @Test fun activitySheet() = shot("51-activity-sheet") { app.fittrack.ui.ActivitySheet(sample(), today, kotlinx.coroutines.MainScope(), SnackbarHostState()) {} }
     @Test fun activityDialog() = shot("52-activity-dialog") { app.fittrack.ui.ActivityDialog(sample().days.getValue(today).act.first(), {}, {}, {}) }
     @Test fun setDialog() = shot("54-set-dialog") { app.fittrack.ui.SetDialog("Set 2", SetLog(10, 12.0), 1.0, {}, {}, {}) }
+    @Test fun daySheet() = shot("56-day-sheet") { app.fittrack.ui.DaySheet(2, app.fittrack.data.plansOf(planned().workout), null, {}) {} }
+    @Test fun planRotation() = shot("57-plan-every-day") { app.fittrack.ui.PlanScreen(planned().let { it.copy(workout = it.workout.copy(scheduleOn = false)) }, SnackbarHostState(), null) }
     @Test fun switcher() = shot("55-switcher") {
         app.fittrack.ui.WorkoutSwitcher(app.fittrack.data.plansOf(planned().workout), "A", "B", {}, {}, {})
     }

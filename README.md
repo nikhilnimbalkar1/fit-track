@@ -29,11 +29,12 @@ Headings use Plus Jakarta Sans (SIL Open Font License, see `licenses/`).
 - **Bodyweight-friendly**: moves with no weight hide the kg stepper, and timed moves (planks, HIIT) count seconds in fives.
 - **Countdown for timed moves**: "Start 30 s" gives 5 seconds to get into position (3-2-1 beeps), then counts down with a progress bar and logs the set by itself at zero, with an alert if the screen is off. "Done early" logs the time you managed.
 - **Your own workouts**: start from the built-in A and B (warm-up, supersets/tri-sets, 8-minute finisher), then rename them, add new ones, add, remove, reorder or swap exercises, and set sets, reps and rest for each. Warm-up and finisher are per workout.
-- **Plan**: either rotate through the workouts every day, or fix them to weekdays (Mon Upper body, Wed Lower body, the rest rest days).
+- **Plan**: a week row (Mon to Sun) shows each day's workout; tap a day to give it a workout or make it a rest day. Every workout, your own or ready-made, has M T W T F S S toggles on its card and at the top of its editor. "Every day" instead runs the workouts in turn with no rest days.
+- **Workout editor**: days, then exercises with a Superset link between every two (tap to join, Unlink to split; three or more make a tri-set or giant set), the warm-up, and the finisher, named by its moves: thrusters, push-ups and mountain climbers; dumbbell swings, lunges and push-ups; or plank, mountain climbers and bicycle crunches.
 - **Any workout, any day**: tap Change to do another workout today, even on a rest day or after finishing one; the plan carries on the next day.
 - **Any exercise, any order**: each exercise is a short row with a play button; tap it to do that exercise now. Tap the row for its sets, weight, swap, skip and edit options.
 - **One more set**: add an extra set to any exercise for today only, without changing the plan.
-- **Supersets you define**: in a workout's editor, "Superset with…" joins an exercise to the one below it (two make a superset, three a tri-set). They're done back to back, one set of each in turn, and the rest comes after the round.
+- **Supersets**: done back to back, one set of each in turn, with the rest after the round.
 - **Warm-up per workout**: each workout has its own warm-up moves (pick from animated moves or type your own, set the amount, reorder), or none.
 - **One clock at a time**: starting a set or a countdown ends any rest that's still counting down.
 - **Sounds**: clicks, a soft tick each second while a timer runs, 3-2-1 beeps and a chime per set. A speaker button in Up next mutes them; Settings has separate switches for sounds and ticking.
@@ -70,7 +71,7 @@ Requirements: JDK 17+ and the Android SDK (platform 35, build-tools 35).
 
 ```
 ./gradlew assembleRelease      # app/build/outputs/apk/release/app-release.apk
-./gradlew testDebugUnitTest    # 132 tests, including screen renders into app/build/shots
+./gradlew testDebugUnitTest    # 139 tests, including screen renders into app/build/shots
 ```
 
 To sign a release that installs over an existing copy, put the original `fittrack.jks` in `app/` and its password in `~/.gradle/gradle.properties` as `fittrack.keyPassword=…` (or the `FITTRACK_KEY_PASSWORD` environment variable). Neither is in git. Without them, the release is signed with the debug key, which can't update an app signed with the original key.
@@ -86,7 +87,7 @@ To sign a release that installs over an existing copy, put the original `fittrac
 ## Tests
 
 - `ScreensTest` draws every screen, sheet and dialog with sample data into `app/build/shots`, writes each screen's text next to it, and fails if any text joins facts with " · " or runs to a sentence of explanation (only the how-to steps, coach and report tips and a plan's exercise lists may be long).
-- `FlowsTest` taps through the main flows on real screens with the real store: finishing an exercise pauses until the next is started, a timed move logs itself when its countdown ends, and a ready-made plan replaces the workouts.
+- `FlowsTest` taps through the main flows on real screens with the real store: finishing an exercise pauses until the next is started, a timed move logs itself when its countdown ends, a ready-made plan replaces the workouts, days are picked for your own workout, supersets are joined and split, and a finisher is chosen.
 - The other tests cover the plan and program logic, food parsing, reports, Gemini retries and the animation geometry.
 
 ## Code map

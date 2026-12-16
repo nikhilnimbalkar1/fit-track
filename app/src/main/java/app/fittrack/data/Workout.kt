@@ -49,7 +49,16 @@ val FINISHERS = mapOf(
         "As many rounds as you can: 12 dumbbell swings, 10 lunges, 10 push-ups", 8,
         listOf(Move("Dumbbell swings", "dumbbell_swing", "One-Arm_Kettlebell_Swings"), Move("Lunges", "lunge", "Dumbbell_Lunges"), Move("Push-ups", "push_up", "Pushups")),
     ),
+    // Not a letter: old saved data gives workouts A and B the finisher of the same letter.
+    "core" to Finisher(
+        "As many rounds as you can: 30 s plank, 20 mountain climbers, 20 bicycle crunches", 6,
+        listOf(Move("Plank", "plank", "Plank"), Move("Mountain climbers", "mountain_climber", "Mountain_Climbers"), Move("Bicycle crunches", "bicycle_crunch", "Air_Bike")),
+    ),
 )
+
+/** A finisher named by its moves: "Thrusters, push-ups, mountain climbers". */
+fun finisherName(f: Finisher): String =
+    f.parts.mapIndexed { i, m -> if (i == 0) m.name else m.name.replaceFirstChar { it.lowercase() } }.joinToString(", ")
 
 private fun legacyLetters(w: WorkoutState): List<String> = (listOf("A", "B") + w.custom.filterValues { it.isNotEmpty() }.keys).distinct().sorted()
 
@@ -213,6 +222,18 @@ fun linkNext(w: WorkoutState, letter: String, liftId: String) = withPlan(w, lett
     p.copy(lifts = p.lifts.mapIndexed { k, l -> if (k == i || k == i + 1 || (l.group != null && l.group in old)) l.copy(group = g) else l })
 }
 
+/** Splits a superset between [liftId] and the exercise after it; each side stays a superset if it still has two or more. */
+fun splitAfter(w: WorkoutState, letter: String, liftId: String) = withPlan(w, letter) { p ->
+    val i = p.lifts.indexOfFirst { it.id == liftId }
+    if (i < 0 || i + 1 >= p.lifts.size || p.lifts[i].group == null || p.lifts[i + 1].group != p.lifts[i].group) return@withPlan p
+    val g = p.lifts[i].group
+    val after = "g" + newId()
+    val l = p.lifts.toMutableList()
+    var k = i + 1
+    while (k < l.size && l[k].group == g) { l[k] = l[k].copy(group = after); k++ }
+    p.copy(lifts = tidyGroups(l))
+}
+
 /** Takes an exercise out of its superset; the rest of the superset stays together if two or more are left on a side. */
 fun unlink(w: WorkoutState, letter: String, liftId: String) = withPlan(w, letter) { p ->
     val i = p.lifts.indexOfFirst { it.id == liftId }
@@ -249,6 +270,21 @@ fun moveWarm(w: WorkoutState, letter: String, id: String, by: Int) = withPlan(w,
 
 fun setSchedule(w: WorkoutState, weekday: Int, letter: String?): WorkoutState =
     w.copy(schedule = if (letter == null) w.schedule - weekday else w.schedule + (weekday to letter))
+
+/** The weekdays (1 = Monday … 7 = Sunday) workout [letter] is on. */
+fun daysOf(w: WorkoutState, letter: String): List<Int> = if (!w.scheduleOn) emptyList() else (1..7).filter { w.schedule[it] == letter }
+
+/**
+ * Puts workout [letter] on [weekday], or takes it off if it's already there. A day holds one workout, so it moves
+ * from whichever had it. Choosing days means following them, so the weekly schedule turns on.
+ */
+fun toggleDay(w: WorkoutState, letter: String, weekday: Int): WorkoutState {
+    val on = w.scheduleOn && w.schedule[weekday] == letter
+    return setSchedule(w, weekday, if (on) null else letter).copy(scheduleOn = true)
+}
+
+/** Sets what [weekday] holds: a workout, or rest when null. The weekly schedule turns on. */
+fun setDay(w: WorkoutState, weekday: Int, letter: String?): WorkoutState = setSchedule(w, weekday, letter).copy(scheduleOn = true)
 
 /** One more set of [liftId] in today's session only (or one fewer, down to the sets already done). */
 fun extraSet(w: WorkoutState, letter: String, liftId: String, by: Int, today: String): WorkoutState =

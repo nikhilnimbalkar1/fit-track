@@ -177,7 +177,7 @@ private fun SettingsHome(d: AppData) {
                     )
                 }
                 row { ListRow(it, "AI assistant", if (d.apiKey.isNotBlank()) "Gemini key saved · ${d.model}" else "Add a Gemini key for photos and tips", icon = Icons.Filled.AutoAwesome, iconTint = c.onPrimaryContainer, iconBg = c.primaryContainer, onClick = { nav.push("settings/ai") }) }
-                row { ListRow(it, "About", "Version 1.5 · data sources", icon = Icons.Filled.Info, onClick = { nav.push("settings/about") }) }
+                row { ListRow(it, "About", "Version 1.6 · data sources", icon = Icons.Filled.Info, onClick = { nav.push("settings/about") }) }
             }
         }
         item {
@@ -604,15 +604,6 @@ private fun AiPage(d: AppData, snack: SnackbarHostState) {
             }
         }
         item {
-            FitCard {
-                Text("When Gemini is busy", style = MaterialTheme.typography.titleMedium)
-                Text(
-                    "Google sometimes answers \"overloaded\" (error 503) or \"out of quota\" (429) for one model. FitTrack then waits and retries, switches to your backup model, and if needed to another Flash model your key can use. Keys on a paid Google tier get far fewer of these.",
-                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp),
-                )
-            }
-        }
-        item {
             Group {
                 row { ListRow(it, "Get a key", "aistudio.google.com", trailing = { Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null) }, onClick = { runCatching { uri.openUri("https://aistudio.google.com/apikey") } }) }
             }
@@ -631,7 +622,7 @@ private fun AboutPage() {
             Column(Modifier.fillMaxWidth().padding(vertical = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 IconBadge(Icons.Filled.FitnessCenter, size = 72.dp)
                 Text("FitTrack", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(top = 12.dp))
-                Text("Version 1.5 · your data stays on this phone", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Version 1.6 · your data stays on this phone", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         item {

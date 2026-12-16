@@ -1,8 +1,8 @@
 package app.fittrack
 
+import app.fittrack.anim.skeleton
+import app.fittrack.anim.Skeleton
 import app.fittrack.anim.Anims
-import app.fittrack.anim.Op
-import app.fittrack.anim.geometry
 import app.fittrack.anim.poseAt
 import app.fittrack.data.BASE
 import app.fittrack.data.ExerciseDb
@@ -35,7 +35,7 @@ class AssetsTest {
         for (l in BASE.values.flatten() + app.fittrack.data.TEMPLATES.flatMap { it.lifts } + app.fittrack.data.WARM_MOVES.map { app.fittrack.data.Lift(it.id, it.name, 1, it.amount, 0.0, anim = it.anim, ex = it.ex) }.filter { it.ex != null }) {
             assertNotNull(l.name, anims[l.anim])
             assertTrue(l.name, l.ex in ids)
-            assertEquals("${l.name} links the right animation", l.anim, exercises.first { it.id == l.ex }.a)
+            assertEquals("${l.name} links the right animation", l.anim, exercises.first { it.id == l.ex }.a?.substringBefore("@"))
         }
         for (w in WARM) {
             assertNotNull(w.name, anims[w.anim])
@@ -46,66 +46,65 @@ class AssetsTest {
             assertTrue(m.name, m.ex in ids)
         }
         for (e in exercises) if (e.a != null) assertNotNull(e.n, anims[e.a])
-        assertEquals(43, anims.size)
+        assertEquals(178, anims.values.count { "@" !in it.key })
         assertEquals(887, exercises.size)
         assertEquals(ids.size, exercises.size)
     }
 
     @Test
-    fun geometryMatchesThePreviewRenderer() {
+    fun skeletonMatchesThePreviewRenderer() {
         val ref = Json.parseToJsonElement(File("src/test/resources/anim_geometry.json").readText()).jsonArray
         assertEquals(anims.values.sumOf { it.frames.size }, ref.size)
         for (r in ref) {
             val o = r.jsonObject
             val a = anims.getValue(o["key"]!!.jsonPrimitive.content)
             val f = o["frame"]!!.jsonPrimitive.int
-            val ops = geometry(a, a.frames[f])
-            val want = o["ops"]!!.jsonArray
-            assertEquals("${a.key} #$f", want.size, ops.size)
-            want.zip(ops).forEachIndexed { i, (w, got) ->
-                val x = w.jsonArray
-                val n = { k: Int -> x[k].jsonPrimitive.double.toFloat() }
-                val where = "${a.key} #$f op $i"
-                when (x[0].jsonPrimitive.content) {
-                    "line" -> {
-                        got as Op.Line
-                        listOf(got.x1 to n(1), got.y1 to n(2), got.x2 to n(3), got.y2 to n(4), got.width to n(5)).forEach { (g, e) -> assertEquals(where, e, g, 0.01f) }
-                        assertEquals(where, x[6].jsonPrimitive.boolean, got.back)
-                    }
-                    "head" -> {
-                        got as Op.Head
-                        assertEquals(where, n(1), got.x, 0.01f); assertEquals(where, n(2), got.y, 0.01f)
-                    }
-                    else -> {
-                        got as Op.Bell
-                        assertEquals(where, n(1), got.x, 0.01f); assertEquals(where, n(2), got.y, 0.01f); assertEquals(where, n(3), got.angle, 0.01f)
-                        assertEquals(where, x[4].jsonPrimitive.boolean, got.bar)
-                        assertEquals(where, x[5].jsonPrimitive.boolean, got.back)
-                    }
-                }
-            }
+            val k = skeleton(a, a.frames[f])
+            val want = o["j"]!!.jsonArray.map { it.jsonPrimitive.double.toFloat() }
+            assertEquals(want.size, k.v.size)
+            want.forEachIndexed { i, w -> assertEquals("${a.key} #$f ${Skeleton.NAMES[i / 2]}", w, k.v[i], 0.01f) }
         }
     }
 
     @Test
     fun limbsKeepTheirLengthThroughEveryMove() {
+        val bones = listOf(
+            Triple(Skeleton.HP1, Skeleton.K1, 19f), Triple(Skeleton.K1, Skeleton.A1, 19f), Triple(Skeleton.HP2, Skeleton.K2, 19f), Triple(Skeleton.K2, Skeleton.A2, 19f),
+            Triple(Skeleton.SH1, Skeleton.E1, 14f), Triple(Skeleton.E1, Skeleton.W1, 13f), Triple(Skeleton.SH2, Skeleton.E2, 14f), Triple(Skeleton.E2, Skeleton.W2, 13f),
+        )
         for (a in anims.values) {
             var u = 0f
             while (u < 1f) {
-                for (op in geometry(a, poseAt(a, u))) {
-                    if (op !is Op.Line) continue
-                    listOf(op.x1, op.y1, op.x2, op.y2).forEach { assertFalse("${a.key} at $u", it.isNaN()) }
-                    assertTrue("${a.key} at $u x", op.x1 in -15f..115f && op.x2 in -15f..115f)
-                    assertTrue("${a.key} at $u y", op.y1 in -15f..100f && op.y2 in -15f..100f)
-                    val len = hypot(op.x2 - op.x1, op.y2 - op.y1)
-                    when (op.width) {
-                        4.6f -> assertTrue("${a.key} at $u upper bone $len", abs(len - 14f) < 0.02f || abs(len - 19f) < 0.02f)
-                        4.2f -> assertTrue("${a.key} at $u lower bone $len", abs(len - 13f) < 0.02f || abs(len - 19f) < 0.02f)
-                    }
+                val k = skeleton(a, poseAt(a, u))
+                k.v.forEach { assertFalse("${a.key} at $u", it.isNaN()) }
+                for (j in Skeleton.NAMES.indices) {
+                    assertTrue("${a.key} at $u x ${Skeleton.NAMES[j]}", k.x(j) in -20f..120f)
+                    assertTrue("${a.key} at $u y ${Skeleton.NAMES[j]}", k.y(j) in -20f..100f)
+                }
+                for ((p, q, len) in bones) {
+                    val d = hypot(k.x(q) - k.x(p), k.y(q) - k.y(p))
+                    assertTrue("${a.key} at $u bone ${Skeleton.NAMES[p]}-${Skeleton.NAMES[q]} $d", abs(d - len) < 0.02f)
                 }
                 u += 0.05f
             }
         }
+    }
+
+    @Test
+    fun everyExerciseHasAnAnimationWithItsEquipment() {
+        assertTrue(exercises.all { it.a != null && anims[it.a] != null })
+        val byName = exercises.associateBy { it.n }
+        fun eq(n: String) = anims.getValue(byName.getValue(n).a!!).eq
+        assertEquals("bb", eq("Barbell Squat"))
+        assertEquals("kb", eq("One-Arm Kettlebell Swings"))
+        assertEquals("cable", eq("Triceps Pushdown"))
+        assertEquals("band", eq("Band Pull Apart"))
+        assertEquals("none", eq("Pullups"))
+        assertTrue(anims.getValue(byName.getValue("Front Plate Raise").a!!).pair)
+        assertEquals("pull_up", byName.getValue("Chin-Up").a)
+        assertEquals("lunge@bb", byName.getValue("Barbell Walking Lunge").a)
+        assertTrue(anims.getValue(byName.getValue("Barbell Bench Press - Medium Grip").a!!).lit.contains("chest"))
+        assertEquals(setOf("quads", "glutes"), app.fittrack.anim.litFor(listOf("quadriceps", "glutes")))
     }
 
     @Test

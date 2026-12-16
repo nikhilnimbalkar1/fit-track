@@ -20,7 +20,7 @@ import kotlin.math.hypot
 import kotlin.math.sin
 
 /**
- * Stick-figure exercise animations. Each is a few key poses: where the hips, hands and feet are and how the torso leans.
+ * Exercise animations. Each is a few key poses: where the hips, hands and feet are and how the torso leans.
  * Arms and legs are solved with two-bone IK, so a pose only needs end points. View box: x 0..100, y -6..96, floor at y 91.
  * The preview renderer (tools: render.py) uses the same geometry.
  */
@@ -57,7 +57,7 @@ data class Anim(
     val name: String,
     val front: Boolean,
     val props: List<Prop>,
-    /** "end", "bar" or "none". */
+    /** Dumbbell style: "end", "bar" or "none". */
     val db: String,
     val goblet: Boolean,
     /** Seconds for one full repetition. */
@@ -65,7 +65,26 @@ data class Anim(
     /** "pingpong" plays the poses there and back; "cycle" goes round. */
     val loop: String,
     val frames: List<Pose>,
+    /** What's in the hands: db, bb, ez, kb, mb, plate, wheel, stone, cable, band, rope, strap, machine or none. */
+    val eq: String = if (db == "none") "none" else "db",
+    /** Where a cable or band runs to (and the second hand's, for crossovers). */
+    val anchor: Pair<Float, Float>? = null,
+    val anchor2: Pair<Float, Float>? = null,
+    /** Both hands on one object (a plate, a ball): the second hand follows the first. */
+    val pair: Boolean = false,
+    /** Body parts lit as the working muscles: chest, front_delt, triceps, biceps, forearms, abs, lats, lower_back, traps, quads, hamstrings, glutes, calves. */
+    val lit: Set<String> = emptySet(),
 )
+
+/** The library's muscle names, as the body parts the figure lights up. */
+fun litFor(muscles: List<String>): Set<String> = muscles.mapNotNull {
+    when (it) {
+        "chest" -> "chest"; "shoulders" -> "front_delt"; "triceps" -> "triceps"; "biceps" -> "biceps"; "forearms" -> "forearms"
+        "abdominals" -> "abs"; "lats", "middle back" -> "lats"; "lower back" -> "lower_back"; "traps", "neck" -> "traps"
+        "quadriceps", "adductors", "abductors" -> "quads"; "hamstrings" -> "hamstrings"; "glutes" -> "glutes"; "calves" -> "calves"
+        else -> null
+    }
+}.toSet()
 
 object Anims {
     @Volatile private var cache: Map<String, Anim>? = null
@@ -76,11 +95,29 @@ object Anims {
 
     fun cached(): Map<String, Anim>? = cache
 
-    fun parse(text: String): Map<String, Anim> =
-        Json.parseToJsonElement(text).jsonArray.map { parseOne(it.jsonObject) }.associateBy { it.key }
+    /** Motions, then equipment variants: a variant names its "base" motion and changes only what's in the hands. */
+    fun parse(text: String): Map<String, Anim> {
+        val objs = Json.parseToJsonElement(text).jsonArray.map { it.jsonObject }
+        val base = objs.filter { it["base"] == null }.associate { o -> o["key"]!!.jsonPrimitive.content to parseOne(o) }
+        val out = LinkedHashMap(base)
+        for (o in objs) {
+            val b = o["base"]?.jsonPrimitive?.content ?: continue
+            val m = base[b] ?: continue
+            out[o["key"]!!.jsonPrimitive.content] = m.copy(
+                key = o["key"]!!.jsonPrimitive.content,
+                eq = o["eq"]?.jsonPrimitive?.content ?: m.eq,
+                anchor = pt(o, "anchor"),
+                anchor2 = pt(o, "anchor2"),
+                pair = o["pair"]?.jsonPrimitive?.boolean ?: false,
+                lit = lit(o) ?: m.lit,
+            )
+        }
+        return out
+    }
 
     private fun num(o: JsonObject, k: String): Float? = o[k]?.jsonPrimitive?.double?.toFloat()
     private fun pt(o: JsonObject, k: String): Pair<Float, Float>? = (o[k] as? JsonArray)?.let { it[0].jsonPrimitive.double.toFloat() to it[1].jsonPrimitive.double.toFloat() }
+    private fun lit(o: JsonObject): Set<String>? = (o["lit"] as? JsonArray)?.map { it.jsonPrimitive.content }?.toSet()
 
     private fun parseOne(o: JsonObject): Anim {
         val front = o["view"]?.jsonPrimitive?.content == "front"
@@ -90,16 +127,22 @@ object Anims {
             val xs = po["p"]!!.jsonArray.map { it.jsonPrimitive.double.toFloat() }
             Prop(po["t"]!!.jsonPrimitive.content, xs[0], xs[1], xs[2], xs[3])
         }
+        val db = o["db"]?.jsonPrimitive?.content ?: "end"
         return Anim(
             key = o["key"]!!.jsonPrimitive.content,
             name = o["name"]?.jsonPrimitive?.content ?: "",
             front = front,
             props = props,
-            db = o["db"]?.jsonPrimitive?.content ?: "end",
+            db = db,
             goblet = o["goblet"]?.jsonPrimitive?.boolean ?: false,
             period = num(o, "period") ?: 2f,
             loop = o["loop"]?.jsonPrimitive?.content ?: "pingpong",
             frames = frames,
+            eq = o["eq"]?.jsonPrimitive?.content ?: if (db == "none") "none" else "db",
+            anchor = pt(o, "anchor"),
+            anchor2 = pt(o, "anchor2"),
+            pair = o["pair"]?.jsonPrimitive?.boolean ?: false,
+            lit = lit(o).orEmpty(),
         )
     }
 
@@ -129,9 +172,15 @@ object Anims {
     }
 }
 
-private fun smooth(t: Float) = t * t * (3 - 2 * t)
+/** Ease in and out with zero speed and acceleration at both ends. */
+private fun smoother(t: Float) = t * t * t * (t * (t * 6 - 15) + 10)
 
-/** The pose at [u] (0..1) of one repetition. Ping-pong eases in and out at both ends; cycles run at an even speed. */
+private const val HOLD = 0.12f
+
+/**
+ * The pose at [u] (0..1) of one repetition. Ping-pong pauses briefly at each end, then eases smoothly across;
+ * cycles run at an even speed.
+ */
 fun poseAt(a: Anim, u: Float): Pose {
     val fr = a.frames
     if (fr.size == 1) return fr[0]
@@ -142,17 +191,10 @@ fun poseAt(a: Anim, u: Float): Pose {
         return fr[i].mix(fr[(i + 1) % fr.size], pos - i)
     }
     val half = if (w < 0.5f) w * 2 else (1 - w) * 2
-    val pos = smooth(half) * (fr.size - 1)
+    val h = ((half - HOLD) / (1 - 2 * HOLD)).coerceIn(0f, 1f)
+    val pos = smoother(h) * (fr.size - 1)
     val i = floor(pos).toInt().coerceIn(0, fr.size - 2)
     return fr[i].mix(fr[i + 1], pos - i)
-}
-
-/** Draw operations in view-box units. Back limbs come first and are drawn paler. */
-sealed interface Op {
-    data class Line(val x1: Float, val y1: Float, val x2: Float, val y2: Float, val width: Float, val back: Boolean) : Op
-    data class Head(val x: Float, val y: Float, val r: Float) : Op
-    /** A dumbbell: "end" is seen end-on (a disc), "bar" from the side. */
-    data class Bell(val x: Float, val y: Float, val angle: Float, val bar: Boolean, val back: Boolean) : Op
 }
 
 private fun dir(deg: Float): Pair<Float, Float> {
@@ -180,22 +222,36 @@ fun ik(rx: Float, ry: Float, tx: Float, ty: Float, l1: Float, l2: Float, sign: F
     return floatArrayOf(px, py, px + l2 * qx / q, py + l2 * qy / q)
 }
 
-fun geometry(a: Anim, p: Pose): List<Op> {
-    val ops = ArrayList<Op>(24)
+/** Where every joint is for one pose: shoulders, hips, knees, ankles, toes, elbows and wrists, near (1) and far (2) side. */
+class Skeleton(val v: FloatArray, val front: Boolean, val torso: Float) {
+    companion object {
+        val NAMES = listOf("hip", "sh", "head", "sh1", "sh2", "hp1", "hp2", "k1", "a1", "t1", "k2", "a2", "t2", "e1", "w1", "e2", "w2")
+        const val HIP = 0; const val SH = 1; const val HEAD = 2; const val SH1 = 3; const val SH2 = 4; const val HP1 = 5; const val HP2 = 6
+        const val K1 = 7; const val A1 = 8; const val T1 = 9; const val K2 = 10; const val A2 = 11; const val T2 = 12
+        const val E1 = 13; const val W1 = 14; const val E2 = 15; const val W2 = 16
+    }
+    fun x(j: Int) = v[j * 2]
+    fun y(j: Int) = v[j * 2 + 1]
+}
+
+fun skeleton(a: Anim, p: Pose): Skeleton {
+    val v = FloatArray(Skeleton.NAMES.size * 2)
+    fun set(j: Int, x: Float, y: Float) { v[j * 2] = x; v[j * 2 + 1] = y }
     val hx = p[Pose.HIP_X]
     val hy = p[Pose.HIP_Y]
     val t = p[Pose.TORSO]
     val (tx, ty) = dir(t)
     val sx = hx + Bones.TORSO * tx
     val sy = hy + Bones.TORSO * ty
-    val shrug = p[Pose.SHRUG]
     val (nx, ny) = dir(t + p[Pose.HEAD])
-    val headX = sx + (Bones.NECK + Bones.HEAD) * nx
-    val headY = sy + (Bones.NECK + Bones.HEAD) * ny
+    set(Skeleton.HIP, hx, hy)
+    set(Skeleton.SH, sx, sy)
+    set(Skeleton.HEAD, sx + (Bones.NECK + Bones.HEAD) * nx, sy + (Bones.NECK + Bones.HEAD) * ny)
     var sh1x = sx; var sh1y = sy; var sh2x = sx; var sh2y = sy
     var hp1x = hx; var hp1y = hy; var hp2x = hx; var hp2y = hy
     if (a.front) {
         val (px, py) = dir(t + 90)
+        val shrug = p[Pose.SHRUG]
         sh1x = sx + 7 * px; sh1y = sy + 7 * py - shrug
         sh2x = sx - 7 * px; sh2y = sy - 7 * py - shrug
         hp1x = hx + 4 * px; hp1y = hy + 4 * py
@@ -205,37 +261,26 @@ fun geometry(a: Anim, p: Pose): List<Op> {
             hp1x = hp2x.also { hp2x = hp1x }; hp1y = hp2y.also { hp2y = hp1y }
         }
     }
-    val backLayer = !a.front
-
-    fun limb(rx: Float, ry: Float, txx: Float, tyy: Float, l1: Float, l2: Float, sign: Float, back: Boolean): FloatArray {
-        val r = ik(rx, ry, txx, tyy, l1, l2, sign)
-        ops += Op.Line(rx, ry, r[0], r[1], 4.6f, back)
-        ops += Op.Line(r[0], r[1], r[2], r[3], 4.2f, back)
-        return r
-    }
-
-    val f2 = limb(hp2x, hp2y, p[Pose.FOOT2_X], p[Pose.FOOT2_Y], Bones.THIGH, Bones.SHIN, p[Pose.KNEE2], backLayer)
-    if (a.front) ops += Op.Line(f2[2], f2[3], f2[2] + 4, f2[3] + 1, 3.6f, backLayer)
-    else dir(p[Pose.TOE2]).let { (fx, fy) -> ops += Op.Line(f2[2], f2[3], f2[2] + Bones.FOOT * fx, f2[3] + Bones.FOOT * fy, 3.6f, backLayer) }
-    val h2 = limb(sh2x, sh2y, p[Pose.HAND2_X], p[Pose.HAND2_Y], Bones.UPPER, Bones.FORE, p[Pose.ELBOW2], backLayer)
+    set(Skeleton.SH1, sh1x, sh1y); set(Skeleton.SH2, sh2x, sh2y); set(Skeleton.HP1, hp1x, hp1y); set(Skeleton.HP2, hp2x, hp2y)
+    val l2 = ik(hp2x, hp2y, p[Pose.FOOT2_X], p[Pose.FOOT2_Y], Bones.THIGH, Bones.SHIN, p[Pose.KNEE2])
+    val l1 = ik(hp1x, hp1y, p[Pose.FOOT_X], p[Pose.FOOT_Y], Bones.THIGH, Bones.SHIN, p[Pose.KNEE])
+    val handX = p[Pose.HAND_X]; val handY = p[Pose.HAND_Y]
+    val hand2X = if (a.pair) handX else p[Pose.HAND2_X]
+    val hand2Y = if (a.pair) handY else p[Pose.HAND2_Y]
+    val e2 = ik(sh2x, sh2y, hand2X, hand2Y, Bones.UPPER, Bones.FORE, if (a.pair) p[Pose.ELBOW] else p[Pose.ELBOW2])
+    val e1 = ik(sh1x, sh1y, handX, handY, Bones.UPPER, Bones.FORE, p[Pose.ELBOW])
+    set(Skeleton.K1, l1[0], l1[1]); set(Skeleton.A1, l1[2], l1[3])
+    set(Skeleton.K2, l2[0], l2[1]); set(Skeleton.A2, l2[2], l2[3])
+    set(Skeleton.E1, e1[0], e1[1]); set(Skeleton.W1, e1[2], e1[3])
+    set(Skeleton.E2, e2[0], e2[1]); set(Skeleton.W2, e2[2], e2[3])
     if (a.front) {
-        ops += Op.Line((sh1x + sh2x) / 2, (sh1y + sh2y) / 2, hx, hy, 7.5f, false)
-        ops += Op.Line(sh1x, sh1y, sh2x, sh2y, 5f, false)
-        ops += Op.Line(hp1x, hp1y, hp2x, hp2y, 5f, false)
+        set(Skeleton.T1, l1[2] - 4, l1[3] + 1)
+        set(Skeleton.T2, l2[2] + 4, l2[3] + 1)
     } else {
-        ops += Op.Line(hx, hy, sx, sy, 7.5f, false)
+        val (fx, fy) = dir(p[Pose.TOE])
+        set(Skeleton.T1, l1[2] + Bones.FOOT * fx, l1[3] + Bones.FOOT * fy)
+        val (gx, gy) = dir(p[Pose.TOE2])
+        set(Skeleton.T2, l2[2] + Bones.FOOT * gx, l2[3] + Bones.FOOT * gy)
     }
-    ops += Op.Head(headX, headY, Bones.HEAD)
-    val f1 = limb(hp1x, hp1y, p[Pose.FOOT_X], p[Pose.FOOT_Y], Bones.THIGH, Bones.SHIN, p[Pose.KNEE], false)
-    if (a.front) ops += Op.Line(f1[2], f1[3], f1[2] - 4, f1[3] + 1, 3.6f, false)
-    else dir(p[Pose.TOE]).let { (fx, fy) -> ops += Op.Line(f1[2], f1[3], f1[2] + Bones.FOOT * fx, f1[3] + Bones.FOOT * fy, 3.6f, false) }
-    val h1 = limb(sh1x, sh1y, p[Pose.HAND_X], p[Pose.HAND_Y], Bones.UPPER, Bones.FORE, p[Pose.ELBOW], false)
-    when {
-        a.goblet -> ops += Op.Bell((h1[2] + h2[2]) / 2, (h1[3] + h2[3]) / 2, 90f, bar = true, back = false)
-        a.db != "none" -> {
-            ops += Op.Bell(h2[2], h2[3], 0f, a.db == "bar", back = true)
-            ops += Op.Bell(h1[2], h1[3], 0f, a.db == "bar", back = false)
-        }
-    }
-    return ops
+    return Skeleton(v, a.front, t)
 }

@@ -9,6 +9,8 @@ Four tabs, as in current Android fitness apps:
 - **Workout**, **Food** and **Progress**: each with a large title that collapses as you scroll and a date strip to move between days. Progress is split into Body, Strength and Food.
 - Food and training stay apart: the Food tab only logs food; walks, runs and other activities are logged on the Workout tab, in their own section and sheet.
 
+Every tab and page remembers its scroll position and choices, so going back or switching tabs lands where you were.
+
 Your avatar at the top right opens **Profile**: your stats, body and goals, personal bests, and links to everything else. **Settings** is split into sections (Appearance, Notifications, Workouts, Food and water, Backup and restore, AI assistant, About), each on its own page.
 
 Headings use Plus Jakarta Sans (SIL Open Font License, see `licenses/`).
@@ -37,7 +39,7 @@ Headings use Plus Jakarta Sans (SIL Open Font License, see `licenses/`).
 - **12-week program**: Foundation (weeks 1–3), deload (4), Build with an extra set on the main lifts (5–7), deload (8), Strength with 6–8 reps (9–11), deload (12), then it repeats. It can be switched off.
 - **Rest and finisher timers that ring with the screen off** (exact alarms plus a countdown notification).
 - **Exercise library**: 887 exercises from free-exercise-db, filtered by your gear and muscle group. You can swap a plan lift for another exercise.
-- **Animations**: 43 stick-figure animations drawn for this app, covering every move in the plan and most dumbbell staples.
+- **Animations for every exercise**: all 887 library exercises have a solid, shaded figure with the working muscles lit in orange. They're built from 178 movement patterns (squats, hinges, presses, rows, pulldowns, curls, core, Olympic lifts, cardio, stretches, foam rolling) and 163 equipment variants (dumbbell, barbell, EZ bar, kettlebell, cable or band to its anchor, machine, medicine ball, plate, ab wheel, stone). Motion pauses briefly at each end and eases in between.
 
 **Food**
 - An offline food list of 240 Indian and everyday foods with portions. "2 rotis, dal and a bowl of curd" is read locally, with no AI needed.
@@ -60,7 +62,7 @@ Requirements: JDK 17+ and the Android SDK (platform 35, build-tools 35).
 
 ```
 ./gradlew assembleRelease      # app/build/outputs/apk/release/app-release.apk
-./gradlew testDebugUnitTest    # 110 tests, including screen renders into app/build/shots
+./gradlew testDebugUnitTest    # 111 tests, including screen renders into app/build/shots
 ```
 
 To sign a release that installs over an existing copy, put the original `fittrack.jks` in `app/` and its password in `~/.gradle/gradle.properties` as `fittrack.keyPassword=…` (or the `FITTRACK_KEY_PASSWORD` environment variable). Neither is in git. Without them, the release is signed with the debug key, which can't update an app signed with the original key.
@@ -70,7 +72,7 @@ To sign a release that installs over an existing copy, put the original `fittrac
 - `app/src/main/assets/exercises.json`: built by `tools/build_exercises.py` from [free-exercise-db](https://github.com/yuhonas/free-exercise-db) (public domain). Text only, no images.
 - `app/src/main/assets/foods.json`: written by `tools/foods.py`, which checks every food's calories against 4·protein + 4·carbs + 9·fat.
 - `app/src/main/res/raw/*.wav`: the UI sounds, written by `tools/sounds.py`.
-- `app/src/main/assets/anims.json`: written by `tools/anims.py` (key poses). `tools/render.py` draws preview sheets with the same geometry as the app. `tools/export_geometry.py` writes the reference data the unit tests use to check that the Kotlin engine matches.
+- `app/src/main/assets/anims.json`: motions from `tools/anims.py` and `tools/moves.py`; `tools/library.py` matches every exercise to a motion and its equipment and writes `anims.json` and the `a` field of `exercises.json`. `tools/solid.py` is the reference renderer (`tools/review.py` draws every exercise for checking); `tools/export_geometry.py` writes the joints the unit tests compare against.
 - Barcode data comes from [Open Food Facts](https://world.openfoodfacts.org) (Open Database License).
 
 ## Code map

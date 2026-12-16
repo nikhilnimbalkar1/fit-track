@@ -1,20 +1,16 @@
-"""Writes the preview renderer's geometry for every key pose, so a unit test can check the Kotlin engine draws the same."""
+"""Writes the reference skeleton (every joint) for every key pose of every animation, so a unit test can check
+the Kotlin engine places the body exactly as the preview renderer does."""
 import json, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from render import geometry
+import solid
 
-anims = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "app", "src", "main", "assets", "anims.json")))
+anims = {a["key"]: a for a in json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "app", "src", "main", "assets", "anims.json")))}
+NAMES = ["hip", "sh", "head", "sh1", "sh2", "hp1", "hp2", "k1", "a1", "t1", "k2", "a2", "t2", "e1", "w1", "e2", "w2"]
 out = []
-for a in anims:
+for key in anims:
+    a = solid.resolve(anims, key)
     for i, f in enumerate(a["frames"]):
-        ops = []
-        for op in geometry(a, f):
-            if op[0] == "line":
-                ops.append(["line", op[1], op[2], op[3], op[4], op[5], op[6] == "back"])
-            elif op[0] == "circle":
-                ops.append(["head", op[1], op[2], op[3]])
-            else:
-                ops.append(["bell", op[1], op[2], op[3], op[4].startswith("bar"), op[4].endswith("_back")])
-        out.append({"key": a["key"], "frame": i, "ops": ops})
-json.dump(out, open(sys.argv[1], "w"))
+        s = solid.skeleton(a, f)
+        out.append({"key": key, "frame": i, "j": [round(c, 4) for n in NAMES for c in s[n]]})
+json.dump(out, open(sys.argv[1], "w"), separators=(",", ":"))
 print(len(out), "poses")

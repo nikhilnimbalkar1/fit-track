@@ -1,5 +1,6 @@
 package app.fittrack.ui
 
+import app.fittrack.anim.litFor
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -144,7 +145,6 @@ fun LibraryScreen(d: AppData, snack: SnackbarHostState, mode: List<String>) {
         }
         item {
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(selected = animated, onClick = { animated = !animated }, label = { Text("Animated") })
                 MUSCLES.keys.forEach { m -> FilterChip(selected = muscle == m, onClick = { muscle = if (muscle == m) null else m }, label = { Text(m) }) }
             }
         }
@@ -168,7 +168,7 @@ fun LibraryScreen(d: AppData, snack: SnackbarHostState, mode: List<String>) {
             ) {
                 val a = e.a?.let { anims[it] }
                 if (a != null) {
-                    AnimBox(a, Modifier.size(56.dp), still = 0.5f, background = c.surfaceContainerHighest)
+                    AnimBox(a, Modifier.size(56.dp), background = c.surfaceContainerHighest, interactive = false, lit = litFor(e.pm))
                 } else {
                     Box(Modifier.size(56.dp).clip(RoundedCornerShape(16.dp)).background(c.surfaceContainerHighest), contentAlignment = Alignment.Center) {
                         Icon(Icons.Filled.FitnessCenter, contentDescription = null, tint = c.onSurfaceVariant, modifier = Modifier.size(22.dp))
@@ -228,7 +228,7 @@ fun ExerciseScreen(d: AppData, snack: SnackbarHostState, id: String, mode: List<
         val a = e.a?.let { anims[it] }
         if (a != null) {
             item {
-                AnimBox(a, Modifier.fillMaxWidth().heightIn(max = 320.dp).aspectRatio(1.2f), background = MaterialTheme.colorScheme.surfaceContainer)
+                AnimBox(a, Modifier.fillMaxWidth().heightIn(max = 320.dp).aspectRatio(1.2f), background = MaterialTheme.colorScheme.surfaceContainer, lit = litFor(e.pm))
             }
         }
         item {

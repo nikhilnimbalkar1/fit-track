@@ -30,19 +30,20 @@ ANIMS = {
     'Bodyweight Squat': 'bodyweight_squat', 'Kettlebell Thruster': 'thruster', 'One-Arm Kettlebell Swings': 'dumbbell_swing',
 }
 
-src = json.load(open(sys.argv[1]))
-names = {x['name'] for x in src}
-missing = [k for k in ANIMS if k not in names]
-assert not missing, missing
-out = []
-for x in src:
-    e = {'id': x['id'], 'n': x['name'], 'eq': x.get('equipment') or 'other', 'cat': x.get('category') or '', 'lvl': x.get('level') or '',
-         'pm': x.get('primaryMuscles') or [], 'sm': x.get('secondaryMuscles') or [], 'ins': x.get('instructions') or []}
-    if x.get('force'):
-        e['f'] = x['force']
-    if x['name'] in ANIMS:
-        e['a'] = ANIMS[x['name']]
-    out.append(e)
-dest = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'app', 'src', 'main', 'assets', 'exercises.json')
-json.dump(out, open(dest, 'w'), separators=(',', ':'), ensure_ascii=False)
-print(len(out), 'exercises,', sum(1 for e in out if 'a' in e), 'with animations')
+if __name__ == "__main__":
+    src = json.load(open(sys.argv[1]))
+    names = {x['name'] for x in src}
+    missing = [k for k in ANIMS if k not in names]
+    assert not missing, missing
+    out = []
+    for x in src:
+        e = {'id': x['id'], 'n': x['name'], 'eq': x.get('equipment') or 'other', 'cat': x.get('category') or '', 'lvl': x.get('level') or '',
+             'pm': x.get('primaryMuscles') or [], 'sm': x.get('secondaryMuscles') or [], 'ins': x.get('instructions') or []}
+        if x.get('force'):
+            e['f'] = x['force']
+        if x['name'] in ANIMS:
+            e['a'] = ANIMS[x['name']]
+        out.append(e)
+    dest = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'app', 'src', 'main', 'assets', 'exercises.json')
+    json.dump(out, open(dest, 'w'), separators=(',', ':'), ensure_ascii=False)
+    print(len(out), 'exercises,', sum(1 for e in out if 'a' in e), 'with animations')

@@ -81,13 +81,33 @@ fun ProfileScreen(d: AppData) {
             }
         }
         item {
-            Group(title = "Body and goals") {
-                row { ListRow(it, "Height", trailing = { Value("${kg1(p.heightCm)} cm") }) }
-                row { ListRow(it, "Weight", "Trend from your weigh-ins", trailing = { Value("${kg1((now * 10).roundToInt() / 10.0)} kg") }) }
-                row { ListRow(it, "Goal", "${dec2(p.rate)} kg a week, from ${kg1(p.startKg)} kg", trailing = { Value("${kg1(p.goalKg)} kg") }) }
-                row { ListRow(it, "BMI", "Weight for your height", trailing = { Value(dec2((bmi(now, p.heightCm) * 10).roundToInt() / 10.0)) }) }
-                row { ListRow(it, "Activity", null, trailing = { Value(ACTIVITY_NAMES[p.activity] ?: dec2(p.activity)) }) }
-                row { ListRow(it, "Daily target", "Protein ${pl.prot} g · carbs ${pl.carb} g · fat ${pl.fat} g", trailing = { Value("${fmt(pl.kcal)} kcal") }, onClick = { nav.push("goals") }) }
+            FitCard(onClick = { nav.push("goals") }, padding = 16.dp) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Body and goals", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                    Text("Edit", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                }
+                val cells = listOf(
+                    "Height" to "${kg1(p.heightCm)} cm",
+                    "Weight" to "${kg1((now * 10).roundToInt() / 10.0)} kg",
+                    "Goal" to "${kg1(p.goalKg)} kg",
+                    "BMI" to dec2((bmi(now, p.heightCm) * 10).roundToInt() / 10.0),
+                    "Activity" to (ACTIVITY_NAMES[p.activity] ?: dec2(p.activity)),
+                    "Target" to "${fmt(pl.kcal)} kcal",
+                )
+                cells.chunked(3).forEach { rowCells ->
+                    Row(Modifier.fillMaxWidth().padding(top = 12.dp)) {
+                        rowCells.forEach { (label, value) ->
+                            Column(Modifier.weight(1f)) {
+                                Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(value, style = MaterialTheme.typography.titleMedium, maxLines = 1)
+                            }
+                        }
+                    }
+                }
+                Text(
+                    "${dec2(p.rate)} kg a week · protein ${pl.prot} g · carbs ${pl.carb} g · fat ${pl.fat} g",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 12.dp),
+                )
             }
         }
         if (best.isNotEmpty()) {
@@ -106,7 +126,7 @@ fun ProfileScreen(d: AppData) {
                 row { ListRow(it, "Weekly report", "Food, training and weight, week by week", icon = Icons.Filled.Assessment, onClick = { nav.push("report") }) }
                 row { ListRow(it, "Exercise library", "870+ exercises with how-tos", icon = Icons.AutoMirrored.Filled.MenuBook, onClick = { nav.push("library") }) }
                 row { ListRow(it, "Backup and restore", d.settings.lastBackup?.let { "Last backup ${Day.label(it)}" } ?: "Keep a copy of your data", icon = Icons.Filled.Backup, onClick = { nav.push("settings/backup") }) }
-                row { ListRow(it, "About", "Version 1.5", icon = Icons.Filled.Info, onClick = { nav.push("settings/about") }) }
+                row { ListRow(it, "About", "Version 1.6", icon = Icons.Filled.Info, onClick = { nav.push("settings/about") }) }
             }
         }
     }

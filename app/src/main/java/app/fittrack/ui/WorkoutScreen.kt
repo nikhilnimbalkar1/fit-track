@@ -474,9 +474,9 @@ fun liftMeta(l: Lift, done: Int): String {
 }
 
 @Composable
-fun AnimBox(anim: Anim?, modifier: Modifier = Modifier, still: Float? = null, background: Color = MaterialTheme.colorScheme.surfaceContainerLowest, interactive: Boolean = true) {
+fun AnimBox(anim: Anim?, modifier: Modifier = Modifier, still: Float? = null, background: Color = MaterialTheme.colorScheme.surfaceContainerLowest, interactive: Boolean = true, lit: Set<String>? = null) {
     Box(modifier.clip(RoundedCornerShape(16.dp)).background(background)) {
-        if (anim != null) ExerciseAnimation(anim, background, Modifier.fillMaxSize().padding(4.dp), still = still, interactive = interactive)
+        if (anim != null) ExerciseAnimation(anim, background, Modifier.fillMaxSize().padding(4.dp), still = still, interactive = interactive, lit = lit)
     }
 }
 

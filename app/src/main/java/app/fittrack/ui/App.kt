@@ -1,5 +1,6 @@
 package app.fittrack.ui
 
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import app.fittrack.system.Sounds
 import android.content.Context
 import androidx.activity.compose.BackHandler
@@ -123,13 +124,21 @@ fun App(launches: MutableStateFlow<String?>) {
     var workoutRequest by remember { mutableStateOf<String?>(null) }
     val launch by launches.collectAsStateWithLifecycle()
     val appScope = rememberCoroutineScope()
+    // Every tab and every open page keeps its own saved state (scroll position, chosen section, filters), so going
+    // back or switching tabs lands where you were. A page's state is dropped when it's closed, so opening it again starts fresh.
+    val saved = rememberSaveableStateHolder()
     val nav = remember {
+        fun closeFrom(depth: Int) {
+            val now = stack.split('|').filter { it.isNotEmpty() }
+            for (i in depth until now.size) saved.removeState(pageKey(i, now[i]))
+            stack = now.take(depth).joinToString("|")
+        }
         Nav(
             push = { r -> stack = (stack.split('|').filter { it.isNotEmpty() } + r).joinToString("|") },
-            pop = { stack = stack.split('|').filter { it.isNotEmpty() }.dropLast(1).joinToString("|") },
-            tab = { t -> stack = ""; tab = t },
-            food = { req -> stack = ""; tab = TAB_FOOD; foodRequest = req },
-            workout = { req -> stack = ""; tab = TAB_WORKOUT; workoutRequest = req },
+            pop = { closeFrom((stack.split('|').count { it.isNotEmpty() } - 1).coerceAtLeast(0)) },
+            tab = { t -> closeFrom(0); tab = t },
+            food = { req -> closeFrom(0); tab = TAB_FOOD; foodRequest = req },
+            workout = { req -> closeFrom(0); tab = TAB_WORKOUT; workoutRequest = req },
             scope = appScope,
         )
     }
@@ -174,11 +183,13 @@ fun App(launches: MutableStateFlow<String?>) {
                         CircularProgressIndicator(Modifier.align(Alignment.Center))
                     } else {
                         AnimatedContent(tab, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "tab") { t ->
-                            when (t) {
-                                TAB_TODAY -> TodayScreen(d, snack)
-                                TAB_WORKOUT -> WorkoutScreen(d, snack, workoutRequest, onRequestHandled = { workoutRequest = null })
-                                TAB_FOOD -> FoodScreen(d, snack, foodRequest, onRequestHandled = { foodRequest = null })
-                                else -> ProgressScreen(d, snack)
+                            saved.SaveableStateProvider("tab$t") {
+                                when (t) {
+                                    TAB_TODAY -> TodayScreen(d, snack)
+                                    TAB_WORKOUT -> WorkoutScreen(d, snack, workoutRequest, onRequestHandled = { workoutRequest = null })
+                                    TAB_FOOD -> FoodScreen(d, snack, foodRequest, onRequestHandled = { foodRequest = null })
+                                    else -> ProgressScreen(d, snack)
+                                }
                             }
                         }
                     }
@@ -186,14 +197,22 @@ fun App(launches: MutableStateFlow<String?>) {
             }
             val d = data
             if (d != null) {
-                AnimatedContent(routes.lastOrNull(), transitionSpec = { (slideInHorizontally { it / 5 } + fadeIn()) togetherWith fadeOut() }, label = "page") { r ->
-                    if (r != null) Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) { Route(r, d, snack) }
+                val top = routes.lastOrNull()?.let { pageKey(routes.size - 1, it) }
+                AnimatedContent(top, transitionSpec = { (slideInHorizontally { it / 5 } + fadeIn()) togetherWith fadeOut() }, label = "page") { k ->
+                    if (k != null) {
+                        saved.SaveableStateProvider(k) {
+                            Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) { Route(k.substringAfter(':'), d, snack) }
+                        }
+                    }
                 }
             }
             SnackbarHost(snack, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = if (routes.isEmpty()) 80.dp else 8.dp))
         }
     }
 }
+
+/** One saved-state slot per page in the stack: its depth and route, so the same page at two depths doesn't clash. */
+private fun pageKey(depth: Int, route: String) = "$depth:$route"
 
 @Composable
 private fun Route(r: String, d: AppData, snack: SnackbarHostState) {

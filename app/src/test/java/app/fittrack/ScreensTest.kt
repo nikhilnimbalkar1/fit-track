@@ -231,12 +231,12 @@ class ScreensTest {
     /** Every animation at three moments, drawn by the app's engine, to compare with the preview sheets. */
     @Test
     fun animationSheet() {
-        val anims = runBlocking { Anims.load(rule.activity) }.values.toList()
-        val cell = 160
+        val anims = runBlocking { Anims.load(rule.activity) }.values.filter { "@" !in it.key }
+        val cell = 100
         val cols = 3
         val img = ImageBitmap(cell * cols * 2, cell * ((anims.size + 1) / 2))
         val canvas = androidx.compose.ui.graphics.Canvas(img)
-        val colors = AnimColors(Color(0xFF22222E), Color(0xFF9A9AB0), Color(0xFFE0601E), Color(0xFFF0B090), Color(0xFF9898B0), Color(0xFFBBBBBB))
+        val colors = app.fittrack.anim.animColorsFor(Color.White, Color(0xFF22222E), Color(0xFF55556A))
         canvas.drawRect(0f, 0f, img.width.toFloat(), img.height.toFloat(), androidx.compose.ui.graphics.Paint().apply { color = Color.White })
         anims.forEachIndexed { i, a ->
             listOf(0f, 0.25f, 0.5f).forEachIndexed { k, u ->

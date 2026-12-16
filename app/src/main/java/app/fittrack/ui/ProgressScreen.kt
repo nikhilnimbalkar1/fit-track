@@ -111,7 +111,7 @@ fun ProgressScreen(d: AppData, snack: SnackbarHostState, start: String = "body")
     val eta = Day.add(today, ceil(weeks * 7).toLong())
     val pct = if (p.startKg > p.goalKg) (lost / (p.startKg - p.goalKg) * 100).coerceIn(0.0, 100.0) else 100.0
     var kgText by remember { mutableStateOf("") }
-    var showAll by remember { mutableStateOf(false) }
+    var showAll by rememberSaveable { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<Weigh?>(null) }
     var kgError by remember { mutableStateOf<String?>(null) }
     val week = (6 downTo 0).map { Day.add(today, -it.toLong()) }

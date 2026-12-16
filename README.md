@@ -17,9 +17,16 @@ Headings use Plus Jakarta Sans (SIL Open Font License, see `licenses/`).
 
 ## What it does
 
-**Guided setup**: on first launch (and from Settings → Guided setup) a short walkthrough sets your profile and goal, picks a training plan (Classic A/B, Upper/Lower, Push/Pull/Legs, Full body or your own) and training days, reminders, colours and sounds, and the optional Gemini key. If there's data already, it offers to start fresh (deletes everything) or keep it.
+**Guided setup**: on first launch (and from Settings → Guided setup) a short walkthrough sets your profile and goal, picks a training plan (by what you can train with: dumbbells, bodyweight or core) and training days, reminders, colours and sounds, and the optional Gemini key. If there's data already, it offers to start fresh (deletes everything) or keep it.
 
 **Workouts**
+- **Ready-made plans** (Plan → Ready-made plans, or in the setup), each with its workouts and suggested training days:
+  - Dumbbells and a bench: Classic A/B, Beginner (2 days), Full body A/B/C (3 days), Upper/Lower (4 days), Push/Pull/Legs (3 days, or ×2 over 6 days), One muscle group a day (Chest, Back, Shoulders, Arms, Legs), and Chest & back / Shoulders & arms / Legs & core with opposite muscles as supersets.
+  - Bodyweight, no equipment: Bodyweight full body A/B, Bodyweight upper / lower / core, and HIIT circuits (rounds of 40-second moves).
+  - Core: Core strength, with front (planks, dead bugs), sides (side planks, twists, oblique crunches) and abs (crunches, leg raises, V-ups) workouts.
+  - Every dumbbell workout ends with a two-move core superset. Any single workout can also be added to your own plan from New workout.
+- **A pause between exercises**: when an exercise (or a whole superset, or the warm-up) is done, Up next says so and shows what's next with a Start button, or "Rest first". Nothing starts on its own. The widget does the same.
+- **Bodyweight-friendly**: moves with no weight hide the kg stepper, and timed moves (planks, HIIT) count seconds in fives.
 - **Your own workouts**: start from the built-in A and B (warm-up, supersets/tri-sets, 8-minute finisher), then rename them, add new ones, add, remove, reorder or swap exercises, and set sets, reps and rest for each. Warm-up and finisher are per workout.
 - **Plan**: either rotate through the workouts every day, or fix them to weekdays (Mon Upper body, Wed Lower body, the rest rest days).
 - **Any workout, any day**: tap Change to do another workout today, even on a rest day or after finishing one; the plan carries on the next day.

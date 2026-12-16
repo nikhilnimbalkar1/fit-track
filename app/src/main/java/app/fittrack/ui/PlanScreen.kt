@@ -30,6 +30,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.FitnessCenter
@@ -154,6 +155,11 @@ private fun PlanHome(d: AppData, snack: SnackbarHostState) {
         }
         item { BigButton("New workout", { naming = true }, icon = Icons.Filled.Add, tonal = true, height = 56.dp) }
         item {
+            Group {
+                row { ListRow(it, "Ready-made plans", "Push / pull / legs, one muscle a day, bodyweight, HIIT, core and more", icon = Icons.Filled.AutoAwesome, onClick = { nav.push("programs") }) }
+            }
+        }
+        item {
             Group(title = "Schedule") {
                 row { SwitchItem(it, "Same days every week", if (w.scheduleOn) "Each weekday has its workout or a rest day" else "Off: every day is the next workout, A, B, A, B…", w.scheduleOn) { v -> change { x -> x.copy(scheduleOn = v, schedule = if (v && x.schedule.isEmpty()) defaultSchedule(plans) else x.schedule) } } }
                 if (w.scheduleOn) {
@@ -215,6 +221,7 @@ private fun PlanHome(d: AppData, snack: SnackbarHostState) {
 @Composable
 fun NewWorkoutDialog(onDismiss: () -> Unit, onCreate: (String, String?) -> Unit) {
     var name by remember { mutableStateOf("") }
+    var kit by remember { mutableStateOf("db") }
     val c = MaterialTheme.colorScheme
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -226,11 +233,12 @@ fun NewWorkoutDialog(onDismiss: () -> Unit, onCreate: (String, String?) -> Unit)
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done), modifier = Modifier.fillMaxWidth(),
                 )
                 Text("Or start from a ready-made one", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 8.dp))
-                TEMPLATES.forEach { t ->
+                KitChips(kit, { kit = it })
+                TEMPLATES.filter { it.kit == kit }.forEach { t ->
                     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { onCreate(t.name, t.key) }.padding(vertical = 10.dp, horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(t.name, style = MaterialTheme.typography.titleSmall)
-                            Text(t.lifts.take(3).joinToString(", ") { it.name } + "…", style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(t.lifts.joinToString(", ") { it.name }, style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         Icon(Icons.Filled.Add, contentDescription = "Add ${t.name}", tint = c.primary)
                     }

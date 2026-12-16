@@ -24,6 +24,8 @@ val BASE: Map<String, List<Lift>> = mapOf(
         Lift("sp", "Seated shoulder press", 3, "8–12", 6.0, rest = 60, tip = "Bench upright, ribs down, press without arching your back.", anim = "seated_shoulder_press", ex = "Dumbbell_Shoulder_Press"),
         Lift("cu", "Biceps curl", 3, "10–12", 6.0, group = "Superset", rest = 60, tip = "Elbows pinned to your sides, no swinging.", anim = "biceps_curl", ex = "Dumbbell_Bicep_Curl"),
         Lift("te", "Overhead triceps extension", 3, "10–12", 6.0, group = "Superset", rest = 60, tip = "Elbows point forward, lower the dumbbell behind your head.", anim = "overhead_triceps_extension", ex = "Standing_Dumbbell_Triceps_Extension"),
+        Lift("core_a1", "Dead bug", 3, "8 / side", 0.0, group = "Core", rest = 45, tip = "Low back pressed into the floor; reach the opposite arm and leg slowly.", anim = "dead_bug", ex = "Dead_Bug"),
+        Lift("core_a2", "Side plank", 3, "20–30 s / side", 0.0, group = "Core", rest = 45, tip = "Elbow under the shoulder, body in one straight line, hips high.", anim = "side_plank", ex = "Side_Bridge"),
     ),
     "B" to listOf(
         Lift("rdl", "Romanian deadlift", 4, "8–10", 10.0, rest = 90, tip = "Soft knees, push the hips back, keep the dumbbells close to your legs.", anim = "romanian_deadlift", ex = "Stiff-Legged_Dumbbell_Deadlift"),
@@ -33,6 +35,8 @@ val BASE: Map<String, List<Lift>> = mapOf(
         Lift("lr", "Lateral raise", 3, "12–15", 4.0, group = "Tri-set", rest = 60, tip = "Lead with the elbows, stop at shoulder height.", anim = "lateral_raise", ex = "Side_Lateral_Raise"),
         Lift("hc", "Hammer curl", 3, "10–12", 6.0, group = "Tri-set", rest = 60, tip = "Thumbs up, elbows still.", anim = "hammer_curl", ex = "Hammer_Curls"),
         Lift("sc", "Skull crusher", 3, "10–12", 5.0, group = "Tri-set", rest = 60, tip = "Lying on the bench, lower to your forehead, elbows in.", anim = "skull_crusher", ex = "Lying_Dumbbell_Tricep_Extension"),
+        Lift("core_b1", "Reverse crunch", 3, "12–15", 0.0, group = "Core", rest = 45, tip = "Curl the hips off the floor, then lower them slowly.", anim = "reverse_crunch", ex = "Reverse_Crunch"),
+        Lift("core_b2", "Russian twist", 3, "10 / side", 0.0, group = "Core", rest = 45, tip = "Lean back a little and turn from the ribs, not the arms.", anim = "russian_twist@none", ex = "Russian_Twist"),
     ),
 )
 
@@ -308,7 +312,7 @@ fun nextUp(w: WorkoutState, letter: String, day: String = Day.today()): Next {
 
 /** Makes [id] (an exercise, a warm-up move or "fin") the one to do now; it's unskipped if it was skipped. */
 fun focusOn(w: WorkoutState, letter: String, id: String, today: String): WorkoutState =
-    withProgress(w, letter, today) { it.copy(focus = id, skipped = it.skipped - id) }.copy(setStart = null)
+    withProgress(w, letter, today) { it.copy(focus = id, skipped = it.skipped - id, hold = null) }.copy(setStart = null)
 
 /** What to prefill for set [setNo]: the last set today, else the same set last time, else the bottom of the rep range. */
 fun defaultSet(w: WorkoutState, letter: String, lift: Lift, setNo: Int): SetLog {
@@ -347,21 +351,43 @@ fun setSeconds(w: WorkoutState, now: Long): Int? = w.setStart?.let { ((now - it)
 fun startSet(w: WorkoutState, now: Long = System.currentTimeMillis()): WorkoutState = w.copy(setStart = now, restEnd = null)
 
 /** Ticks off whatever is next: a warm-up move, a set (with its reps, kg and time), or the finisher. */
-fun tick(w: WorkoutState, letter: String, today: String, log: SetLog? = null, now: Long = System.currentTimeMillis()): WorkoutState = when (val n = nextUp(w, letter, today)) {
-    is Next.WarmUp -> withProgress(w, letter, today) { it.copy(warm = it.warm + n.warm.id) }
-    is Next.Lifting -> {
-        val base = log ?: defaultSet(w, letter, n.lift, n.setNo).copy(sec = null)
-        val timed = if (base.sec == null) base.copy(sec = setSeconds(w, now)) else base
-        withProgress(w, letter, today) { it.doneTo(w, letter, n.lift, n.setNo, timed) }.copy(setStart = null)
+/**
+ * Logs the next thing to do. When that finishes an exercise (all its sets, or its whole superset) or the warm-up,
+ * the workout pauses there ([Progress.hold]) until the person starts the next one.
+ */
+fun tick(w: WorkoutState, letter: String, today: String, log: SetLog? = null, now: Long = System.currentTimeMillis()): WorkoutState {
+    val n = nextUp(w, letter, today)
+    val after = when (n) {
+        is Next.WarmUp -> withProgress(w, letter, today) { it.copy(warm = it.warm + n.warm.id, hold = null) }
+        is Next.Lifting -> {
+            val base = log ?: defaultSet(w, letter, n.lift, n.setNo).copy(sec = null)
+            val timed = if (base.sec == null) base.copy(sec = setSeconds(w, now)) else base
+            withProgress(w, letter, today) { it.doneTo(w, letter, n.lift, n.setNo, timed).copy(hold = null) }.copy(setStart = null)
+        }
+        is Next.Fin -> withProgress(w, letter, today) { it.copy(fin = true, hold = null) }
+        Next.Done -> return w
     }
-    is Next.Fin -> withProgress(w, letter, today) { it.copy(fin = true) }
-    Next.Done -> w
+    val then = nextUp(after, letter, today)
+    val finished = when (n) {
+        is Next.WarmUp -> "warm".takeIf { then !is Next.WarmUp }
+        is Next.Lifting -> n.lift.id.takeIf { then !is Next.Lifting || blockOf(after, letter, today, then.lift.id) != blockOf(after, letter, today, n.lift.id) }
+        else -> null
+    }
+    if (finished == null || then == Next.Done) return after
+    return withProgress(after, letter, today) { it.copy(hold = finished, focus = null) }
 }
 
+/** The ids of the superset (or single exercise) that [liftId] belongs to. */
+private fun blockOf(w: WorkoutState, letter: String, day: String, liftId: String): List<String> =
+    blocks(liftsOf(w, letter, day)).firstOrNull { b -> b.any { it.id == liftId } }?.map { it.id }.orEmpty()
+
+/** Starts the next exercise after a finished one. */
+fun resume(w: WorkoutState, letter: String, today: String): WorkoutState = withProgress(w, letter, today) { it.copy(hold = null) }
+
 fun skip(w: WorkoutState, letter: String, today: String): WorkoutState = when (val n = nextUp(w.copy(setStart = null), letter, today)) {
-    is Next.WarmUp -> withProgress(w, letter, today) { it.copy(skipped = it.skipped + n.warm.id) }
-    is Next.Lifting -> withProgress(w, letter, today) { it.copy(skipped = it.skipped + n.lift.id) }.copy(setStart = null)
-    is Next.Fin -> withProgress(w, letter, today) { it.copy(skipped = it.skipped + "fin") }
+    is Next.WarmUp -> withProgress(w, letter, today) { it.copy(skipped = it.skipped + n.warm.id, hold = null) }
+    is Next.Lifting -> withProgress(w, letter, today) { it.copy(skipped = it.skipped + n.lift.id, hold = null) }.copy(setStart = null)
+    is Next.Fin -> withProgress(w, letter, today) { it.copy(skipped = it.skipped + "fin", hold = null) }
     Next.Done -> w
 }
 

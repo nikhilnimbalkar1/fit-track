@@ -106,6 +106,8 @@ data class Progress(
     val extra: Map<String, Int> = emptyMap(),
     /** The exercise (or warm-up move, or "fin") the person chose to do now, out of order. */
     val focus: String? = null,
+    /** An exercise (its id) or the warm-up ("warm") that was just finished: the next one waits until the person starts it. */
+    val hold: String? = null,
 )
 
 @Serializable

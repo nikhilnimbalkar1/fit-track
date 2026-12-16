@@ -58,6 +58,7 @@ import app.fittrack.ui.WorkoutScreen
 import kotlinx.coroutines.runBlocking
 import org.junit.Before
 import org.junit.Rule
+import androidx.compose.foundation.layout.padding
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -226,6 +227,31 @@ class ScreensTest {
     @Test fun workoutPicked() = shot("31-workout-picked") {
         val d = planned()
         WorkoutScreen(d.copy(workout = app.fittrack.data.pickWorkout(d.workout, "C", today)), SnackbarHostState())
+    }
+
+    /** Today's workout just after its first exercise is finished: it waits for the next to be started. */
+    private fun held(d: AppData): app.fittrack.data.WorkoutState {
+        var w = d.workout
+        repeat(80) { if (app.fittrack.data.progressOf(w, "A").hold == null) w = app.fittrack.data.tick(w, "A", today) }
+        return w
+    }
+    @Test fun workoutHeld() = shot("41-workout-held") { val d = sample(); WorkoutScreen(d.copy(workout = held(d)), SnackbarHostState()) }
+    @Test fun workoutHeldRest() = shot("42-workout-held-rest", Settings(theme = "forest", mode = "dark")) {
+        val d = sample(); WorkoutScreen(d.copy(workout = held(d).copy(restEnd = now + 60_000, restLabel = "Flat bench press")), SnackbarHostState())
+    }
+    @Test fun programs() = shot("43-programs") { app.fittrack.ui.ProgramsScreen(sample(), SnackbarHostState()) }
+    @Test fun programDetails() = shot("44-program-details") {
+        val p = app.fittrack.data.PROGRAMS.first { it.key == "split" }
+        androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.padding(androidx.compose.ui.unit.Dp(24f))) { app.fittrack.ui.ProgramDetails(p, p.days, {}, 2) }
+    }
+    @Test fun workoutBodyweight() = shot("45-workout-bodyweight", Settings(theme = "ocean")) {
+        val d = sample()
+        val w = app.fittrack.data.applyProgram(d.workout, "bw", null)
+        WorkoutScreen(d.copy(workout = app.fittrack.data.focusOn(w, "A", "t_bwa_plank", today)), SnackbarHostState())
+    }
+    @Test fun planHome() = shot("46-plan-home", Settings(mode = "dark")) { app.fittrack.ui.PlanScreen(sample(), SnackbarHostState(), null) }
+    @Test fun programsBodyweight() = shot("47-programs-bodyweight", Settings(theme = "berry")) {
+        val d = sample(); app.fittrack.ui.SetupScreen(d.copy(setupDone = false), startStep = 3)
     }
 
     /** Every animation at three moments, drawn by the app's engine, to compare with the preview sheets. */

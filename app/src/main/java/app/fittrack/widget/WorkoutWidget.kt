@@ -36,6 +36,7 @@ import app.fittrack.data.finishWorkout
 import app.fittrack.data.kg1
 import app.fittrack.data.letterOn
 import app.fittrack.data.nextUp
+import app.fittrack.data.resume
 import app.fittrack.data.skip
 import app.fittrack.data.tick
 import app.fittrack.data.todayLetter
@@ -70,7 +71,8 @@ class DoneSetAction : ActionCallback {
         val letter = todayLetter(before, today) ?: return
         val n = nextUp(before, letter, today)
         val after = Store.update(context) { d -> d.copy(workout = tick(d.workout, letter, today)) }.workout
-        if (n is Next.Lifting) {
+        // The last set of an exercise: the workout waits for the person to start the next one, with no rest timer.
+        if (n is Next.Lifting && progressOf(after, letter).hold == null) {
             val rest = restAfter(progressOf(before, letter), n)
             if (rest > 0) {
                 val end = System.currentTimeMillis() + rest * 1000L
@@ -79,6 +81,13 @@ class DoneSetAction : ActionCallback {
                 Timers.start(context, Timers.REST, end, "Resting", "Rest's over", label)
             }
         }
+    }
+}
+
+class ResumeAction : ActionCallback {
+    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
+        val today = Day.today()
+        Store.update(context) { d -> todayLetter(d.workout, today)?.let { d.copy(workout = resume(d.workout, it, today)) } ?: d }
     }
 }
 
@@ -119,7 +128,8 @@ private fun WorkoutBody(context: Context, d: AppData) {
         }
         val n = nextUp(w, letter, today)
         val rest = w.restEnd?.takeIf { it > System.currentTimeMillis() }
-        WLabel(if (rest != null) "Rest until " + DateTimeFormatter.ofPattern("h:mm").format(Instant.ofEpochMilli(rest).atZone(ZoneId.systemDefault())) else "Today · " + planName(w, letter))
+        val held = progressOf(w, letter).hold != null && n != Next.Done
+        WLabel(if (rest != null) "Rest until " + DateTimeFormatter.ofPattern("h:mm").format(Instant.ofEpochMilli(rest).atZone(ZoneId.systemDefault())) else if (held) "Done ✓ · Up next" else "Today · " + planName(w, letter))
         when (n) {
             is Next.WarmUp -> { WTitle(n.warm.name); if (roomy) WDetail("Warm-up · ${n.warm.amount}") }
             is Next.Lifting -> {
@@ -134,7 +144,9 @@ private fun WorkoutBody(context: Context, d: AppData) {
             when (n) {
                 Next.Done -> Button("Finish workout", actionRunCallback<FinishAction>(), GlanceModifier.defaultWeight())
                 is Next.Fin -> Button("Open timer", open, GlanceModifier.defaultWeight())
-                else -> {
+                else -> if (held) {
+                    Button("Start", actionRunCallback<ResumeAction>(), GlanceModifier.defaultWeight())
+                } else {
                     Button("Done", actionRunCallback<DoneSetAction>(), GlanceModifier.defaultWeight())
                     Spacer(GlanceModifier.width(8.dp))
                     Button("Skip", actionRunCallback<SkipAction>(), colors = secondaryColors())

@@ -208,6 +208,38 @@ class PlanTest {
     }
 
     @Test
+    fun theWorkoutWaitsAfterEachExerciseUntilTheNextIsStarted() {
+        val lifts = liftsOf(noProgram, "A", today)
+        var w = noProgram
+        // Finishing the warm-up pauses before the first exercise.
+        repeat(warmOf(w, "A").size - 1) { w = tick(w, "A", today); assertNull(progressOf(w, "A").hold) }
+        w = tick(w, "A", today)
+        assertEquals("warm", progressOf(w, "A").hold)
+        assertEquals("Warm-up", app.fittrack.ui.heldName(lifts, "warm"))
+        w = resume(w, "A", today)
+        assertNull(progressOf(w, "A").hold)
+        // Sets in the middle of an exercise don't pause; the last one does.
+        val first = blocks(lifts).first()
+        val setsInBlock = first.sumOf { it.sets }
+        repeat(setsInBlock - 1) { w = tick(w, "A", today); assertNull(progressOf(w, "A").hold) }
+        w = tick(w, "A", today)
+        assertEquals(first.last().id, progressOf(w, "A").hold)
+        assertEquals(first.joinToString(" + ") { it.name }, app.fittrack.ui.heldName(lifts, first.last().id))
+        // The next one is still known, so it can be shown, and choosing any exercise ends the pause.
+        assertEquals(blocks(lifts)[1].first().id, (nextUp(w, "A", today) as Next.Lifting).lift.id)
+        w = focusOn(w, "A", lifts.last().id, today)
+        assertNull(progressOf(w, "A").hold)
+        // Skipping also moves on.
+        val held = tick(resume(w, "A", today), "A", today)
+        assertNull(skip(held.copy(progress = held.progress + ("A" to progressOf(held, "A").copy(hold = "x"))), "A", today).let { progressOf(it, "A").hold })
+        // Finishing the very last exercise doesn't pause: it's time to finish.
+        var all = noProgram
+        repeat(200) { if (nextUp(all, "A", today) !is Next.Done) all = tick(resume(all, "A", today), "A", today) }
+        assertTrue(nextUp(all, "A", today) == Next.Done)
+        assertNull(progressOf(all, "A").hold)
+    }
+
+    @Test
     fun startingASetEndsTheRest() {
         val w = noProgram.copy(restEnd = 5_000L, restLabel = "Bench, set 2")
         val started = startSet(w, now = 1_000L)
@@ -220,17 +252,17 @@ class PlanTest {
         val (w0, id) = addTemplate(noProgram, "full")
         val lifts = liftsOf(w0, id, today)
         var w = linkNext(w0, id, lifts[1].id)
-        assertEquals(listOf(1, 2, 1, 1, 1), blocks(liftsOf(w, id, today)).map { it.size })
+        assertEquals(listOf(1, 2, 1, 1, 2), blocks(liftsOf(w, id, today)).map { it.size })
         // Linking the next one too makes a tri-set.
         w = linkNext(w, id, lifts[2].id)
-        assertEquals(listOf(1, 3, 1, 1), blocks(liftsOf(w, id, today)).map { it.size })
+        assertEquals(listOf(1, 3, 1, 2), blocks(liftsOf(w, id, today)).map { it.size })
         assertEquals("Tri-set", blockName(3))
         // Taking out the middle one leaves two singles, which aren't supersets.
         w = unlink(w, id, lifts[2].id)
-        assertTrue(liftsOf(w, id, today).all { it.group == null })
+        assertTrue(liftsOf(w, id, today).take(5).all { it.group == null })
         // Two separate supersets side by side stay separate.
         w = linkNext(linkNext(w0, id, lifts[0].id), id, lifts[2].id)
-        assertEquals(listOf(2, 2, 1, 1), blocks(liftsOf(w, id, today)).map { it.size })
+        assertEquals(listOf(2, 2, 1, 2), blocks(liftsOf(w, id, today)).map { it.size })
         // Moving an exercise out of a superset takes it out.
         w = moveLift(w, id, lifts[1].id, 1)
         assertNull(liftsOf(w, id, today).first { it.id == lifts[1].id }.group)
@@ -266,6 +298,28 @@ class PlanTest {
         assertEquals("B", letterOn(rotate, Day.add(today, 1), today))
         assertTrue(letters(applyProgram(WorkoutState(), "empty", listOf(1))).isEmpty())
         assertEquals(listOf("A", "B"), letters(applyProgram(WorkoutState(), "ab", null)))
+        // Every program builds; its days come from the program and each template's exercises exist.
+        for (p in PROGRAMS) {
+            val w = applyProgram(WorkoutState(), p.key, p.days)
+            assertEquals(p.key, if (p.key == "ab") 2 else p.templates.size, plansOf(w).size)
+            assertEquals(p.key, p.days.size, w.schedule.size)
+        }
+        val six = applyProgram(WorkoutState(), "ppl6", PROGRAMS.first { it.key == "ppl6" }.days)
+        assertEquals(listOf("A", "B", "C", "A", "B", "C"), (1..6).map { six.schedule[it] })
+        assertEquals(listOf("Chest", "Back", "Shoulders", "Arms", "Legs"), plansOf(applyProgram(WorkoutState(), "split", null)).map { it.name })
+        // Every dumbbell workout ends with core work, the Classic A / B too.
+        val coreAnims = setOf("plank", "dead_bug", "side_plank", "crunch", "reverse_crunch", "russian_twist@none", "bicycle_crunch", "lying_leg_raise", "superman", "flutter_kicks", "mountain_climber")
+        for (t in TEMPLATES.filter { it.kit == "db" } ) assertTrue(t.key, t.lifts.last().anim in coreAnims && t.lifts.last().group != null)
+        for (p in plansOf(WorkoutState())) assertTrue(p.lifts.last().anim in coreAnims)
+        // Bodyweight plans need no weights.
+        for (t in TEMPLATES.filter { it.kit != "db" }) assertTrue(t.key, t.lifts.all { isBodyweight(it) })
+        assertTrue(isTimed("30–45 s") && isTimed("20–30 s / side") && isTimed("40 s") && !isTimed("8–12 / side") && !isTimed("10 / leg"))
+        // Lift ids are unique, so swaps can be put back.
+        val ids = TEMPLATES.flatMap { it.lifts.map { l -> l.id } }
+        assertEquals(ids.size, ids.toSet().size)
+        // A HIIT circuit is one block: a set of each move in turn, then a minute's rest.
+        val hiit = liftsOf(applyProgram(WorkoutState(), "hiit", null), "A", today)
+        assertEquals(listOf(5), blocks(hiit).map { it.size })
         // Template exercises can be swapped and put back.
         val first = liftsOf(rotate, "A", today).first()
         val back = swapLift(swapLift(rotate, first.id, Swap("Floor press", "Dumbbell_Floor_Press", "floor_press")), first.id, null)

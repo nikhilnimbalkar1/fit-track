@@ -344,7 +344,7 @@ fun ExerciseSheet(
                     }
                 }
             }
-            BigStepper("Weight (kg)", kg1(lift.kg), { onKg(lift.kg - step) }, { onKg(lift.kg + step) }, minusEnabled = lift.kg > 0)
+            BigStepper(if (lift.kg > 0) "Weight (kg)" else "Added weight (kg)", kg1(lift.kg), { onKg(lift.kg - step) }, { onKg(lift.kg + step) }, minusEnabled = lift.kg > 0)
             if (lift.load != null) Text("Deload week: use about ${kg1(lift.load)} kg", style = MaterialTheme.typography.bodyMedium, color = c.tertiary, fontWeight = FontWeight.SemiBold)
             if (lift.tip.isNotEmpty()) Text(lift.tip, style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant)
             Group {

@@ -18,6 +18,7 @@ import app.fittrack.data.todayLetter
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import app.fittrack.data.BASE
 import org.junit.Test
 
 class LogicTest {
@@ -68,7 +69,7 @@ class LogicTest {
         w = tick(w, "A", today)
         assertEquals("cu", (nextUp(w, "A") as Next.Lifting).lift.id)
         d = d.copy(workout = w)
-        assertTrue(liftsOf(d.workout, "A").size == 6)
+        assertEquals(BASE.getValue("A").size, liftsOf(d.workout, "A").size)
     }
 
     @Test

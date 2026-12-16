@@ -80,6 +80,7 @@ import androidx.core.content.ContextCompat
 import app.fittrack.data.AppData
 import app.fittrack.data.Day
 import app.fittrack.data.PROGRAMS
+import androidx.compose.material.icons.filled.Add
 import app.fittrack.data.Profile
 import app.fittrack.data.Store
 import app.fittrack.data.Weigh
@@ -129,6 +130,7 @@ fun SetupScreen(d: AppData, startStep: Int = 0) {
     var program by rememberSaveable { mutableStateOf(if (hasPlans) "keep" else "ab") }
     var days by rememberSaveable { mutableStateOf(listOf(1, 3, 5)) }
     var rotate by rememberSaveable { mutableStateOf(false) }
+    var kit by rememberSaveable { mutableStateOf("db") }
     var water by rememberSaveable { mutableIntStateOf(d.settings.waterGoal) }
     var remindMeals by rememberSaveable { mutableStateOf(d.settings.remindMeals) }
     var remindWorkout by rememberSaveable { mutableStateOf(d.settings.remindWorkout) }
@@ -257,19 +259,13 @@ fun SetupScreen(d: AppData, startStep: Int = 0) {
                         3 -> {
                             Title("Your training", "Pick a plan. You can rename, change or delete any workout later in Plan.")
                             if (hasPlans) Choice("Keep my workouts", plansOf(d.workout).joinToString(", ") { planName(it) }, Icons.Filled.Inventory2, program == "keep") { program = "keep" }
-                            PROGRAMS.forEach { pr -> Choice(pr.name, pr.about, Icons.Filled.FitnessCenter, program == pr.key) { program = pr.key } }
+                            Text("What can you train with?", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 4.dp))
+                            KitChips(kit, { kit = it })
+                            PROGRAMS.filter { it.kit == kit }.forEach { pr -> ProgramCard(pr, program == pr.key) { program = pr.key; days = pr.days } }
+                            Choice("I'll build my own", "Start with no workouts", Icons.Filled.Add, program == "empty") { program = "empty" }
                             if (program != "empty" && program != "keep") {
                                 Text("Training days", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
-                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    (1..7).forEach { dow ->
-                                        FilterChip(
-                                            selected = !rotate && dow in days, enabled = !rotate,
-                                            onClick = { days = if (dow in days) days - dow else (days + dow).sorted() },
-                                            label = { Text(DayOfWeek.of(dow).getDisplayName(TextStyle.SHORT, Locale.ENGLISH)) },
-                                            modifier = Modifier.heightIn(min = 44.dp),
-                                        )
-                                    }
-                                }
+                                DayChips(days, { days = it }, enabled = !rotate)
                                 SwitchRow("Every day instead", "No rest days: the workouts take turns daily", rotate) { rotate = it }
                             }
                         }

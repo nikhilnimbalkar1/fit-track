@@ -1,0 +1,39 @@
+# Publishes a GitHub release when a version tag (v2.3) is pushed.
+# tools/release.sh makes the tag: a commit on top of the version's code that adds
+# dist/FitTrack-<version>.apk and dist/notes-<version>.md, so main never holds APKs.
+# The newest release also gets a copy named FitTrack.apk, so this link always works:
+# https://github.com/nikhilnimbalkar1/fit-track/releases/latest/download/FitTrack.apk
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          ver="${TAG#v}"
+          apk="dist/FitTrack-$ver.apk"
+          notes="dist/notes-$ver.md"
+          test -f "$apk" && test -f "$notes"
+          # dist/older marks a past version published late: it doesn't become the newest.
+          latest=true
+          if [ -f dist/older ]; then latest=false; fi
+          gh release create "$TAG" "$apk" --title "FitTrack $ver" --notes-file "$notes" --latest="$latest"
+          if [ "$latest" = true ]; then
+            for r in $(gh release list --limit 100 --json tagName --jq '.[].tagName'); do
+              if [ "$r" != "$TAG" ]; then gh release delete-asset "$r" FitTrack.apk --yes 2>/dev/null || true; fi
+            done
+            cp "$apk" FitTrack.apk
+            gh release upload "$TAG" FitTrack.apk
+          fi

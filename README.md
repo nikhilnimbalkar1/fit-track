@@ -78,7 +78,7 @@ Requirements: JDK 17+ and the Android SDK (platform 35, build-tools 35).
 
 ```
 ./gradlew assembleRelease      # app/build/outputs/apk/release/app-release.apk
-tools/release.sh 2.3 app/build/outputs/apk/release/app-release.apk notes.md   # a GitHub release with the APK
+tools/release.sh 2.3 app/build/outputs/apk/release/app-release.apk notes.md   # tags v2.3; the Release workflow publishes it
 ./gradlew testDebugUnitTest    # 156 tests, including screen renders into app/build/shots
 ```
 

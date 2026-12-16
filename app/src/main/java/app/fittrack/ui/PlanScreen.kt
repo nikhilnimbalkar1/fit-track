@@ -128,7 +128,11 @@ fun PlanBadge(id: String, selected: Boolean = false) {
 
 /** "plan": the person's workouts and which days they're done on. "plan/<id>": one workout's editor. */
 @Composable
-fun PlanScreen(d: AppData, snack: SnackbarHostState, id: String?) {
+fun PlanScreen(d: AppData, snack: SnackbarHostState, id: String?) = Domain(Tab.Workout) { PlanScreenIn(d, snack, id) }
+
+/** PlanScreen in its part's colour; [Domain] above sets it. */
+@Composable
+private fun PlanScreenIn(d: AppData, snack: SnackbarHostState, id: String?) {
     if (id != null) PlanEditor(d, snack, id) else PlanHome(d, snack)
 }
 

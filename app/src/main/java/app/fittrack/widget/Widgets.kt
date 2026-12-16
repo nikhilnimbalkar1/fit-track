@@ -8,6 +8,7 @@ import androidx.glance.material3.ColorProviders
 import app.fittrack.data.AppData
 import app.fittrack.data.Settings
 import app.fittrack.ui.schemeFor
+import app.fittrack.ui.Tab
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -29,16 +30,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
-/** The app's theme for the widgets; null keeps Glance's own wallpaper colours. */
-fun glanceColors(context: Context, s: Settings): GlanceColors? {
-    if (s.theme == "dynamic" && s.mode == "system" && !s.black && Build.VERSION.SDK_INT >= 31) return null
-    return ColorProviders(light = schemeFor(context, s, dark = s.mode == "dark"), dark = schemeFor(context, s, dark = s.mode != "light"))
-}
+/** The app's Paper colours for a widget, in [tab]'s colour: the food widget is Food's, the workout widget Workout's. */
+fun glanceColors(context: Context, s: Settings, tab: Tab): GlanceColors =
+    ColorProviders(light = schemeFor(context, s, dark = s.mode == "dark", tab = tab), dark = schemeFor(context, s, dark = s.mode != "light", tab = tab))
 
 @Composable
-internal fun Themed(context: Context, d: AppData?, content: @Composable () -> Unit) {
-    val colors = d?.let { glanceColors(context, it.settings) }
-    if (colors != null) GlanceTheme(colors = colors, content = content) else GlanceTheme(content = content)
+internal fun Themed(context: Context, d: AppData?, tab: Tab, content: @Composable () -> Unit) {
+    GlanceTheme(colors = glanceColors(context, d?.settings ?: Settings(), tab), content = content)
 }
 
 object Widgets {

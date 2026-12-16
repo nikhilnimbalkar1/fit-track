@@ -1,5 +1,6 @@
 package app.fittrack.ui
 
+import androidx.compose.ui.unit.sp
 import app.fittrack.system.Sounds
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -76,7 +77,7 @@ fun BigStepper(label: String, value: String, onMinus: () -> Unit, onPlus: () -> 
             if (!hint.isNullOrEmpty()) Text(hint, style = MaterialTheme.typography.bodyMedium, color = LocalContentColor.current.copy(alpha = 0.8f), maxLines = 1)
         }
         FilledTonalIconButton(onClick = { Sounds.click(); onMinus() }, enabled = minusEnabled, modifier = Modifier.size(56.dp)) { Icon(Icons.Filled.Remove, contentDescription = "Less ${label.lowercase()}", modifier = Modifier.size(28.dp)) }
-        Text(value, modifier = Modifier.widthIn(min = 88.dp), textAlign = TextAlign.Center, style = MaterialTheme.typography.headlineLarge, maxLines = 1)
+        Text(value, modifier = Modifier.widthIn(min = 88.dp), textAlign = TextAlign.Center, style = MaterialTheme.typography.displaySmall.copy(fontSize = 32.sp, lineHeight = 40.sp), maxLines = 1)
         FilledTonalIconButton(onClick = { Sounds.click(); onPlus() }, modifier = Modifier.size(56.dp)) { Icon(Icons.Filled.Add, contentDescription = "More ${label.lowercase()}", modifier = Modifier.size(28.dp)) }
     }
 }

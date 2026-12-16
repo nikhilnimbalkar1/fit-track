@@ -1,5 +1,6 @@
 package app.fittrack.ui
 
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -66,7 +67,11 @@ fun nextWeekTips(r: WeekReport, sessionsPlanned: Int = 6): List<String> {
 }
 
 @Composable
-fun ReportScreen(d: AppData, start0: String?) {
+fun ReportScreen(d: AppData, start0: String?) = Domain(Tab.Progress) { ReportScreenIn(d, start0) }
+
+/** ReportScreen in its part's colour; [Domain] above sets it. */
+@Composable
+private fun ReportScreenIn(d: AppData, start0: String?) {
     val nav = LocalNav.current
     val today = Day.today()
     val thisWeek = weekStart(today)
@@ -158,7 +163,7 @@ private fun Big(label: String, value: String, sub: String) {
     val on = MaterialTheme.colorScheme.onPrimaryContainer
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Text(label, style = MaterialTheme.typography.labelMedium, color = on)
-        Text(value, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = on)
+        Text(value, style = MaterialTheme.typography.titleLarge.copy(fontSize = 24.sp, lineHeight = 32.sp), fontWeight = FontWeight.Bold, color = on)
         Text(sub, style = MaterialTheme.typography.bodySmall, color = on)
     }
 }

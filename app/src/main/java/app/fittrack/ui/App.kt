@@ -1,5 +1,7 @@
 package app.fittrack.ui
 
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.NavigationDrawerItem
@@ -106,6 +108,10 @@ private val TABS = listOf(
     TabItem("Food", Icons.Filled.Restaurant, Icons.Outlined.Restaurant),
     TabItem("Progress", Icons.Filled.Timeline, Icons.Outlined.Timeline),
 )
+
+/** Each tab's part of the app, for its colour. */
+val TAB_PARTS = listOf(Tab.Today, Tab.Workout, Tab.Food, Tab.Progress)
+
 
 const val TAB_TODAY = 0
 const val TAB_WORKOUT = 1
@@ -219,13 +225,22 @@ fun App(launches: MutableStateFlow<String?>) {
             Scaffold(
                 contentWindowInsets = WindowInsets(0, 0, 0, 0),
                 bottomBar = {
-                    NavigationBar {
-                        TABS.forEachIndexed { i, t ->
-                            NavigationBarItem(
-                                selected = tab == i, onClick = { nav.tab(i) },
-                                icon = { Icon(if (tab == i) t.on else t.off, contentDescription = null) },
-                                label = { Text(t.label) },
-                            )
+                    // Each tab lights up in its own colour.
+                    Column {
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer, tonalElevation = 0.dp) {
+                            TABS.forEachIndexed { i, t ->
+                                val tc = tabColors(TAB_PARTS[i])
+                                NavigationBarItem(
+                                    selected = tab == i, onClick = { nav.tab(i) },
+                                    icon = { Icon(if (tab == i) t.on else t.off, contentDescription = null) },
+                                    label = { Text(t.label, fontWeight = if (tab == i) FontWeight.Bold else FontWeight.Medium) },
+                                    colors = NavigationBarItemDefaults.colors(
+                                        selectedIconColor = tc.accent, selectedTextColor = tc.accent, indicatorColor = tc.soft,
+                                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant, unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    ),
+                                )
+                            }
                         }
                     }
                 },
@@ -288,7 +303,7 @@ fun AppDrawer(d: AppData, current: String?, onOpen: (String) -> Unit) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Avatar(d.profile.name, 48.dp)
-                Text(d.profile.name.ifBlank { "Your profile" }, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = 14.dp))
+                Text(d.profile.name.ifBlank { "Your profile" }, style = MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = 14.dp))
             }
             DRAWER.forEach { item ->
                 if (item == null) HorizontalDivider(Modifier.padding(vertical = 8.dp, horizontal = 16.dp))

@@ -1,5 +1,6 @@
 package app.fittrack.ui
 
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -76,7 +77,7 @@ fun ActivityDialog(a: Activity, onDismiss: () -> Unit, onAgain: () -> Unit, onDe
         title = { Text(a.name) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("${fmt(a.kcal)} kcal burned", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Text("${fmt(a.kcal)} kcal burned", style = MaterialTheme.typography.titleLarge.copy(fontSize = 24.sp, lineHeight = 32.sp), fontWeight = FontWeight.Bold)
                 Stats(listOfNotNull(if (a.min > 0) "${a.min}" to "min" else null, INTENSITY_NAMES[a.intensity]?.let { it to "effort" }, timeOf(a.t).ifEmpty { null }?.let { it to "time" }))
                 a.ex.forEach { x ->
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

@@ -1,5 +1,6 @@
 package app.fittrack.ui
 
+import androidx.compose.ui.unit.sp
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -97,7 +98,7 @@ fun StepsCard(d: AppData, today: String) {
         } else {
             val n = stepsOn(s, today) ?: 0
             Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.Bottom) {
-                Text(fmt(n), style = MaterialTheme.typography.headlineSmall)
+                Text(fmt(n), style = MaterialTheme.typography.titleLarge.copy(fontSize = 24.sp, lineHeight = 32.sp))
                 Text(" / ${fmt(s.goal)}", style = MaterialTheme.typography.titleMedium, color = c.onSurfaceVariant, modifier = Modifier.padding(bottom = 2.dp))
             }
             val share = if (s.goal > 0) (n.toFloat() / s.goal).coerceIn(0f, 1f) else 0f

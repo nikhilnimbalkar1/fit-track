@@ -1,5 +1,6 @@
 package app.fittrack.ui
 
+import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.key
 import android.graphics.BitmapFactory
 import android.content.ActivityNotFoundException
@@ -461,7 +462,7 @@ private fun PortionDialog(f: FoodRef, onDismiss: () -> Unit, onAdd: (Double) -> 
                     Text(if (byWeight) "Amount" else portion(f, m), modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
                     Stepper(if (byWeight) "${(f.g * m).roundToInt()} ${if (f.unit == "ml") "ml" else "g"}" else if (m == 0.5) "½" else dec2(m), { m = ((m - step) * 100).roundToInt() / 100.0 }, { m = ((m + step) * 100).roundToInt() / 100.0 }, "amount", minusEnabled = m > step + 1e-9)
                 }
-                Text("${fmt(kcal)} kcal", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                Text("${fmt(kcal)} kcal", style = MaterialTheme.typography.displaySmall.copy(fontSize = 28.sp, lineHeight = 36.sp), fontWeight = FontWeight.Bold)
                 Stats(listOf("${(f.p * m).roundToInt()} g" to "protein", "${(f.cb * m).roundToInt()} g" to "carbs", "${(f.f * m).roundToInt()} g" to "fat"))
             }
         },
@@ -485,7 +486,7 @@ private fun PackagedDialog(p: Packaged, onDismiss: () -> Unit, onAdd: (Double) -
                     Stepper("${grams.roundToInt()} g", { grams = (grams - 10).coerceAtLeast(5.0) }, { grams += 10 }, "grams", minusEnabled = grams > 10)
                 }
                 if (p.servingG != null) TextButton(onClick = { grams = p.servingG }) { Text("One serving (${p.servingG.roundToInt()} g)") }
-                Text("${fmt(p.kcal100 * k)} kcal", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                Text("${fmt(p.kcal100 * k)} kcal", style = MaterialTheme.typography.displaySmall.copy(fontSize = 28.sp, lineHeight = 36.sp), fontWeight = FontWeight.Bold)
                 Stats(listOf("${(p.p100 * k).roundToInt()} g" to "protein", "${(p.c100 * k).roundToInt()} g" to "carbs", "${(p.f100 * k).roundToInt()} g" to "fat"))
             }
         },
@@ -529,7 +530,7 @@ private fun EstimateView(d: AppData, day: String, e: Estimate, onChange: (Estima
     }
     val tt = e.totals()
     Row(verticalAlignment = Alignment.Bottom) {
-        Text("${fmt(tt.kcal)} kcal", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+        Text("${fmt(tt.kcal)} kcal", style = MaterialTheme.typography.displaySmall.copy(fontSize = 28.sp, lineHeight = 36.sp), fontWeight = FontWeight.Bold)
     }
     Stats(listOf("${tt.p} g" to "protein", "${tt.c} g" to "carbs", "${tt.f} g" to "fat"))
     val left = target(d, day) - totals(dayLog(d, day).food).kcal - tt.kcal

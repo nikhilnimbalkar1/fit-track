@@ -1,175 +1,114 @@
 package app.fittrack.ui
 
 import android.content.Context
-import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.fittrack.R
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
-import androidx.compose.material3.lightColorScheme
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import app.fittrack.data.Settings
-import com.google.android.material.color.utilities.DynamicScheme
-import com.google.android.material.color.utilities.Hct
-import com.google.android.material.color.utilities.MaterialDynamicColors
-import com.google.android.material.color.utilities.SchemeContent
 
-data class ThemeOption(val key: String, val name: String, val seed: Long?)
+/*
+ * Paper: a warm off-white page, serif titles, and one colour for each part of the app.
+ * Today is clay, Workout is sage, Food is saffron and Progress is lavender. A part keeps its colour wherever it shows up,
+ * so the calories ring on Today is Food's colour and the workout card there is Workout's.
+ */
 
-val THEMES = listOf(
-    ThemeOption("dynamic", "Wallpaper", null),
-    ThemeOption("orange", "Ember", 0xFFFF6B1A),
-    ThemeOption("ocean", "Ocean", 0xFF1E88E5),
-    ThemeOption("forest", "Forest", 0xFF2E7D32),
-    ThemeOption("berry", "Berry", 0xFFC2185B),
-    ThemeOption("slate", "Slate", 0xFF546E7A),
+/** The four parts of the app, each with its own colour. */
+enum class Tab { Today, Workout, Food, Progress }
+
+/**
+ * One part's colours: [band] is its header, with [onBand] text and a [label] colour for small caps on it;
+ * [accent] is for buttons, rings and bars ([onAccent] on them); [soft] tints chips and badges, with [onSoft] on them.
+ */
+data class TabColors(
+    val band: Color, val onBand: Color, val label: Color,
+    val accent: Color, val onAccent: Color, val soft: Color, val onSoft: Color,
 )
+
+object Paper {
+    val ivory = Color(0xFFFAF9F5)
+    val ink = Color(0xFF1F1E1D)
+    val charcoal = Color(0xFF1F1E1D)
+    val paper = Color(0xFFF3F1EA)
+
+    private val light = mapOf(
+        Tab.Today to TabColors(Color(0xFFF2DDD1), ink, Color(0xFF6E3A24), Color(0xFFA64B28), Color.White, Color(0xFFF8EAE2), Color(0xFF6E3A24)),
+        Tab.Workout to TabColors(Color(0xFFDCE8DB), ink, Color(0xFF2D5A3E), Color(0xFF2F6B48), Color.White, Color(0xFFEAF2E9), Color(0xFF24503A)),
+        Tab.Food to TabColors(Color(0xFFF4E4C1), ink, Color(0xFF6B4709), Color(0xFF8A5A0B), Color.White, Color(0xFFFAF0DA), Color(0xFF5E3F08)),
+        Tab.Progress to TabColors(Color(0xFFE1E0F4), ink, Color(0xFF3F3B8F), Color(0xFF4E4AA8), Color.White, Color(0xFFEEEDF9), Color(0xFF3A3685)),
+    )
+    private val dark = mapOf(
+        Tab.Today to TabColors(Color(0xFF4A2B1F), Color(0xFFF7EDE7), Color(0xFFF0B89E), Color(0xFFEE9F7C), charcoal, Color(0xFF3A2820), Color(0xFFF3C4AE)),
+        Tab.Workout to TabColors(Color(0xFF22392B), Color(0xFFEAF3EC), Color(0xFFA7D3B5), Color(0xFF8CC8A0), charcoal, Color(0xFF25332A), Color(0xFFB5DCC2)),
+        Tab.Food to TabColors(Color(0xFF41321A), Color(0xFFF7EEDC), Color(0xFFE9C98A), Color(0xFFE8B95A), charcoal, Color(0xFF3A311F), Color(0xFFEDD39E)),
+        Tab.Progress to TabColors(Color(0xFF2E2C4F), Color(0xFFECEBFA), Color(0xFFBFBCF3), Color(0xFFABA7F0), charcoal, Color(0xFF2D2C40), Color(0xFFC9C6F5)),
+    )
+
+    fun colors(tab: Tab, dark: Boolean): TabColors = (if (dark) this.dark else light).getValue(tab)
+
+    /** The whole Material scheme for one part, light or dark; [black] makes the dark page pure black for OLED screens. */
+    fun scheme(dark: Boolean, tab: Tab = Tab.Today, black: Boolean = false): ColorScheme {
+        val t = colors(tab, dark)
+        val clay = colors(Tab.Today, dark)
+        return if (!dark) lightColorScheme(
+            primary = t.accent, onPrimary = t.onAccent, primaryContainer = t.soft, onPrimaryContainer = t.onSoft, inversePrimary = t.band,
+            secondary = t.accent, onSecondary = t.onAccent, secondaryContainer = t.soft, onSecondaryContainer = t.onSoft,
+            tertiary = clay.accent, onTertiary = clay.onAccent, tertiaryContainer = clay.soft, onTertiaryContainer = clay.onSoft,
+            background = ivory, onBackground = ink, surface = ivory, onSurface = ink,
+            surfaceVariant = Color(0xFFEFECE4), onSurfaceVariant = Color(0xFF5E5D59), surfaceTint = ivory,
+            inverseSurface = Color(0xFF30302E), inverseOnSurface = paper,
+            error = Color(0xFFB3261E), onError = Color.White, errorContainer = Color(0xFFF9DEDC), onErrorContainer = Color(0xFF410E0B),
+            outline = Color(0xFF8C8A83), outlineVariant = Color(0xFFE8E5DC), scrim = Color.Black,
+            surfaceBright = Color.White, surfaceDim = Color(0xFFE9E6DD),
+            surfaceContainerLowest = Color.White, surfaceContainerLow = Color.White, surfaceContainer = Color.White,
+            surfaceContainerHigh = Color(0xFFF2EFE8), surfaceContainerHighest = Color(0xFFEAE7DE),
+        ) else {
+            val s = darkColorScheme(
+                primary = t.accent, onPrimary = t.onAccent, primaryContainer = t.soft, onPrimaryContainer = t.onSoft, inversePrimary = t.band,
+                secondary = t.accent, onSecondary = t.onAccent, secondaryContainer = t.soft, onSecondaryContainer = t.onSoft,
+                tertiary = clay.accent, onTertiary = clay.onAccent, tertiaryContainer = clay.soft, onTertiaryContainer = clay.onSoft,
+                background = charcoal, onBackground = paper, surface = charcoal, onSurface = paper,
+                surfaceVariant = Color(0xFF33322F), onSurfaceVariant = Color(0xFFB3B0A6), surfaceTint = charcoal,
+                inverseSurface = paper, inverseOnSurface = Color(0xFF30302E),
+                error = Color(0xFFF2B8B5), onError = Color(0xFF601410), errorContainer = Color(0xFF8C1D18), onErrorContainer = Color(0xFFF9DEDC),
+                outline = Color(0xFF7A776F), outlineVariant = Color(0xFF3A3834), scrim = Color.Black,
+                surfaceBright = Color(0xFF3A3834), surfaceDim = Color(0xFF1A1918),
+                surfaceContainerLowest = Color(0xFF1A1918), surfaceContainerLow = Color(0xFF262523), surfaceContainer = Color(0xFF2A2927),
+                surfaceContainerHigh = Color(0xFF33322F), surfaceContainerHighest = Color(0xFF3A3834),
+            )
+            if (black) s.pureBlack() else s
+        }
+    }
+}
 
 val MODES = listOf("system" to "System", "light" to "Light", "dark" to "Dark")
 
-private val colors = MaterialDynamicColors()
-
-/** A full Material 3 scheme grown from one seed colour, the way Material You does it. */
-fun seedScheme(seed: Long, dark: Boolean): ColorScheme {
-    val s: DynamicScheme = SchemeContent(Hct.fromInt(seed.toInt()), dark, 0.0)
-    fun c(dc: com.google.android.material.color.utilities.DynamicColor) = Color(dc.getArgb(s))
-    val args = Args(
-        primary = c(colors.primary()), onPrimary = c(colors.onPrimary()), primaryContainer = c(colors.primaryContainer()), onPrimaryContainer = c(colors.onPrimaryContainer()),
-        inversePrimary = c(colors.inversePrimary()),
-        secondary = c(colors.secondary()), onSecondary = c(colors.onSecondary()), secondaryContainer = c(colors.secondaryContainer()), onSecondaryContainer = c(colors.onSecondaryContainer()),
-        tertiary = c(colors.tertiary()), onTertiary = c(colors.onTertiary()), tertiaryContainer = c(colors.tertiaryContainer()), onTertiaryContainer = c(colors.onTertiaryContainer()),
-        background = c(colors.background()), onBackground = c(colors.onBackground()), surface = c(colors.surface()), onSurface = c(colors.onSurface()),
-        surfaceVariant = c(colors.surfaceVariant()), onSurfaceVariant = c(colors.onSurfaceVariant()), surfaceTint = c(colors.surfaceTint()),
-        inverseSurface = c(colors.inverseSurface()), inverseOnSurface = c(colors.inverseOnSurface()),
-        error = c(colors.error()), onError = c(colors.onError()), errorContainer = c(colors.errorContainer()), onErrorContainer = c(colors.onErrorContainer()),
-        outline = c(colors.outline()), outlineVariant = c(colors.outlineVariant()), scrim = c(colors.scrim()),
-        surfaceBright = c(colors.surfaceBright()), surfaceDim = c(colors.surfaceDim()),
-        surfaceContainer = c(colors.surfaceContainer()), surfaceContainerHigh = c(colors.surfaceContainerHigh()), surfaceContainerHighest = c(colors.surfaceContainerHighest()),
-        surfaceContainerLow = c(colors.surfaceContainerLow()), surfaceContainerLowest = c(colors.surfaceContainerLowest()),
-    )
-    return if (dark) args.dark() else args.light()
-}
-
-private data class Args(
-    val primary: Color, val onPrimary: Color, val primaryContainer: Color, val onPrimaryContainer: Color, val inversePrimary: Color,
-    val secondary: Color, val onSecondary: Color, val secondaryContainer: Color, val onSecondaryContainer: Color,
-    val tertiary: Color, val onTertiary: Color, val tertiaryContainer: Color, val onTertiaryContainer: Color,
-    val background: Color, val onBackground: Color, val surface: Color, val onSurface: Color, val surfaceVariant: Color, val onSurfaceVariant: Color,
-    val surfaceTint: Color, val inverseSurface: Color, val inverseOnSurface: Color,
-    val error: Color, val onError: Color, val errorContainer: Color, val onErrorContainer: Color,
-    val outline: Color, val outlineVariant: Color, val scrim: Color,
-    val surfaceBright: Color, val surfaceDim: Color, val surfaceContainer: Color, val surfaceContainerHigh: Color, val surfaceContainerHighest: Color,
-    val surfaceContainerLow: Color, val surfaceContainerLowest: Color,
-) {
-    fun light() = lightColorScheme(
-        primary = primary,
-        onPrimary = onPrimary,
-        primaryContainer = primaryContainer,
-        onPrimaryContainer = onPrimaryContainer,
-        inversePrimary = inversePrimary,
-        secondary = secondary,
-        onSecondary = onSecondary,
-        secondaryContainer = secondaryContainer,
-        onSecondaryContainer = onSecondaryContainer,
-        tertiary = tertiary,
-        onTertiary = onTertiary,
-        tertiaryContainer = tertiaryContainer,
-        onTertiaryContainer = onTertiaryContainer,
-        background = background,
-        onBackground = onBackground,
-        surface = surface,
-        onSurface = onSurface,
-        surfaceVariant = surfaceVariant,
-        onSurfaceVariant = onSurfaceVariant,
-        surfaceTint = surfaceTint,
-        inverseSurface = inverseSurface,
-        inverseOnSurface = inverseOnSurface,
-        error = error,
-        onError = onError,
-        errorContainer = errorContainer,
-        onErrorContainer = onErrorContainer,
-        outline = outline,
-        outlineVariant = outlineVariant,
-        scrim = scrim,
-        surfaceBright = surfaceBright,
-        surfaceContainer = surfaceContainer,
-        surfaceContainerHigh = surfaceContainerHigh,
-        surfaceContainerHighest = surfaceContainerHighest,
-        surfaceContainerLow = surfaceContainerLow,
-        surfaceContainerLowest = surfaceContainerLowest,
-        surfaceDim = surfaceDim,
-    )
-
-    fun dark() = darkColorScheme(
-        primary = primary,
-        onPrimary = onPrimary,
-        primaryContainer = primaryContainer,
-        onPrimaryContainer = onPrimaryContainer,
-        inversePrimary = inversePrimary,
-        secondary = secondary,
-        onSecondary = onSecondary,
-        secondaryContainer = secondaryContainer,
-        onSecondaryContainer = onSecondaryContainer,
-        tertiary = tertiary,
-        onTertiary = onTertiary,
-        tertiaryContainer = tertiaryContainer,
-        onTertiaryContainer = onTertiaryContainer,
-        background = background,
-        onBackground = onBackground,
-        surface = surface,
-        onSurface = onSurface,
-        surfaceVariant = surfaceVariant,
-        onSurfaceVariant = onSurfaceVariant,
-        surfaceTint = surfaceTint,
-        inverseSurface = inverseSurface,
-        inverseOnSurface = inverseOnSurface,
-        error = error,
-        onError = onError,
-        errorContainer = errorContainer,
-        onErrorContainer = onErrorContainer,
-        outline = outline,
-        outlineVariant = outlineVariant,
-        scrim = scrim,
-        surfaceBright = surfaceBright,
-        surfaceContainer = surfaceContainer,
-        surfaceContainerHigh = surfaceContainerHigh,
-        surfaceContainerHighest = surfaceContainerHighest,
-        surfaceContainerLow = surfaceContainerLow,
-        surfaceContainerLowest = surfaceContainerLowest,
-        surfaceDim = surfaceDim,
-    )
-}
-
 /** Pure black backgrounds for OLED screens; cards keep a little lift. */
 fun ColorScheme.pureBlack(): ColorScheme = copy(
-    background = Color.Black, surface = Color.Black, surfaceDim = Color.Black, surfaceContainerLowest = Color.Black,
-    surfaceContainerLow = Color(0xFF0C0C0C), surfaceContainer = Color(0xFF131313), surfaceContainerHigh = Color(0xFF1B1B1B), surfaceContainerHighest = Color(0xFF242424),
+    background = Color.Black, surface = Color.Black, surfaceDim = Color.Black, surfaceContainerLowest = Color.Black, surfaceTint = Color.Black,
+    surfaceContainerLow = Color(0xFF0C0C0C), surfaceContainer = Color(0xFF151515), surfaceContainerHigh = Color(0xFF1E1E1E), surfaceContainerHighest = Color(0xFF282828),
+    outlineVariant = Color(0xFF2E2E2E),
 )
 
-/** The scheme for [s] in light or [dark] mode. */
-fun schemeFor(context: Context, s: Settings, dark: Boolean): ColorScheme {
-    val seed = THEMES.firstOrNull { it.key == s.theme }?.seed
-    val base = when {
-        seed != null -> seedScheme(seed, dark)
-        Build.VERSION.SDK_INT >= 31 -> if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        else -> seedScheme(0xFFFF6B1A, dark)
-    }
-    return if (dark && s.black) base.pureBlack() else base
-}
+/** The scheme for [s] in light or [dark] mode, in [tab]'s colour. Widgets use this too. */
+@Suppress("UNUSED_PARAMETER")
+fun schemeFor(context: Context, s: Settings, dark: Boolean, tab: Tab = Tab.Today): ColorScheme = Paper.scheme(dark, tab, s.black)
 
 fun isDark(s: Settings, system: Boolean) = when (s.mode) {
     "light" -> false
@@ -177,41 +116,76 @@ fun isDark(s: Settings, system: Boolean) = when (s.mode) {
     else -> system
 }
 
-/** Plus Jakarta Sans (SIL Open Font License) for headings and numbers; the system font for body text. */
-val Jakarta = FontFamily(
-    Font(R.font.jakarta_medium, FontWeight.Medium),
-    Font(R.font.jakarta_semibold, FontWeight.SemiBold),
-    Font(R.font.jakarta_bold, FontWeight.Bold),
-    Font(R.font.jakarta_extrabold, FontWeight.ExtraBold),
+/** Newsreader (SIL Open Font License) for titles. */
+val Serif = FontFamily(
+    Font(R.font.newsreader_medium, FontWeight.Medium),
+    Font(R.font.newsreader_semibold, FontWeight.SemiBold),
+)
+
+/** Instrument Sans (SIL Open Font License) for everything else, numbers included. */
+val Sans = FontFamily(
+    Font(R.font.instrument_regular, FontWeight.Normal),
+    Font(R.font.instrument_medium, FontWeight.Medium),
+    Font(R.font.instrument_semibold, FontWeight.SemiBold),
+    Font(R.font.instrument_bold, FontWeight.Bold),
 )
 
 private val base = Typography()
 
+/** Display sizes are for big numbers and clocks, so they stay in the sans; headlines are the serif titles. */
 val FitType = Typography(
-    displayLarge = base.displayLarge.copy(fontFamily = Jakarta, fontWeight = FontWeight.ExtraBold, letterSpacing = (-1).sp),
-    displayMedium = base.displayMedium.copy(fontFamily = Jakarta, fontWeight = FontWeight.ExtraBold, letterSpacing = (-1).sp),
-    displaySmall = base.displaySmall.copy(fontFamily = Jakarta, fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp),
-    headlineLarge = base.headlineLarge.copy(fontFamily = Jakarta, fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp),
-    headlineMedium = base.headlineMedium.copy(fontFamily = Jakarta, fontWeight = FontWeight.Bold, letterSpacing = (-0.25).sp),
-    headlineSmall = base.headlineSmall.copy(fontFamily = Jakarta, fontWeight = FontWeight.Bold),
-    titleLarge = base.titleLarge.copy(fontFamily = Jakarta, fontWeight = FontWeight.Bold),
-    titleMedium = base.titleMedium.copy(fontFamily = Jakarta, fontWeight = FontWeight.SemiBold, letterSpacing = 0.sp),
-    titleSmall = base.titleSmall.copy(fontFamily = Jakarta, fontWeight = FontWeight.SemiBold, letterSpacing = 0.sp),
-    labelLarge = base.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+    displayLarge = base.displayLarge.copy(fontFamily = Sans, fontWeight = FontWeight.SemiBold, letterSpacing = (-1).sp),
+    displayMedium = base.displayMedium.copy(fontFamily = Sans, fontWeight = FontWeight.SemiBold, letterSpacing = (-1).sp),
+    displaySmall = base.displaySmall.copy(fontFamily = Sans, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.5).sp),
+    headlineLarge = base.headlineLarge.copy(fontFamily = Serif, fontWeight = FontWeight.Medium, letterSpacing = (-0.5).sp),
+    headlineMedium = base.headlineMedium.copy(fontFamily = Serif, fontWeight = FontWeight.Medium, letterSpacing = (-0.25).sp),
+    headlineSmall = base.headlineSmall.copy(fontFamily = Serif, fontWeight = FontWeight.Medium),
+    titleLarge = base.titleLarge.copy(fontFamily = Sans, fontWeight = FontWeight.SemiBold),
+    titleMedium = base.titleMedium.copy(fontFamily = Sans, fontWeight = FontWeight.SemiBold, letterSpacing = 0.sp),
+    titleSmall = base.titleSmall.copy(fontFamily = Sans, fontWeight = FontWeight.SemiBold, letterSpacing = 0.sp),
+    bodyLarge = base.bodyLarge.copy(fontFamily = Sans, letterSpacing = 0.sp),
+    bodyMedium = base.bodyMedium.copy(fontFamily = Sans, letterSpacing = 0.sp),
+    bodySmall = base.bodySmall.copy(fontFamily = Sans, letterSpacing = 0.sp),
+    labelLarge = base.labelLarge.copy(fontFamily = Sans, fontWeight = FontWeight.SemiBold, letterSpacing = 0.sp),
+    labelMedium = base.labelMedium.copy(fontFamily = Sans, fontWeight = FontWeight.SemiBold, letterSpacing = 0.sp),
+    labelSmall = base.labelSmall.copy(fontFamily = Sans, fontWeight = FontWeight.SemiBold),
 )
 
 val FitShapes = Shapes(
     extraSmall = RoundedCornerShape(8.dp),
     small = RoundedCornerShape(12.dp),
     medium = RoundedCornerShape(16.dp),
-    large = RoundedCornerShape(24.dp),
+    large = RoundedCornerShape(20.dp),
     extraLarge = RoundedCornerShape(32.dp),
 )
+
+/** Whether the app is drawing dark, and pure black, so a part's colours can be picked to match. */
+val LocalDark = staticCompositionLocalOf { false }
+val LocalBlack = staticCompositionLocalOf { false }
+
+/** The part of the app the content belongs to. */
+val LocalTab = compositionLocalOf { Tab.Today }
+
+/** The current part's colours. */
+@Composable
+fun tabColors(tab: Tab = LocalTab.current): TabColors = Paper.colors(tab, LocalDark.current)
+
+/** Draws [content] in [tab]'s colours: its buttons, rings, bars and chips take that part's colour. */
+@Composable
+fun Domain(tab: Tab, content: @Composable () -> Unit) {
+    val dark = LocalDark.current
+    val black = LocalBlack.current
+    val scheme = remember(tab, dark, black) { Paper.scheme(dark, tab, black) }
+    MaterialTheme(colorScheme = scheme, typography = FitType, shapes = FitShapes) {
+        CompositionLocalProvider(LocalTab provides tab, content = content)
+    }
+}
 
 @Composable
 fun FitTheme(s: Settings = Settings(), content: @Composable () -> Unit) {
     val dark = isDark(s, isSystemInDarkTheme())
-    val ctx = LocalContext.current
-    val scheme = remember(s.theme, s.black, dark) { schemeFor(ctx, s, dark) }
-    MaterialTheme(colorScheme = scheme, typography = FitType, shapes = FitShapes, content = content)
+    val scheme = remember(s.black, dark) { Paper.scheme(dark, Tab.Today, s.black) }
+    CompositionLocalProvider(LocalDark provides dark, LocalBlack provides (dark && s.black)) {
+        MaterialTheme(colorScheme = scheme, typography = FitType, shapes = FitShapes, content = content)
+    }
 }

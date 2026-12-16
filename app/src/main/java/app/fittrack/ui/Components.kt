@@ -1,5 +1,18 @@
 package app.fittrack.ui
 
+import androidx.compose.ui.layout.layout
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsTopHeight
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.ui.unit.sp
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.BorderStroke
@@ -66,7 +79,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.fittrack.data.Day
 
-/** A filled, borderless card with generous corners: the app's basic surface. */
+/** The app's basic surface: a white card (charcoal at night) with a hairline edge on the off-white page. */
 @Composable
 fun FitCard(
     modifier: Modifier = Modifier,
@@ -76,9 +89,64 @@ fun FitCard(
     padding: Dp = 20.dp,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val c = MaterialTheme.colorScheme
+    val edge = border ?: if (color == c.surfaceContainer) BorderStroke(1.dp, c.outlineVariant) else null
     val inner: @Composable () -> Unit = { Column(Modifier.fillMaxWidth().padding(padding), content = content) }
-    if (onClick != null) Surface(onClick = onClick, modifier = modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = color, border = border, content = inner)
-    else Surface(modifier = modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = color, border = border, content = inner)
+    if (onClick != null) Surface(onClick = onClick, modifier = modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = color, border = edge, content = inner)
+    else Surface(modifier = modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = color, border = edge, content = inner)
+}
+
+/** Widens a list item by [x] on each side, past the list's side padding, so a header can run edge to edge. */
+fun Modifier.bleed(x: Dp) = layout { m, cs ->
+    val e = x.roundToPx() * 2
+    val p = m.measure(cs.copy(minWidth = cs.minWidth + e, maxWidth = if (cs.hasBoundedWidth) cs.maxWidth + e else cs.maxWidth))
+    layout((p.width - e).coerceAtLeast(0), p.height) { p.place(-e / 2, 0) }
+}
+
+/**
+ * A tab's header: its colour band with rounded lower corners, running under the status bar, holding the ☰ button,
+ * any [actions], a small [label] above the serif [title], and [extra] content such as a day switcher.
+ */
+@Composable
+fun TabHeader(
+    title: String,
+    onMenu: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+    label: String? = null,
+    actions: @Composable RowScope.() -> Unit = {},
+    extra: (@Composable ColumnScope.() -> Unit)? = null,
+    /** Makes the title a button, such as a workout's name opening it to edit. */
+    onTitle: Pair<String, () -> Unit>? = null,
+) {
+    val t = tabColors()
+    Column(
+        modifier.fillMaxWidth().clip(RoundedCornerShape(bottomStart = 32.dp, bottomEnd = 32.dp)).background(t.band)
+            .statusBarsPadding().padding(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 24.dp),
+    ) {
+        CompositionLocalProvider(LocalContentColor provides t.onBand) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (onMenu != null) IconButton(onClick = onMenu) { Icon(Icons.Filled.Menu, contentDescription = "Open menu") }
+                Spacer(Modifier.weight(1f))
+                actions()
+            }
+            Column(Modifier.padding(start = 12.dp, end = 12.dp, top = 6.dp)) {
+                if (label != null) Text(label, style = MaterialTheme.typography.labelLarge.copy(letterSpacing = 1.sp), color = t.label, maxLines = 1)
+                Text(
+                    title, color = t.onBand, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    modifier = if (onTitle != null) Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClickLabel = onTitle.first, onClick = onTitle.second) else Modifier,
+                    style = MaterialTheme.typography.headlineLarge.copy(fontSize = if (title.length <= 12) 38.sp else 32.sp, lineHeight = if (title.length <= 12) 44.sp else 38.sp),
+                )
+                if (extra != null) Column(Modifier.padding(top = 14.dp), content = extra)
+            }
+        }
+    }
+}
+
+/** Fills the status bar's strip: the band's colour while the header shows, the page's once it has scrolled away. */
+@Composable
+fun StatusScrim(state: LazyListState, modifier: Modifier = Modifier) {
+    val atTop by remember(state) { derivedStateOf { state.firstVisibleItemIndex == 0 } }
+    Box(modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(if (atTop) tabColors().band else MaterialTheme.colorScheme.surface))
 }
 
 /** An icon in a tinted circle, as list rows and tiles use. */
@@ -93,7 +161,7 @@ fun IconBadge(icon: ImageVector, modifier: Modifier = Modifier, tint: Color = Ma
 @Composable
 fun Header(title: String, modifier: Modifier = Modifier, action: String? = null, onAction: (() -> Unit)? = null) {
     Row(modifier.fillMaxWidth().padding(top = 16.dp, start = 4.dp).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+        Text(title, style = MaterialTheme.typography.headlineSmall.copy(fontSize = 22.sp), modifier = Modifier.weight(1f))
         if (action != null && onAction != null) TextButton(onClick = onAction) { Text(action) }
         else if (action != null) Text(action, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(end = 12.dp))
     }
@@ -129,7 +197,7 @@ fun Group(modifier: Modifier = Modifier, title: String? = null, build: GroupScop
 @Composable
 fun GroupItem(shape: Shape, onClick: (() -> Unit)? = null, role: Role? = null, content: @Composable RowScope.() -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clip(shape).background(MaterialTheme.colorScheme.surfaceContainer)
+        Modifier.fillMaxWidth().clip(shape).background(MaterialTheme.colorScheme.surfaceContainer).border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
             .then(if (onClick != null) Modifier.clickable(role = role, onClick = onClick) else Modifier)
             .heightIn(min = 72.dp).padding(horizontal = 18.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -202,8 +270,14 @@ fun ScreenScaffold(
     title: String,
     onBack: (() -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {},
-    /** On a tab: the ☰ button that opens the side menu. */
+    /** On a tab: the ☰ button that opens the side menu. A tab gets its colour band in place of the plain top bar. */
     onMenu: (() -> Unit)? = null,
+    /** On a tab: small caps above the title in the band. */
+    label: String? = null,
+    /** On a tab: content in the band under the title. */
+    headerExtra: (@Composable ColumnScope.() -> Unit)? = null,
+    /** On a tab: what tapping the title does, and its label for screen readers. */
+    onTitle: Pair<String, () -> Unit>? = null,
     floating: @Composable () -> Unit = {},
     bottomBar: (@Composable () -> Unit)? = null,
     contentPadding: PaddingValues = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 32.dp),
@@ -213,6 +287,30 @@ fun ScreenScaffold(
     content: LazyListScope.() -> Unit,
 ) {
     val state = listState ?: rememberLazyListState()
+    if (onMenu != null && onBack == null) {
+        // A tab: the header is a colour band at the top of the list and scrolls away with it.
+        val dir = LocalLayoutDirection.current
+        val side = contentPadding.calculateStartPadding(dir)
+        Scaffold(
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            floatingActionButton = floating,
+            bottomBar = { if (bottomBar != null) Surface(color = MaterialTheme.colorScheme.surface) { Column { bottomBar(); if (edgeToEdgeBottom) Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars)) } } },
+            containerColor = MaterialTheme.colorScheme.surface,
+        ) { pad ->
+            Box(Modifier.fillMaxSize().padding(pad)) {
+                LazyColumn(
+                    Modifier.fillMaxSize(), state = state, verticalArrangement = Arrangement.spacedBy(spacing),
+                    contentPadding = PaddingValues(start = side, end = contentPadding.calculateEndPadding(dir), bottom = contentPadding.calculateBottomPadding()),
+                ) {
+                    item(key = "band") { TabHeader(title, onMenu, Modifier.bleed(side).padding(bottom = 4.dp), label = label, actions = actions, extra = headerExtra, onTitle = onTitle) }
+                    content()
+                    if (edgeToEdgeBottom && bottomBar == null) item { Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars)) }
+                }
+                StatusScrim(state)
+            }
+        }
+        return
+    }
     val behavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState())
     Scaffold(
         modifier = Modifier.nestedScroll(behavior.nestedScrollConnection),
@@ -286,7 +384,7 @@ fun StatTile(label: String, value: String, modifier: Modifier = Modifier, note: 
             }
             Text(label, style = MaterialTheme.typography.labelLarge, color = soft, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        Text(value, style = MaterialTheme.typography.headlineSmall, color = fg, maxLines = 1, modifier = Modifier.padding(top = 6.dp))
+        Text(value, style = MaterialTheme.typography.displaySmall.copy(fontSize = 26.sp, lineHeight = 32.sp), color = fg, maxLines = 1, modifier = Modifier.padding(top = 6.dp))
         if (note != null) Text(note, style = MaterialTheme.typography.bodySmall, color = soft, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }

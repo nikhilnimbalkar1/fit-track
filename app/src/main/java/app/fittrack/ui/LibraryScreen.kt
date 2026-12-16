@@ -103,7 +103,11 @@ private fun groupOf(e: ExEntry?): String? = e?.pm?.firstOrNull()?.let { m -> MUS
 /** [mode]: empty to browse, ["swap", liftId, name] to swap a plan lift, ["add", letter] to add to a workout. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun LibraryScreen(d: AppData, snack: SnackbarHostState, mode: List<String>) {
+fun LibraryScreen(d: AppData, snack: SnackbarHostState, mode: List<String>) = Domain(Tab.Workout) { LibraryScreenIn(d, snack, mode) }
+
+/** LibraryScreen in its part's colour; [Domain] above sets it. */
+@Composable
+private fun LibraryScreenIn(d: AppData, snack: SnackbarHostState, mode: List<String>) {
     val nav = LocalNav.current
     val all = rememberExercises()
     val anims = rememberAnims()
@@ -190,7 +194,11 @@ fun LibraryScreen(d: AppData, snack: SnackbarHostState, mode: List<String>) {
 /** One exercise: its animation, the muscles it works and how to do it. [mode] as in [LibraryScreen]. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun ExerciseScreen(d: AppData, snack: SnackbarHostState, id: String, mode: List<String>) {
+fun ExerciseScreen(d: AppData, snack: SnackbarHostState, id: String, mode: List<String>) = Domain(Tab.Workout) { ExerciseScreenIn(d, snack, id, mode) }
+
+/** ExerciseScreen in its part's colour; [Domain] above sets it. */
+@Composable
+private fun ExerciseScreenIn(d: AppData, snack: SnackbarHostState, id: String, mode: List<String>) {
     val ctx = LocalContext.current
     val nav = LocalNav.current
     val scope = nav.scope

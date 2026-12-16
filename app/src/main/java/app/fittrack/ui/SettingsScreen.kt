@@ -223,31 +223,6 @@ private fun AppearancePage(d: AppData) {
     val s = d.settings
     val c = MaterialTheme.colorScheme
     ScreenScaffold("Appearance", onBack = nav.pop, edgeToEdgeBottom = true) {
-        item { Header("Colour") }
-        item {
-            FitCard {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    THEMES.forEach { t ->
-                        val selected = s.theme == t.key
-                        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(64.dp)) {
-                            Box(
-                                Modifier.size(56.dp).clip(CircleShape)
-                                    .background(t.seed?.let { Color(it) } ?: c.secondaryContainer)
-                                    .border(BorderStroke(if (selected) 3.dp else 0.dp, c.onSurface), CircleShape)
-                                    .clickable(role = Role.RadioButton) { set.run { it.copy(theme = t.key) } }
-                                    .semantics { contentDescription = t.name + " theme"; this.selected = selected },
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                if (selected) Icon(Icons.Filled.Check, contentDescription = null, tint = if (t.seed != null) Color.White else c.onSecondaryContainer)
-                                else if (t.seed == null) Icon(Icons.Filled.Wallpaper, contentDescription = null, tint = c.onSecondaryContainer)
-                            }
-                            Text(t.name, style = MaterialTheme.typography.labelMedium, maxLines = 1, modifier = Modifier.padding(top = 6.dp))
-                        }
-                    }
-                }
-                if (s.theme == "dynamic" && Build.VERSION.SDK_INT < 31) Text("Wallpaper colours need Android 12; Ember is used instead.", style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
-            }
-        }
         item {
             Group(title = "Dark theme") {
                 MODES.forEach { (k, label) ->
@@ -626,14 +601,15 @@ private fun AboutPage() {
             Column(Modifier.fillMaxWidth().padding(vertical = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 IconBadge(Icons.Filled.FitnessCenter, size = 72.dp)
                 Text("FitTrack", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(top = 12.dp))
-                Text("Version 2.1", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Version 2.2", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         item {
             Group(title = "Made with") {
                 row { ListRow(it, "free-exercise-db", "Public domain", icon = Icons.Filled.FitnessCenter, trailing = link, onClick = { open("https://github.com/yuhonas/free-exercise-db") }) }
                 row { ListRow(it, "Open Food Facts", "Open Database License", icon = Icons.Filled.Restaurant, trailing = link, onClick = { open("https://world.openfoodfacts.org") }) }
-                row { ListRow(it, "Plus Jakarta Sans", "SIL Open Font License", icon = Icons.Filled.Palette, trailing = link, onClick = { open("https://github.com/tokotype/PlusJakartaSans") }) }
+                row { ListRow(it, "Newsreader", "SIL Open Font License", icon = Icons.Filled.Palette, trailing = link, onClick = { open("https://github.com/productiontype/Newsreader") }) }
+                row { ListRow(it, "Instrument Sans", "SIL Open Font License", icon = Icons.Filled.Palette, trailing = link, onClick = { open("https://github.com/Instrument/instrument-sans") }) }
                 row { ListRow(it, "Food list and animations", "Made for this app", icon = Icons.Filled.MonitorWeight) }
             }
         }

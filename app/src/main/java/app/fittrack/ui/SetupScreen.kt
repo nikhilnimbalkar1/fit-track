@@ -1,5 +1,6 @@
 package app.fittrack.ui
 
+import androidx.compose.ui.unit.sp
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
@@ -209,7 +210,7 @@ fun SetupScreen(d: AppData, startStep: Int = 0) {
                             Box(Modifier.size(88.dp).background(c.primaryContainer, CircleShape), contentAlignment = Alignment.Center) {
                                 Icon(Icons.Filled.FitnessCenter, contentDescription = null, tint = c.onPrimaryContainer, modifier = Modifier.size(44.dp))
                             }
-                            Text("Welcome to FitTrack", style = MaterialTheme.typography.displaySmall)
+                            Text("Welcome to FitTrack", style = MaterialTheme.typography.headlineLarge.copy(fontSize = 40.sp, lineHeight = 46.sp))
                             if (!fresh) {
                                 Text("You already have data in the app", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))
                                 Choice("Start fresh", "Deletes all data", Icons.Filled.DeleteForever, false) { wiping = true }
@@ -283,10 +284,6 @@ fun SetupScreen(d: AppData, startStep: Int = 0) {
                         }
                         5 -> {
                             Title("Look and sound")
-                            Text("Colours", style = MaterialTheme.typography.titleSmall)
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                THEMES.forEach { t -> FilterChip(selected = theme == t.key, onClick = { theme = t.key }, label = { Text(t.name) }, modifier = Modifier.heightIn(min = 44.dp)) }
-                            }
                             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                                 MODES.forEachIndexed { i, (k, label) -> SegmentedButton(selected = mode == k, onClick = { mode = k }, shape = SegmentedButtonDefaults.itemShape(i, MODES.size), modifier = Modifier.heightIn(min = 52.dp)) { Text(label) } }
                             }
@@ -309,7 +306,7 @@ fun SetupScreen(d: AppData, startStep: Int = 0) {
                             Box(Modifier.size(88.dp).background(c.primaryContainer, CircleShape), contentAlignment = Alignment.Center) {
                                 Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = c.onPrimaryContainer, modifier = Modifier.size(44.dp))
                             }
-                            Text("You're set", style = MaterialTheme.typography.displaySmall)
+                            Text("You're set", style = MaterialTheme.typography.headlineLarge.copy(fontSize = 40.sp, lineHeight = 46.sp))
                         }
                     }
                 }

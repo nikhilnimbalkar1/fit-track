@@ -13,7 +13,7 @@ Every tab and page remembers its scroll position and choices, so going back or s
 
 A **side menu** (☰ at the top left of every tab, or swipe in from the left edge) holds everything that isn't a tab: Profile, Plan, Coach, Weekly report, Exercise library, Settings, Backup and restore, and About. **Profile** shows your stats, body and goals, and personal bests. **Settings** is split into sections (Appearance, Notifications, Workouts, Food and water, Backup and restore, AI assistant, About), each on its own page.
 
-Headings use Plus Jakarta Sans (SIL Open Font License, see `licenses/`).
+The look is "Paper": a warm off-white page, Newsreader serif titles and Instrument Sans for everything else (both SIL Open Font License, see `licenses/`). Each part of the app has its own colour (Today clay, Workout sage, Food saffron, Progress lavender), used for its tab header and for its cards wherever they appear, in light and dark.
 
 ## What it does
 

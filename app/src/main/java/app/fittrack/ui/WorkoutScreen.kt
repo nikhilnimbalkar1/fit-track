@@ -183,7 +183,11 @@ fun setText(s: SetLog) = if (s.kg > 0) "${kg1(s.kg)} kg × ${s.reps}" else "${s.
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun WorkoutScreen(d: AppData, snack: SnackbarHostState, request: String? = null, onRequestHandled: () -> Unit = {}) {
+fun WorkoutScreen(d: AppData, snack: SnackbarHostState, request: String? = null, onRequestHandled: () -> Unit = {}) = Domain(Tab.Workout) { WorkoutScreenIn(d, snack, request, onRequestHandled) }
+
+/** WorkoutScreen in its part's colour; [Domain] above sets it. */
+@Composable
+private fun WorkoutScreenIn(d: AppData, snack: SnackbarHostState, request: String?, onRequestHandled: () -> Unit) {
     val ctx = LocalContext.current
     val nav = LocalNav.current
     val scope = rememberCoroutineScope()
@@ -252,13 +256,24 @@ fun WorkoutScreen(d: AppData, snack: SnackbarHostState, request: String? = null,
     // Skipping, choosing another exercise or finishing during a timed move stops its alarm too.
     LaunchedEffect(w.setStart) { if (w.setStart == null) Timers.cancel(ctx, Timers.SET) }
 
+    // With a workout today, its name heads the sage band, with the sets done and Change under it.
+    val bandName = letter?.takeIf { plansOf(w).isNotEmpty() }?.let { planName(w, it) }
     ScreenScaffold(
-        "Workout",
+        bandName ?: "Workout",
         listState = list,
         actions = {
             IconButton(onClick = { nav.push("plan") }) { Icon(Icons.Filled.EditCalendar, contentDescription = "Plan your workouts") }
         },
         onMenu = nav.menu,
+        label = if (bandName != null) "TODAY" else null,
+        onTitle = if (bandName != null) "Edit $bandName" to { nav.push("plan/$letter") } else null,
+        headerExtra = if (bandName != null && letter != null) {
+            {
+                val bandLifts = liftsOf(w, letter, today)
+                val bandP = progressOf(w, letter)
+                WorkoutBandExtra(phaseOn(w, today), bandLifts.sumOf { minOf(setsDone(bandP, it), it.sets) }, bandLifts.sumOf { it.sets }, onChange = { switching = true })
+            }
+        } else null,
     ) {
         if (plansOf(w).isEmpty()) {
             item {
@@ -284,11 +299,6 @@ fun WorkoutScreen(d: AppData, snack: SnackbarHostState, request: String? = null,
             val phase = phaseOn(w, today)
             val name = planName(w, letter)
             val held = p.hold?.takeIf { next != Next.Done }
-            item {
-                val total = lifts.sumOf { it.sets }
-                val done = lifts.sumOf { minOf(setsDone(p, it), it.sets) }
-                WorkoutHeader(name, phase, done, total, onChange = { switching = true }, onEdit = { nav.push("plan/$letter") })
-            }
             item {
                 UpNext(
                     w, letter, next, anims, d.settings.timeSets, p, d.settings.sounds,
@@ -582,7 +592,7 @@ private fun UpNext(
         if (wasCounting && !counting && ((restEnd in 1..now) || (finEnd in 1..now))) Sounds.go()
         wasCounting = counting
     }
-    val on = MaterialTheme.colorScheme.onPrimaryContainer
+    val on = MaterialTheme.colorScheme.onSurface
     val anim = when (next) {
         is Next.WarmUp -> next.warm.anim
         is Next.Lifting -> next.lift.anim
@@ -604,9 +614,9 @@ private fun UpNext(
     val quiet = ButtonDefaults.textButtonColors(contentColor = on)
     // A lift gets the ring: one arc per set around the move, with whichever clock is running beside it.
     val ringMode = next is Next.Lifting && held == null
-    FitCard(color = MaterialTheme.colorScheme.primaryContainer) {
+    FitCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(if (resting) "REST" else if (readying) "GET READY" else if (countdown) "GO" else if (timing) "SET IN PROGRESS" else if (held != null) "DONE" else "UP NEXT", style = MaterialTheme.typography.titleSmall, color = on, modifier = Modifier.weight(1f))
+            Text(if (resting) "REST" else if (readying) "GET READY" else if (countdown) "GO" else if (timing) "SET IN PROGRESS" else if (held != null) "DONE" else "UP NEXT", style = MaterialTheme.typography.titleSmall.copy(letterSpacing = 1.sp), color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f))
             IconButton(onClick = onToggleSound, modifier = Modifier.size(40.dp)) {
                 Icon(if (soundOn) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff, contentDescription = if (soundOn) "Turn sounds off" else "Turn sounds on", tint = on)
             }
@@ -827,8 +837,8 @@ private fun UpNext(
  */
 @Composable
 fun SetRing(sets: Int, done: Int, current: Int, fill: Float, inner: Float?, anim: Anim?, size: Dp = 156.dp, filling: Boolean = false) {
-    val on = MaterialTheme.colorScheme.onPrimaryContainer
-    val accent = ringAccent()
+    val on = MaterialTheme.colorScheme.onSurface
+    val accent = MaterialTheme.colorScheme.primary
     Box(Modifier.size(size).semantics { contentDescription = "Set $current of $sets" }, contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
             val thin = 8.dp.toPx()
@@ -871,17 +881,6 @@ fun SetRing(sets: Int, done: Int, current: Int, fill: Float, inner: Float?, anim
     }
 }
 
-/** The ring's accent: whichever of the theme's colours stands out best on the card and from its text colour. */
-@Composable
-private fun ringAccent(): Color {
-    val cs = MaterialTheme.colorScheme
-    fun ratio(a: Color, b: Color): Float {
-        val x = a.luminance() + 0.05f
-        val y = b.luminance() + 0.05f
-        return maxOf(x, y) / minOf(x, y)
-    }
-    return listOf(cs.primary, cs.tertiary, cs.inversePrimary, cs.secondary).maxBy { minOf(ratio(it, cs.primaryContainer), ratio(it, cs.onPrimaryContainer) * 1.6f) }
-}
 
 /** What was just finished: the warm-up, one exercise, or a superset's exercises. */
 fun heldName(lifts: List<Lift>, id: String): String {

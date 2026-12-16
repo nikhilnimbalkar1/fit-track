@@ -1,5 +1,6 @@
 package app.fittrack.ui
 
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -108,7 +109,11 @@ import kotlin.math.min
 fun timeOf(t: Long): String = if (t <= 0) "" else DateTimeFormatter.ofPattern("h:mm a").format(Instant.ofEpochMilli(t).atZone(ZoneId.systemDefault()))
 
 @Composable
-fun FoodScreen(d: AppData, snack: SnackbarHostState, request: String?, onRequestHandled: () -> Unit) {
+fun FoodScreen(d: AppData, snack: SnackbarHostState, request: String?, onRequestHandled: () -> Unit) = Domain(Tab.Food) { FoodScreenIn(d, snack, request, onRequestHandled) }
+
+/** FoodScreen in its part's colour; [Domain] above sets it. */
+@Composable
+private fun FoodScreenIn(d: AppData, snack: SnackbarHostState, request: String?, onRequestHandled: () -> Unit) {
     val nav = LocalNav.current
     val openGoals = { nav.push("goals") }
     val ctx = LocalContext.current
@@ -157,14 +162,15 @@ fun FoodScreen(d: AppData, snack: SnackbarHostState, request: String?, onRequest
             )
         },
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 96.dp),
-    ) {
-        item {
+        // The day strip sits in the saffron band, under the title.
+        headerExtra = {
             val days = (13 downTo 0).map { Day.add(today, -it.toLong()) }
             DateStrip(days, day, today, onPick = { day = it }, badge = { x ->
                 val k = totals(dayLog(d, x).food).kcal
                 if (k > 0) (if (k >= 1000) dec2(Math.round(k / 100.0) / 10.0) + "k" else "$k") else null
             })
-        }
+        },
+    ) {
         item { Hero(t, tg, pl, burned(d, day)) }
         if (!pl.setup) {
             item {
@@ -233,7 +239,7 @@ fun FoodScreen(d: AppData, snack: SnackbarHostState, request: String?, onRequest
             title = { Text(e.name) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("${fmt(e.kcal)} kcal", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                    Text("${fmt(e.kcal)} kcal", style = MaterialTheme.typography.displaySmall.copy(fontSize = 28.sp, lineHeight = 36.sp), fontWeight = FontWeight.Bold)
                     Stats(listOfNotNull(e.p?.let { "$it g" to "protein" }, e.c?.let { "$it g" to "carbs" }, e.f?.let { "$it g" to "fat" }))
                     if (e.items.size > 1) e.items.forEach { i ->
                         Row(Modifier.fillMaxWidth()) {
@@ -275,10 +281,10 @@ private fun Hero(t: Totals, tg: Int, pl: Plan, burned: Int) {
     val left = tg - t.kcal
     val over = left < 0
     val c = MaterialTheme.colorScheme
-    FitCard(color = c.primaryContainer) {
+    FitCard {
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
             Box(Modifier.size(200.dp), contentAlignment = Alignment.Center) {
-                val track = c.onPrimaryContainer.copy(alpha = 0.14f)
+                val track = c.onSurface.copy(alpha = 0.08f)
                 val fill = if (over) c.error else c.primary
                 val share = if (tg > 0) min(1f, t.kcal.toFloat() / tg) else 0f
                 Canvas(Modifier.fillMaxSize()) {
@@ -289,9 +295,9 @@ private fun Hero(t: Totals, tg: Int, pl: Plan, burned: Int) {
                     if (share > 0f) drawArc(fill, -90f, 360f * share, false, topLeft = tl, size = sz, style = Stroke(stroke, cap = StrokeCap.Round))
                 }
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(fmt(abs(left)), style = MaterialTheme.typography.displayMedium, color = c.onPrimaryContainer)
-                    Text(if (over) "kcal over" else "kcal left", style = MaterialTheme.typography.titleSmall, color = c.onPrimaryContainer)
-                    Text("${fmt(t.kcal)} / ${fmt(tg)}", style = MaterialTheme.typography.bodySmall, color = c.onPrimaryContainer)
+                    Text(fmt(abs(left)), style = MaterialTheme.typography.displayMedium, color = c.onSurface)
+                    Text(if (over) "kcal over" else "kcal left", style = MaterialTheme.typography.titleSmall, color = c.onSurfaceVariant)
+                    Text("${fmt(t.kcal)} / ${fmt(tg)}", style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
                 }
             }
             Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -301,10 +307,10 @@ private fun Hero(t: Totals, tg: Int, pl: Plan, burned: Int) {
             }
             if (burned > 0) {
                 Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Filled.LocalFireDepartment, contentDescription = null, tint = c.onPrimaryContainer, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Filled.LocalFireDepartment, contentDescription = null, tint = c.primary, modifier = Modifier.size(18.dp))
                     Text(
                         " ${fmt(burned)} kcal burned",
-                        style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = c.onPrimaryContainer,
+                        style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = c.onSurface,
                     )
                 }
             }

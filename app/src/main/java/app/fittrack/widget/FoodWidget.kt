@@ -43,7 +43,7 @@ class FoodWidget : GlanceAppWidget() {
         Store.load(context)
         provideContent {
             val d by Store.data.collectAsState()
-            Themed(context, d) { d?.let { FoodBody(context, it) } }
+            Themed(context, d, app.fittrack.ui.Tab.Food) { d?.let { FoodBody(context, it) } }
         }
     }
 }

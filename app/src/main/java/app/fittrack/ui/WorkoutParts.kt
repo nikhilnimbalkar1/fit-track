@@ -1,5 +1,6 @@
 package app.fittrack.ui
 
+import androidx.compose.material3.ButtonDefaults
 import app.fittrack.system.Sounds
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -186,33 +187,30 @@ fun WarmupCard(moves: List<Warm>, p: Progress, anims: Map<String, Anim>, current
 }
 
 /** Today's workout name with a Change button, and one line of progress. */
+/** Under the workout's name in the band: how many sets are done, a lighter week, and Change. */
 @Composable
-fun WorkoutHeader(name: String, phase: Phase?, done: Int, total: Int, onChange: () -> Unit, onEdit: () -> Unit) {
+fun WorkoutBandExtra(phase: Phase?, done: Int, total: Int, onChange: () -> Unit) {
     val c = MaterialTheme.colorScheme
-    Column(Modifier.padding(horizontal = 4.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("TODAY", style = MaterialTheme.typography.labelLarge, color = c.primary)
-                Text(
-                    name, style = MaterialTheme.typography.headlineMedium, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClickLabel = "Edit $name", onClick = onEdit),
-                )
-            }
-            FilledTonalButton(onClick = onChange, modifier = Modifier.heightIn(min = 48.dp)) {
-                Icon(Icons.Filled.SwapVert, contentDescription = null, modifier = Modifier.size(20.dp))
-                Text(" Change")
-            }
-        }
-        Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+    val t = tabColors()
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text("$done / $total sets", style = MaterialTheme.typography.titleSmall, color = t.label)
             LinearProgressIndicator(
                 progress = { if (total == 0) 0f else done / total.toFloat() }, strokeCap = StrokeCap.Round, gapSize = 0.dp, drawStopIndicator = {},
-                modifier = Modifier.weight(1f).height(8.dp),
+                color = c.primary, trackColor = c.surfaceContainer.copy(alpha = 0.7f),
+                modifier = Modifier.padding(top = 8.dp).fillMaxWidth().height(8.dp),
             )
-            Text("$done / $total sets", style = MaterialTheme.typography.labelLarge, color = c.onSurfaceVariant, modifier = Modifier.padding(start = 12.dp))
         }
-        // Only a lighter week is worth a word: the numbers already show every other change.
-        if (phase?.deload == true) Box(Modifier.padding(top = 10.dp)) { Pill("Deload week", c.tertiaryContainer, c.onTertiaryContainer) }
+        FilledTonalButton(
+            onClick = onChange, modifier = Modifier.padding(start = 16.dp).heightIn(min = 48.dp),
+            colors = ButtonDefaults.filledTonalButtonColors(containerColor = c.surfaceContainer, contentColor = c.primary),
+        ) {
+            Icon(Icons.Filled.SwapVert, contentDescription = null, modifier = Modifier.size(20.dp))
+            Text(" Change")
+        }
     }
+    // Only a lighter week is worth a word: the numbers already show every other change.
+    if (phase?.deload == true) Box(Modifier.padding(top = 10.dp)) { Pill("Deload week", c.tertiaryContainer, c.onTertiaryContainer) }
 }
 
 /** Pick today's workout from the saved ones; the planned one is marked. */

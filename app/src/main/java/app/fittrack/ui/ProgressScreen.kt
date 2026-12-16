@@ -98,7 +98,11 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 
 @Composable
-fun ProgressScreen(d: AppData, snack: SnackbarHostState, start: String = "body") {
+fun ProgressScreen(d: AppData, snack: SnackbarHostState, start: String = "body") = Domain(Tab.Progress) { ProgressScreenIn(d, snack, start) }
+
+/** ProgressScreen in its part's colour; [Domain] above sets it. */
+@Composable
+private fun ProgressScreenIn(d: AppData, snack: SnackbarHostState, start: String) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val today = Day.today()
@@ -121,15 +125,21 @@ fun ProgressScreen(d: AppData, snack: SnackbarHostState, start: String = "body")
     val report = remember(d, today) { weekReport(d, weekStart(today), today) }
 
     var section by rememberSaveable { mutableStateOf(start) }
-    ScreenScaffold("Progress", onMenu = LocalNav.current.menu) {
-        item {
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                val opts = listOf("body" to "Body", "strength" to "Strength", "food" to "Food")
-                opts.forEachIndexed { i, (k, label) ->
-                    SegmentedButton(selected = section == k, onClick = { section = k }, shape = SegmentedButtonDefaults.itemShape(i, opts.size)) { Text(label) }
-                }
+    // The section switch sits in the lavender band, under the title: white for the one shown.
+    val band = tabColors()
+    ScreenScaffold("Progress", onMenu = LocalNav.current.menu, headerExtra = {
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+            val opts = listOf("body" to "Body", "strength" to "Strength", "food" to "Food")
+            val colors = SegmentedButtonDefaults.colors(
+                activeContainerColor = MaterialTheme.colorScheme.surfaceContainer, activeContentColor = MaterialTheme.colorScheme.primary,
+                activeBorderColor = band.onBand.copy(alpha = 0.18f), inactiveContainerColor = Color.Transparent,
+                inactiveContentColor = band.onBand, inactiveBorderColor = band.onBand.copy(alpha = 0.18f),
+            )
+            opts.forEachIndexed { i, (k, label) ->
+                SegmentedButton(selected = section == k, onClick = { section = k }, shape = SegmentedButtonDefaults.itemShape(i, opts.size), colors = colors) { Text(label) }
             }
         }
+    }) {
         when (section) {
             "body" -> {
                 item {
@@ -142,7 +152,7 @@ fun ProgressScreen(d: AppData, snack: SnackbarHostState, start: String = "body")
                 item {
                     FitCard {
                         Row(verticalAlignment = Alignment.Bottom) {
-                            Text("${pct.roundToInt()}%", style = MaterialTheme.typography.headlineMedium)
+                            Text("${pct.roundToInt()}%", style = MaterialTheme.typography.displaySmall.copy(fontSize = 28.sp, lineHeight = 36.sp))
                             Text("  to ${kg1(p.goalKg)} kg", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 4.dp))
                         }
                         LinearProgressIndicator(progress = { (pct / 100).toFloat() }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp).height(10.dp).clip(CircleShape), trackColor = MaterialTheme.colorScheme.surfaceContainerHighest, drawStopIndicator = {})

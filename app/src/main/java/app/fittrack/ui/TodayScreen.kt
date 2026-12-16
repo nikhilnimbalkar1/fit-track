@@ -1,5 +1,8 @@
 package app.fittrack.ui
 
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.ui.unit.sp
 import androidx.compose.material3.IconButton
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.automirrored.filled.DirectionsRun
@@ -94,39 +97,45 @@ import kotlin.math.max
 import kotlin.math.min
 
 @Composable
-fun TodayScreen(d: AppData, snack: SnackbarHostState) {
+fun TodayScreen(d: AppData, snack: SnackbarHostState) = Domain(Tab.Today) { TodayScreenIn(d, snack) }
+
+/** TodayScreen in its part's colour; [Domain] above sets it. */
+@Composable
+private fun TodayScreenIn(d: AppData, snack: SnackbarHostState) {
     val nav = LocalNav.current
     val today = Day.today()
     val first = d.profile.name.trim().substringBefore(' ')
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item {
-            Row(Modifier.fillMaxWidth().statusBarsPadding().padding(top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = nav.menu, modifier = Modifier.padding(end = 4.dp)) { Icon(Icons.Filled.Menu, contentDescription = "Open menu") }
-                Column(Modifier.weight(1f)) {
-                    Text(LocalDate.parse(today).format(DateTimeFormatter.ofPattern("EEEE, d MMMM", Locale.ENGLISH)).uppercase(Locale.ENGLISH), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                    Text(greeting() + if (first.isNotEmpty()) ", $first" else "", style = MaterialTheme.typography.headlineMedium, maxLines = 2)
+    val state = rememberLazyListState()
+    // Each card takes the colour of the part it belongs to: calories are Food's, the workout is Workout's.
+    Box(Modifier.fillMaxSize()) {
+        LazyColumn(Modifier.fillMaxSize(), state = state, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            item(key = "band") {
+                TabHeader(
+                    greeting() + if (first.isNotEmpty()) ", $first" else "", nav.menu, Modifier.bleed(16.dp).padding(bottom = 4.dp),
+                    label = LocalDate.parse(today).format(DateTimeFormatter.ofPattern("EEEE, d MMMM", Locale.ENGLISH)).uppercase(Locale.ENGLISH),
+                )
+            }
+            item { Domain(Tab.Food) { CaloriesCard(d, today) { nav.tab(TAB_FOOD) } } }
+            item {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Domain(Tab.Food) { QuickAction("Log food", Icons.Filled.Add, Modifier.weight(1f)) { nav.food(mealNow()) } }
+                    Domain(Tab.Food) { QuickAction("Photo", Icons.Filled.PhotoCamera, Modifier.weight(1f)) { nav.food("camera") } }
+                    Domain(Tab.Workout) { QuickAction("Activity", Icons.AutoMirrored.Filled.DirectionsRun, Modifier.weight(1f)) { nav.workout("activity") } }
+                    Domain(Tab.Progress) { QuickAction("Weigh in", Icons.Filled.MonitorWeight, Modifier.weight(1f)) { nav.tab(TAB_PROGRESS) } }
                 }
             }
-        }
-        item { CaloriesCard(d, today) { nav.tab(TAB_FOOD) } }
-        item {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                QuickAction("Log food", Icons.Filled.Add, Modifier.weight(1f)) { nav.food(mealNow()) }
-                QuickAction("Photo", Icons.Filled.PhotoCamera, Modifier.weight(1f)) { nav.food("camera") }
-                QuickAction("Activity", Icons.AutoMirrored.Filled.DirectionsRun, Modifier.weight(1f)) { nav.workout("activity") }
-                QuickAction("Weigh in", Icons.Filled.MonitorWeight, Modifier.weight(1f)) { nav.tab(TAB_PROGRESS) }
+            item { Domain(Tab.Workout) { WorkoutTodayCard(d, today) { nav.tab(TAB_WORKOUT) } } }
+            item {
+                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Domain(Tab.Food) { WaterTile(d, today, Modifier.weight(1f).fillMaxHeight()) }
+                    Domain(Tab.Progress) { WeightTile(d, today, Modifier.weight(1f).fillMaxHeight()) { nav.tab(TAB_PROGRESS) } }
+                }
             }
+            item { Domain(Tab.Progress) { StepsCard(d, today) } }
+            item { CoachCard(d, today) { nav.push("coach") } }
+            item { Domain(Tab.Food) { WeekCard(d, today, onReport = { nav.push("report") }) } }
         }
-        item { WorkoutTodayCard(d, today) { nav.tab(TAB_WORKOUT) } }
-        item {
-            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                WaterTile(d, today, Modifier.weight(1f).fillMaxHeight())
-                WeightTile(d, today, Modifier.weight(1f).fillMaxHeight()) { nav.tab(TAB_PROGRESS) }
-            }
-        }
-        item { StepsCard(d, today) }
-        item { CoachCard(d, today) { nav.push("coach") } }
-        item { WeekCard(d, today, onReport = { nav.push("report") }) }
+        StatusScrim(state)
     }
 }
 
@@ -135,7 +144,7 @@ fun TodayScreen(d: AppData, snack: SnackbarHostState) {
 fun CalorieRing(eaten: Int, target: Int, size: Dp, stroke: Dp, content: @Composable () -> Unit) {
     val c = MaterialTheme.colorScheme
     val over = eaten > target
-    val track = c.onPrimaryContainer.copy(alpha = 0.12f)
+    val track = c.onSurface.copy(alpha = 0.08f)
     val fill = if (over) c.error else c.primary
     val share = if (target > 0) min(1f, eaten.toFloat() / target) else 0f
     Box(Modifier.size(size), contentAlignment = Alignment.Center) {
@@ -158,13 +167,13 @@ private fun CaloriesCard(d: AppData, today: String, onClick: () -> Unit) {
     val t = totals(log.food)
     val tg = target(d, today, pl)
     val left = tg - t.kcal
-    val on = c.onPrimaryContainer
-    FitCard(onClick = onClick, color = c.primaryContainer) {
+    val on = c.onSurface
+    FitCard(onClick = onClick) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            CalorieRing(t.kcal, tg, 132.dp, 14.dp) {
+            CalorieRing(t.kcal, tg, 132.dp, 12.dp) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(fmt(abs(left)), style = MaterialTheme.typography.headlineLarge, color = on)
-                    Text(if (left < 0) "kcal over" else "kcal left", style = MaterialTheme.typography.labelMedium, color = on)
+                    Text(fmt(abs(left)), style = MaterialTheme.typography.displaySmall.copy(fontSize = 34.sp, lineHeight = 38.sp), color = on)
+                    Text(if (left < 0) "kcal over" else "kcal left", style = MaterialTheme.typography.labelMedium, color = c.onSurfaceVariant)
                 }
             }
             Spacer(Modifier.width(20.dp))
@@ -184,11 +193,12 @@ private fun CaloriesCard(d: AppData, today: String, onClick: () -> Unit) {
 
 @Composable
 private fun MiniStat(icon: ImageVector, label: String, value: String) {
-    val on = MaterialTheme.colorScheme.onPrimaryContainer
+    val c = MaterialTheme.colorScheme
+    val on = c.onSurface
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon, contentDescription = null, tint = on, modifier = Modifier.size(18.dp))
+        Icon(icon, contentDescription = null, tint = c.primary, modifier = Modifier.size(18.dp))
         Column(Modifier.padding(start = 8.dp)) {
-            Text(label, style = MaterialTheme.typography.labelMedium, color = on.copy(alpha = 0.8f))
+            Text(label, style = MaterialTheme.typography.labelMedium, color = c.onSurfaceVariant)
             Text(value, style = MaterialTheme.typography.titleMedium, color = on)
         }
     }
@@ -196,7 +206,7 @@ private fun MiniStat(icon: ImageVector, label: String, value: String) {
 
 @Composable
 private fun QuickAction(label: String, icon: ImageVector, modifier: Modifier, onClick: () -> Unit) {
-    Surface(onClick = onClick, modifier = modifier, shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+    Surface(onClick = onClick, modifier = modifier, shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
         Column(Modifier.padding(vertical = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp))
             Text(label, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 6.dp), maxLines = 1)
@@ -270,7 +280,7 @@ private fun WaterTile(d: AppData, today: String, modifier: Modifier) {
             Text(" Water", style = MaterialTheme.typography.labelLarge, color = c.onSurfaceVariant, modifier = Modifier.weight(1f))
         }
         Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.Bottom) {
-            Text("$n", style = MaterialTheme.typography.headlineSmall)
+            Text("$n", style = MaterialTheme.typography.titleLarge.copy(fontSize = 24.sp, lineHeight = 32.sp))
             Text(" / $goal", style = MaterialTheme.typography.titleMedium, color = c.onSurfaceVariant, modifier = Modifier.weight(1f).padding(bottom = 2.dp))
             FilledTonalIconButton(onClick = { scope.launch { Store.update(ctx) { addWater(it, today, 1) } } }, modifier = Modifier.size(48.dp)) {
                 Icon(Icons.Filled.Add, contentDescription = "Add a glass of water")
@@ -292,7 +302,7 @@ private fun WeightTile(d: AppData, today: String, modifier: Modifier, onClick: (
             Icon(Icons.Filled.MonitorWeight, contentDescription = null, tint = c.primary, modifier = Modifier.size(18.dp))
             Text(" Weight", style = MaterialTheme.typography.labelLarge, color = c.onSurfaceVariant)
         }
-        Text(tr.lastOrNull()?.let { "${kg1(Math.round(it.kg * 10) / 10.0)} kg" } ?: "–", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(top = 6.dp))
+        Text(tr.lastOrNull()?.let { "${kg1(Math.round(it.kg * 10) / 10.0)} kg" } ?: "–", style = MaterialTheme.typography.titleLarge.copy(fontSize = 24.sp, lineHeight = 32.sp), modifier = Modifier.padding(top = 6.dp))
         Text(
             rate?.let { (if (it > 0.005) "+" else if (it < -0.005) "−" else "±") + dec2(Math.round(abs(it) * 100) / 100.0) + " kg a week" } ?: "",
             style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant, modifier = Modifier.padding(top = 10.dp),

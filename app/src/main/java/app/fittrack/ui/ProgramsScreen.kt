@@ -117,7 +117,11 @@ fun DayChips(days: List<Int>, onChange: (List<Int>) -> Unit, enabled: Boolean = 
 
 /** "programs": every ready-made plan, by what it needs. Choosing one replaces the workouts; the history stays. */
 @Composable
-fun ProgramsScreen(d: AppData, snack: SnackbarHostState) {
+fun ProgramsScreen(d: AppData, snack: SnackbarHostState) = Domain(Tab.Workout) { ProgramsScreenIn(d, snack) }
+
+/** ProgramsScreen in its part's colour; [Domain] above sets it. */
+@Composable
+private fun ProgramsScreenIn(d: AppData, snack: SnackbarHostState) {
     val ctx = LocalContext.current
     val nav = LocalNav.current
     var kit by rememberSaveable { mutableStateOf("db") }

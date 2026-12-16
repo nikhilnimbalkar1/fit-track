@@ -4,9 +4,8 @@ import app.fittrack.data.AppData
 import app.fittrack.data.finishWorkout
 import app.fittrack.data.liftsOf
 import app.fittrack.system.Barcodes
-import app.fittrack.ui.THEMES
-import app.fittrack.ui.pureBlack
-import app.fittrack.ui.seedScheme
+import app.fittrack.ui.Paper
+import app.fittrack.ui.Tab
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import kotlinx.serialization.json.Json
@@ -76,18 +75,26 @@ class MigrationTest {
     }
 
     @Test
-    fun themesAreReadable() {
-        for (t in THEMES.filter { it.seed != null }) for (dark in listOf(false, true)) {
-            val s = seedScheme(t.seed!!, dark)
-            val where = "${t.name} ${if (dark) "dark" else "light"}"
+    fun paperIsReadable() {
+        for (dark in listOf(false, true)) for (tab in Tab.entries) {
+            val s = Paper.scheme(dark, tab)
+            val t = Paper.colors(tab, dark)
+            val where = "$tab ${if (dark) "dark" else "light"}"
             assertTrue(where, contrast(s.onPrimary, s.primary) >= 4.5)
             assertTrue(where, contrast(s.onPrimaryContainer, s.primaryContainer) >= 4.5)
             assertTrue(where, contrast(s.onSurface, s.surface) >= 7)
             assertTrue(where, contrast(s.onSurfaceVariant, s.surfaceContainer) >= 4.5)
+            assertTrue(where, contrast(s.onSurfaceVariant, s.surface) >= 4.5)
             assertTrue(where, contrast(s.onTertiaryContainer, s.tertiaryContainer) >= 4.5)
+            // Accent text, rings and bars on cards and on the page.
+            assertTrue(where, contrast(s.primary, s.surfaceContainer) >= 4.5)
+            assertTrue(where, contrast(s.primary, s.surface) >= 4.5)
+            // The header band: its title, small caps and icons.
+            assertTrue(where, contrast(t.onBand, t.band) >= 7)
+            assertTrue(where, contrast(t.label, t.band) >= 4.5)
             assertEquals(where, dark, s.surface.luminance() < 0.2f)
         }
-        val black = seedScheme(0xFFFF6B1A, true).pureBlack()
+        val black = Paper.scheme(true, Tab.Today, black = true)
         assertEquals(Color.Black, black.surface)
         assertTrue(contrast(black.onSurface, black.surface) >= 7)
     }

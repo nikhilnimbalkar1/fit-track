@@ -44,7 +44,11 @@ private val EAT_BACK = listOf(0.0 to "Don't add", 0.5 to "Add half", 1.0 to "Add
 /** "Profile and goals": who you are and what you're aiming for; the daily target follows from it. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun GoalsScreen(d: AppData, snack: SnackbarHostState) {
+fun GoalsScreen(d: AppData, snack: SnackbarHostState) = Domain(Tab.Progress) { GoalsScreenIn(d, snack) }
+
+/** GoalsScreen in its part's colour; [Domain] above sets it. */
+@Composable
+private fun GoalsScreenIn(d: AppData, snack: SnackbarHostState) {
     val ctx = LocalContext.current
     val nav = LocalNav.current
     val p = d.profile

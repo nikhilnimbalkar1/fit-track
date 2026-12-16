@@ -55,7 +55,7 @@ class WorkoutWidget : GlanceAppWidget() {
         Store.load(context)
         provideContent {
             val d by Store.data.collectAsState()
-            Themed(context, d) { d?.let { WorkoutBody(context, it) } }
+            Themed(context, d, app.fittrack.ui.Tab.Workout) { d?.let { WorkoutBody(context, it) } }
         }
     }
 }

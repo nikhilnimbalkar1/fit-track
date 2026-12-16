@@ -74,6 +74,12 @@ data class Anim(
     val pair: Boolean = false,
     /** Body parts lit as the working muscles: chest, front_delt, triceps, biceps, forearms, abs, lats, lower_back, traps, quads, hamstrings, glutes, calves. */
     val lit: Set<String> = emptySet(),
+    /**
+     * For a ping-pong: share of the rep spent going from the first pose to the last, and whether that way is the lift
+     * (null when neither way is: a stretch or a hold). The lift is quick and the lowering slow, as in real training.
+     */
+    val out: Float = 0.5f,
+    val outIsLift: Boolean? = null,
 )
 
 /** The library's muscle names, as the body parts the figure lights up. */
@@ -98,19 +104,19 @@ object Anims {
     /** Motions, then equipment variants: a variant names its "base" motion and changes only what's in the hands. */
     fun parse(text: String): Map<String, Anim> {
         val objs = Json.parseToJsonElement(text).jsonArray.map { it.jsonObject }
-        val base = objs.filter { it["base"] == null }.associate { o -> o["key"]!!.jsonPrimitive.content to parseOne(o) }
+        val base = objs.filter { it["base"] == null }.associate { o -> o["key"]!!.jsonPrimitive.content to withTempo(parseOne(o)) }
         val out = LinkedHashMap(base)
         for (o in objs) {
             val b = o["base"]?.jsonPrimitive?.content ?: continue
             val m = base[b] ?: continue
-            out[o["key"]!!.jsonPrimitive.content] = m.copy(
+            out[o["key"]!!.jsonPrimitive.content] = withTempo(m.copy(
                 key = o["key"]!!.jsonPrimitive.content,
                 eq = o["eq"]?.jsonPrimitive?.content ?: m.eq,
                 anchor = pt(o, "anchor"),
                 anchor2 = pt(o, "anchor2"),
                 pair = o["pair"]?.jsonPrimitive?.boolean ?: false,
                 lit = lit(o) ?: m.lit,
-            )
+            ))
         }
         return out
     }
@@ -177,9 +183,41 @@ private fun smoother(t: Float) = t * t * t * (t * (t * 6 - 15) + 10)
 
 private const val HOLD = 0.12f
 
+/** Share of a rep for the lift; the lowering takes the rest, so it's about twice as slow. */
+private const val LIFT_SHARE = 0.36f
+
 /**
- * The pose at [u] (0..1) of one repetition. Ping-pong pauses briefly at each end, then eases smoothly across;
- * cycles run at an even speed.
+ * Works out which way the move lifts: the hands, shoulders, hips and feet rising (in a curl, a squat, a pull-up),
+ * or for a cable or band the hands moving away from where it's anchored. A move that barely rises or falls either
+ * way, such as a stretch or a hold, keeps an even pace.
+ */
+fun withTempo(a: Anim): Anim {
+    if (a.loop != "pingpong" || a.frames.size < 2 || a.key.startsWith("stretch")) return a
+    val first = skeleton(a, a.frames.first())
+    val last = skeleton(a, a.frames.last())
+    val anchor = a.anchor
+    val rise: Float = if (anchor != null && a.eq in setOf("cable", "band", "rope", "strap")) {
+        // Away from the anchor is the work.
+        fun reach(k: Skeleton) = hypot(k.x(Skeleton.W1) - anchor.first, k.y(Skeleton.W1) - anchor.second)
+        reach(last) - reach(first)
+    } else {
+        val joints = listOf(Skeleton.W1, Skeleton.W2, Skeleton.SH, Skeleton.HIP, Skeleton.A1, Skeleton.A2)
+        val weights = if (a.eq == "none") listOf(1f, 1f, 1.5f, 1.5f, 1f, 1f) else listOf(2.5f, 2.5f, 1f, 1f, 0.5f, 0.5f)
+        // Screen y grows downward, so rising is first minus last.
+        joints.indices.sumOf { i -> ((first.y(joints[i]) - last.y(joints[i])) * weights[i]).toDouble() }.toFloat() / weights.sum()
+    }
+    if (abs(rise) < 2.5f) return a
+    val lift = rise > 0
+    return a.copy(out = if (lift) LIFT_SHARE else 1 - LIFT_SHARE, outIsLift = lift)
+}
+
+/** Where [u] falls in a ping-pong: going out (true) or coming back, and how far through that half (0..1). */
+private fun halfOf(a: Anim, w: Float): Pair<Boolean, Float> =
+    if (w < a.out) true to w / a.out else false to (1 - (w - a.out) / (1 - a.out))
+
+/**
+ * The pose at [u] (0..1) of one repetition. Ping-pong pauses briefly at each end, then eases across: quickly on the
+ * lift, slowly on the way back down. Cycles run at an even speed.
  */
 fun poseAt(a: Anim, u: Float): Pose {
     val fr = a.frames
@@ -190,11 +228,28 @@ fun poseAt(a: Anim, u: Float): Pose {
         val i = floor(pos).toInt().coerceIn(0, fr.size - 1)
         return fr[i].mix(fr[(i + 1) % fr.size], pos - i)
     }
-    val half = if (w < 0.5f) w * 2 else (1 - w) * 2
+    val half = halfOf(a, w).second
     val h = ((half - HOLD) / (1 - 2 * HOLD)).coerceIn(0f, 1f)
     val pos = smoother(h) * (fr.size - 1)
     val i = floor(pos).toInt().coerceIn(0, fr.size - 2)
     return fr[i].mix(fr[i + 1], pos - i)
+}
+
+/**
+ * How hard the working muscles are working at [u], 0..1, for how brightly they glow: most on the lift, still a lot
+ * at the bottom and on the way down, least resting at the top. Steady for cycles and stretches.
+ */
+fun effortAt(a: Anim, u: Float): Float {
+    val lift = a.outIsLift ?: return 0.7f
+    if (a.loop != "pingpong") return 0.7f
+    val w = u - floor(u)
+    val (going, t) = halfOf(a, w)
+    // t runs 0 at the first pose to 1 at the last, both ways.
+    val lifting = going == lift
+    // t is 0 at the first pose and 1 at the last; the lift ends at the top.
+    val towardTop = if (lift) t else 1 - t
+    val low = 1 - towardTop
+    return if (lifting) 0.3f + 0.7f * low else 0.3f + 0.55f * low
 }
 
 private fun dir(deg: Float): Pair<Float, Float> {

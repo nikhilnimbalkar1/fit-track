@@ -55,7 +55,7 @@ The look is "Paper": a warm off-white page, Newsreader serif titles and Instrume
 - **12-week program**: Foundation (weeks 1–3), deload (4), Build with an extra set on the main lifts (5–7), deload (8), Strength with 6–8 reps (9–11), deload (12), then it repeats. It can be switched off.
 - **Rest and finisher timers that ring with the screen off** (exact alarms plus a countdown notification).
 - **Exercise library**: 887 exercises from free-exercise-db, filtered by your gear and muscle group. You can swap a plan lift for another exercise.
-- **Animations for every exercise**: all 887 library exercises have a solid, shaded figure with the working muscles lit in orange. They're built from 178 movement patterns (squats, hinges, presses, rows, pulldowns, curls, core, Olympic lifts, cardio, stretches, foam rolling) and 163 equipment variants (dumbbell, barbell, EZ bar, kettlebell, cable or band to its anchor, machine, medicine ball, plate, ab wheel, stone). Motion pauses briefly at each end and eases in between.
+- **Animations for every exercise**: all 887 library exercises have a shaped figure (a head in profile, arms and legs with their muscle bellies, shoes, lit softly from the top left) on hex dumbbells, padded benches and the rest of their equipment. They're built from 178 movement patterns (squats, hinges, presses, rows, pulldowns, curls, core, Olympic lifts, cardio, stretches, foam rolling) and 163 equipment variants (dumbbell, barbell, EZ bar, kettlebell, cable or band to its anchor, machine, medicine ball, plate, ab wheel, stone). Each rep has a real rhythm: quick on the lift and about twice as slow on the way down (the engine works out which way lifts from how the load rises, or for a cable, from moving away from its pulley), with a pause at each end. The working muscles glow in their own shape, brightest while they push; the helping muscles glow faintly.
 
 **Food**
 - An offline food list of 385 Indian and everyday foods with portions, regional dishes included (neer dosa, sol kadhi, zunka, bombil fry, Kerala parotta, machher jhol, thalis). "2 rotis, dal and a bowl of curd" is read locally, with no AI needed.
@@ -81,7 +81,7 @@ Requirements: JDK 17+ and the Android SDK (platform 35, build-tools 35).
 ```
 ./gradlew assembleRelease      # app/build/outputs/apk/release/app-release.apk
 tools/release.sh app/build/outputs/apk/release/app-release.apk notes.md   # the build and notes into dist/ for download
-./gradlew testDebugUnitTest    # 156 tests, including screen renders into app/build/shots
+./gradlew testDebugUnitTest    # 157 tests, including screen renders into app/build/shots
 ```
 
 To sign a release that installs over an existing copy, put the original `fittrack.jks` in `app/` and its password in `~/.gradle/gradle.properties` as `fittrack.keyPassword=…` (or the `FITTRACK_KEY_PASSWORD` environment variable). Neither is in git. Without them, the release is signed with the debug key, which can't update an app signed with the original key.

@@ -333,19 +333,19 @@ class ScreensTest {
     @Test
     fun animationSheet() {
         val anims = runBlocking { Anims.load(rule.activity) }.values.filter { "@" !in it.key }
-        val cell = 100
+        val cell = 200
         val cols = 3
         val img = ImageBitmap(cell * cols * 2, cell * ((anims.size + 1) / 2))
         val canvas = androidx.compose.ui.graphics.Canvas(img)
         val colors = app.fittrack.anim.animColorsFor(Color.White, Color(0xFF22222E), Color(0xFF55556A))
         canvas.drawRect(0f, 0f, img.width.toFloat(), img.height.toFloat(), androidx.compose.ui.graphics.Paint().apply { color = Color.White })
         anims.forEachIndexed { i, a ->
-            listOf(0f, 0.25f, 0.5f).forEachIndexed { k, u ->
+            listOf(0f, a.out * 0.5f, a.out).forEachIndexed { k, u ->
                 val x = ((i % 2) * cols + k) * cell
                 val y = (i / 2) * cell
                 canvas.save()
                 canvas.translate(x.toFloat(), y.toFloat())
-                CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, canvas, Size(cell.toFloat(), cell.toFloat())) { drawAnim(a, poseAt(a, u), colors) }
+                CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, canvas, Size(cell.toFloat(), cell.toFloat())) { drawAnim(a, poseAt(a, u), colors, effort = app.fittrack.anim.effortAt(a, u)) }
                 canvas.restore()
             }
         }

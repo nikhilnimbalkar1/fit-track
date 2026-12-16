@@ -533,11 +533,15 @@ fun sessionStats(s: Session): List<Pair<String, String>> =
     listOfNotNull("${s.minutes}" to "min", "${s.sets}" to "sets", if (s.rounds > 0) "${s.rounds}" to "rounds" else null)
 
 @Composable
-fun AnimBox(anim: Anim?, modifier: Modifier = Modifier, still: Float? = null, background: Color = MaterialTheme.colorScheme.surfaceContainerLowest, interactive: Boolean = true, lit: Set<String>? = null) {
+fun AnimBox(anim: Anim?, modifier: Modifier = Modifier, still: Float? = null, background: Color = MaterialTheme.colorScheme.surfaceContainerLowest, interactive: Boolean = true, lit: Set<String>? = null, faint: Set<String> = emptySet()) {
     Box(modifier.clip(RoundedCornerShape(16.dp)).background(background)) {
-        if (anim != null) ExerciseAnimation(anim, background, Modifier.fillMaxSize().padding(4.dp), still = still, interactive = interactive, lit = lit)
+        if (anim != null) ExerciseAnimation(anim, background, Modifier.fillMaxSize().padding(4.dp), still = still, interactive = interactive, lit = lit, faint = faint)
     }
 }
+
+/** The muscles that help in exercise [id] (its secondary muscles), to glow softly beside the main ones. */
+fun helpersOf(id: String?): Set<String> =
+    id?.let { x -> app.fittrack.data.ExerciseDb.cached()?.firstOrNull { it.id == x }?.sm }?.let { app.fittrack.anim.litFor(it) }.orEmpty()
 
 @Composable
 private fun UpNext(
@@ -639,7 +643,7 @@ private fun UpNext(
                 else -> null
             }
             Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                SetRing(lift.sets, done = setNo - 1, current = setNo, fill = fill, inner = inner, anim = anim, filling = countdown && !readying)
+                SetRing(lift.sets, done = setNo - 1, current = setNo, fill = fill, inner = inner, anim = anim, filling = countdown && !readying, faint = helpersOf(exId))
                 Spacer(Modifier.width(16.dp))
                 Column(Modifier.weight(1f)) {
                     val big = MaterialTheme.typography.displayMedium.copy(fontFeatureSettings = "tnum")
@@ -834,7 +838,7 @@ private fun UpNext(
  * ring inside that empties as a rest or a get-ready counts down.
  */
 @Composable
-fun SetRing(sets: Int, done: Int, current: Int, fill: Float, inner: Float?, anim: Anim?, size: Dp = 156.dp, filling: Boolean = false) {
+fun SetRing(sets: Int, done: Int, current: Int, fill: Float, inner: Float?, anim: Anim?, size: Dp = 156.dp, filling: Boolean = false, faint: Set<String> = emptySet()) {
     val on = MaterialTheme.colorScheme.onSurface
     val accent = MaterialTheme.colorScheme.primary
     Box(Modifier.size(size).semantics { contentDescription = "Set $current of $sets" }, contentAlignment = Alignment.Center) {
@@ -875,7 +879,7 @@ fun SetRing(sets: Int, done: Int, current: Int, fill: Float, inner: Float?, anim
                 if (inner > 0f) drawArc(accent, -90f, 360f * inner, false, Offset(center.x - ri, center.y - ri), Size(2 * ri, 2 * ri), style = Stroke(w, cap = StrokeCap.Round))
             }
         }
-        if (anim != null) AnimBox(anim, Modifier.size(size - 56.dp).clip(CircleShape), interactive = false)
+        if (anim != null) AnimBox(anim, Modifier.size(size - 56.dp).clip(CircleShape), interactive = false, faint = faint)
     }
 }
 

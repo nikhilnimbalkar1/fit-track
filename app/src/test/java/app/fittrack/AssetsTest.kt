@@ -113,10 +113,36 @@ class AssetsTest {
         for (a in anims.values) {
             assertTrue(a.key, a.frames[0].v.contentEquals(poseAt(a, 0f).v))
             if (a.loop == "pingpong") {
-                val mid = poseAt(a, 0.5f).v
+                // The turn comes after the lift (quick) or the lowering (slow), whichever goes first.
+                val mid = poseAt(a, a.out).v
                 a.frames.last().v.forEachIndexed { i, x -> assertEquals(a.key, x, mid[i], 1e-3f) }
             }
             assertTrue(a.key, a.period in 0.5f..5f)
+        }
+    }
+
+    @Test
+    fun liftsAreQuickAndLoweringIsSlow() {
+        fun lifts(key: String) = anims.getValue(key).outIsLift
+        // Away from the first pose: lowering in a press or squat, lifting in a curl or pull-up.
+        assertEquals(false, lifts("bench_press"))
+        assertEquals(false, lifts("bodyweight_squat"))
+        assertEquals(false, lifts("back_squat@bb"))
+        assertEquals(true, lifts("biceps_curl"))
+        assertEquals(true, lifts("lateral_raise"))
+        assertEquals(true, lifts("calf_raise"))
+        // Cables: pulling away from the pulley is the work, whichever way it points.
+        assertEquals(true, lifts("lat_pulldown@cable"))
+        assertEquals(true, lifts("triceps_pushdown@cable"))
+        assertEquals(true, lifts("seated_row@cable"))
+        // Holds and stretches keep an even pace.
+        assertEquals(null, lifts("stretch_toe_touch"))
+        for (a in anims.values) if (a.outIsLift != null) {
+            val liftShare = if (a.outIsLift == true) a.out else 1 - a.out
+            assertTrue(a.key, liftShare < 0.45f)
+            // The muscles work harder lifting than lowering through the same point.
+            val (up, down) = if (a.outIsLift == true) 0.25f * a.out to a.out + 0.75f * (1 - a.out) else a.out + 0.25f * (1 - a.out) to 0.75f * a.out
+            assertTrue(a.key, app.fittrack.anim.effortAt(a, up) > app.fittrack.anim.effortAt(a, down))
         }
     }
 

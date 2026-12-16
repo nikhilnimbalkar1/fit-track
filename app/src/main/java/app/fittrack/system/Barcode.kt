@@ -83,7 +83,7 @@ object Barcodes {
         try {
             conn.connectTimeout = 15_000
             conn.readTimeout = 20_000
-            conn.setRequestProperty("User-Agent", "FitTrack/2.3 (Android; personal food log)")
+            conn.setRequestProperty("User-Agent", "FitTrack/2.4 (Android; personal food log)")
             val status = conn.responseCode
             if (status == 404) return@withContext null
             if (status !in 200..299) throw IOException("HTTP $status")

@@ -172,7 +172,7 @@ private fun LibraryScreenIn(d: AppData, snack: SnackbarHostState, mode: List<Str
             ) {
                 val a = e.a?.let { anims[it] }
                 if (a != null) {
-                    AnimBox(a, Modifier.size(56.dp), background = c.surfaceContainerHighest, interactive = false, lit = litFor(e.pm))
+                    AnimBox(a, Modifier.size(56.dp), background = c.surfaceContainerHighest, interactive = false, lit = litFor(e.pm), faint = litFor(e.sm))
                 } else {
                     Box(Modifier.size(56.dp).clip(RoundedCornerShape(16.dp)).background(c.surfaceContainerHighest), contentAlignment = Alignment.Center) {
                         Icon(Icons.Filled.FitnessCenter, contentDescription = null, tint = c.onSurfaceVariant, modifier = Modifier.size(22.dp))
@@ -236,7 +236,7 @@ private fun ExerciseScreenIn(d: AppData, snack: SnackbarHostState, id: String, m
         val a = e.a?.let { anims[it] }
         if (a != null) {
             item {
-                AnimBox(a, Modifier.fillMaxWidth().heightIn(max = 320.dp).aspectRatio(1.2f), background = MaterialTheme.colorScheme.surfaceContainer, lit = litFor(e.pm))
+                AnimBox(a, Modifier.fillMaxWidth().heightIn(max = 320.dp).aspectRatio(1.2f), background = MaterialTheme.colorScheme.surfaceContainer, lit = litFor(e.pm), faint = litFor(e.sm))
             }
         }
         item {

@@ -319,7 +319,8 @@ class ScreensTest {
 
     // Sheets and dialogs open in windows of their own: their pictures aren't taken, but their text is checked.
     @Test fun foodSheet() = shot("50-food-sheet") { app.fittrack.ui.FoodSheet(sample(), today, "lunch", kotlinx.coroutines.MainScope(), SnackbarHostState()) {} }
-    @Test fun activitySheet() = shot("51-activity-sheet") { app.fittrack.ui.ActivitySheet(sample(), today, kotlinx.coroutines.MainScope(), SnackbarHostState()) {} }
+    @Test fun activityPage() = shot("51-activity") { app.fittrack.ui.ActivityScreen(sample(), SnackbarHostState()) }
+    @Test fun activityPageDark() = shot("68-activity-dark", Settings(mode = "dark")) { app.fittrack.ui.ActivityScreen(sample().copy(days = emptyMap()), SnackbarHostState()) }
     @Test fun activityDialog() = shot("52-activity-dialog") { app.fittrack.ui.ActivityDialog(sample().days.getValue(today).act.first(), {}, {}, {}) }
     @Test fun setDialog() = shot("54-set-dialog") { app.fittrack.ui.SetDialog("Set 2", SetLog(10, 12.0), 1.0, {}, {}, {}) }
     @Test fun daySheet() = shot("56-day-sheet") { app.fittrack.ui.DaySheet(2, app.fittrack.data.plansOf(planned().workout), null, {}) {} }

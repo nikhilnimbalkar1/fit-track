@@ -201,12 +201,11 @@ private fun WorkoutScreenIn(d: AppData, snack: SnackbarHostState, request: Strin
     var editing by remember { mutableStateOf<Pair<Lift, Int>?>(null) }
     var sessionDetail by remember { mutableStateOf<Session?>(null) }
     var liftEdit by remember { mutableStateOf<Pair<String, Lift>?>(null) }
-    var activitySheet by remember { mutableStateOf(false) }
     var actDetail by remember { mutableStateOf<Activity?>(null) }
     var switching by remember { mutableStateOf(false) }
     var opened by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(request) {
-        if (request == "activity") activitySheet = true
+        if (request == "activity") nav.push("activity")
         if (request != null) onRequestHandled()
     }
     var askedNotify by remember { mutableStateOf(false) }
@@ -421,7 +420,7 @@ private fun WorkoutScreenIn(d: AppData, snack: SnackbarHostState, request: Strin
         }
         val acts = d.days[today]?.act.orEmpty()
         item { Header("Activity", action = acts.takeIf { it.isNotEmpty() }?.let { "${fmt(it.sumOf { a -> a.kcal })} kcal" }) }
-        item { ActivityCard(acts, onOpen = { actDetail = it }, onAdd = { activitySheet = true }) }
+        item { ActivityCard(acts, onOpen = { actDetail = it }, onAdd = { nav.push("activity") }) }
         val recent = w.sessions.takeLast(3).reversed()
         if (recent.isNotEmpty()) {
             item { Header("Recent workouts") }
@@ -462,7 +461,6 @@ private fun WorkoutScreenIn(d: AppData, snack: SnackbarHostState, request: Strin
             onExtra = { by -> changeW { extraSet(it, l0, openLift.id, by, today) } },
         )
     }
-    if (activitySheet) ActivitySheet(d, today, nav.scope, snack, onClose = { activitySheet = false })
     actDetail?.let { a ->
         ActivityDialog(
             a, onDismiss = { actDetail = null },

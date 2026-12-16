@@ -129,6 +129,31 @@ class FlowsTest {
     private fun seen(text: String) = rule.onAllNodes(hasText(text), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
 
     @Test
+    fun anActivityIsLoggedFromTodayInThreeTaps() {
+        seed(AppData(setupDone = true, profile = Profile(name = "Sam Rao", startKg = 80.0), settings = Settings(sounds = false)))
+        show { App(MutableStateFlow(null)) }
+        // Today has three quick buttons now: no Photo, since Log food opens the camera choice itself.
+        assertTrue(!seen("Photo"))
+        tap("Activity")
+        repeat(60) { rule.mainClock.advanceTimeByFrame() }
+        settle()
+        assertTrue(seen("Log activity"))
+        tap("Run")
+        rule.onNodeWithContentDescription("More minutes").performClick()
+        settle()
+        // The log button is pinned under the page, outside the scrolling list.
+        rule.onNodeWithText("Log 35 min run").performClick()
+        settle()
+        repeat(60) { rule.mainClock.advanceTimeByFrame() }
+        waitFor("the run") { d -> d.days[Day.today()]?.act?.any { it.type == "run" && it.min == 35 } == true }
+        val run = saved().days.getValue(Day.today()).act.single()
+        assertEquals("Run", run.name)
+        assertEquals(app.fittrack.data.metKcal("run", "mod", 35, 80.0), run.kcal)
+        // Back on Today, where it started.
+        assertTrue(seen("Weigh in"))
+    }
+
+    @Test
     fun theSideMenuOpensThePagesThatAreNotTabs() {
         seed(AppData(setupDone = true, profile = Profile(name = "Sam Rao"), settings = Settings(sounds = false)))
         show { App(MutableStateFlow(null)) }

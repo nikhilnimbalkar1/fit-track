@@ -119,8 +119,7 @@ private fun TodayScreenIn(d: AppData, snack: SnackbarHostState) {
             item {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Domain(Tab.Food) { QuickAction("Log food", Icons.Filled.Add, Modifier.weight(1f)) { nav.food(mealNow()) } }
-                    Domain(Tab.Food) { QuickAction("Photo", Icons.Filled.PhotoCamera, Modifier.weight(1f)) { nav.food("camera") } }
-                    Domain(Tab.Workout) { QuickAction("Activity", Icons.AutoMirrored.Filled.DirectionsRun, Modifier.weight(1f)) { nav.workout("activity") } }
+                    Domain(Tab.Workout) { QuickAction("Activity", Icons.AutoMirrored.Filled.DirectionsRun, Modifier.weight(1f)) { nav.push("activity") } }
                     Domain(Tab.Progress) { QuickAction("Weigh in", Icons.Filled.MonitorWeight, Modifier.weight(1f)) { nav.tab(TAB_PROGRESS) } }
                 }
             }

@@ -130,7 +130,7 @@ class Nav(
     val tab: (Int) -> Unit,
     /** Opens the Food tab with its add sheet: "food", "camera", or a meal key. */
     val food: (String) -> Unit,
-    /** Opens the Workout tab; "activity" also opens the sheet for logging an activity. */
+    /** Opens the Workout tab; "activity" also opens the page for logging an activity. */
     val workout: (String) -> Unit,
     /** Work that should finish even when the screen that started it closes (such as a snackbar after going back). */
     val scope: CoroutineScope,
@@ -336,6 +336,7 @@ private fun Route(r: String, d: AppData, snack: SnackbarHostState) {
         "ex" -> ExerciseScreen(d, snack, id = parts.getOrElse(1) { "" }, mode = parts.drop(2))
         "report" -> ReportScreen(d, parts.getOrNull(1))
         "settings" -> SettingsScreen(d, snack, section = parts.getOrNull(1))
+        "activity" -> ActivityScreen(d, snack)
         else -> Text("Not found")
     }
 }

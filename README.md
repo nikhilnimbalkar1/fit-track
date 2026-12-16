@@ -2,12 +2,16 @@
 
 A personal Android app for a dumbbell-and-bench workout plan and a calorie tracker, with two home-screen widgets. Everything is stored on the phone; nothing is sent anywhere except photos or text you explicitly ask Gemini to estimate (with your own API key) and barcodes looked up on Open Food Facts.
 
+## Download
+
+The newest APK is always at **[releases/latest/download/FitTrack.apk](https://github.com/nikhilnimbalkar1/fit-track/releases/latest/download/FitTrack.apk)**. Every version, with what changed, is on the [Releases](https://github.com/nikhilnimbalkar1/fit-track/releases) page. Each one installs over the last and keeps your data.
+
 ## Layout
 
 Four tabs, as in current Android fitness apps:
-- **Today**: a home screen of cards: calories left, quick actions (log food, photo, activity, weigh in), today's workout with the next move, water, weight trend, the coach's tip and the last 7 days.
-- **Workout**, **Food** and **Progress**: each with a large title that collapses as you scroll and a date strip to move between days. Progress is split into Body, Strength and Food.
-- Food and training stay apart: the Food tab only logs food; walks, runs and other activities are logged on the Workout tab, in their own section and sheet.
+- **Today**: a home screen of cards: calories left, quick actions (log food, activity, weigh in), today's workout with the next move, water, steps, weight trend, the coach's tip and the last 7 days.
+- **Workout**, **Food** and **Progress**: each opens with a header band in its own colour. Food's band holds a date strip to move between days; Progress is split into Body, Strength and Food.
+- Food and training stay apart: the Food tab only logs food; walks, runs and other activities have their own **Log activity** page (from Today's Activity button or the Workout tab): pick what you did from a grid, set the minutes and effort with buttons, see the calories as you go, or log a recent one again in one tap.
 
 Every tab and page remembers its scroll position and choices, so going back or switching tabs lands where you were.
 
@@ -74,7 +78,8 @@ Requirements: JDK 17+ and the Android SDK (platform 35, build-tools 35).
 
 ```
 ./gradlew assembleRelease      # app/build/outputs/apk/release/app-release.apk
-./gradlew testDebugUnitTest    # 154 tests, including screen renders into app/build/shots
+tools/release.sh 2.3 app/build/outputs/apk/release/app-release.apk notes.md   # a GitHub release with the APK
+./gradlew testDebugUnitTest    # 156 tests, including screen renders into app/build/shots
 ```
 
 To sign a release that installs over an existing copy, put the original `fittrack.jks` in `app/` and its password in `~/.gradle/gradle.properties` as `fittrack.keyPassword=…` (or the `FITTRACK_KEY_PASSWORD` environment variable). Neither is in git. Without them, the release is signed with the debug key, which can't update an app signed with the original key.

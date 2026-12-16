@@ -177,7 +177,7 @@ private fun SettingsHome(d: AppData) {
                     )
                 }
                 row { ListRow(it, "AI assistant", if (d.apiKey.isNotBlank()) "Gemini key saved · ${d.model}" else "Add a Gemini key for photos and tips", icon = Icons.Filled.AutoAwesome, iconTint = c.onPrimaryContainer, iconBg = c.primaryContainer, onClick = { nav.push("settings/ai") }) }
-                row { ListRow(it, "About", "Version 1.7 · data sources", icon = Icons.Filled.Info, onClick = { nav.push("settings/about") }) }
+                row { ListRow(it, "About", "Version 1.8 · data sources", icon = Icons.Filled.Info, onClick = { nav.push("settings/about") }) }
             }
         }
         item {
@@ -622,7 +622,7 @@ private fun AboutPage() {
             Column(Modifier.fillMaxWidth().padding(vertical = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 IconBadge(Icons.Filled.FitnessCenter, size = 72.dp)
                 Text("FitTrack", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(top = 12.dp))
-                Text("Version 1.7 · your data stays on this phone", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Version 1.8 · your data stays on this phone", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         item {

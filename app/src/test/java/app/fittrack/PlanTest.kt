@@ -240,6 +240,20 @@ class PlanTest {
     }
 
     @Test
+    fun timedMovesGetReadyThenCountDown() {
+        val plank = focusOn(noProgram, "A", "core_a2", today)
+        val w = startTimedSet(plank.copy(restEnd = 9_000L), 30, now = 1_000L)
+        assertNull(w.restEnd)
+        assertTrue(countdownOn(w))
+        assertEquals(1_000L + GET_READY * 1000L, w.setStart)
+        assertEquals(w.setStart!! + 30_000L, w.setEnd)
+        // Logging the set ends the countdown, and an ordinary set clears it.
+        val logged = tick(w, "A", today, SetLog(30, 0.0, sec = 30), now = w.setEnd!!)
+        assertFalse(countdownOn(logged))
+        assertFalse(countdownOn(startSet(w)))
+    }
+
+    @Test
     fun startingASetEndsTheRest() {
         val w = noProgram.copy(restEnd = 5_000L, restLabel = "Bench, set 2")
         val started = startSet(w, now = 1_000L)

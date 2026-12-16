@@ -16,6 +16,7 @@ import app.fittrack.ACTION_WORKOUT
 object Timers {
     const val REST = 101
     const val FINISHER = 102
+    const val SET = 103
     private const val EXTRA_KIND = "kind"
     private const val EXTRA_TITLE = "title"
     private const val EXTRA_TEXT = "text"

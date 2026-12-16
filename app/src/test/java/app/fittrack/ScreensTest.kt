@@ -239,6 +239,16 @@ class ScreensTest {
     @Test fun workoutHeldRest() = shot("42-workout-held-rest", Settings(theme = "forest", mode = "dark")) {
         val d = sample(); WorkoutScreen(d.copy(workout = held(d).copy(restEnd = now + 60_000, restLabel = "Flat bench press")), SnackbarHostState())
     }
+    @Test fun workoutCountdown() = shot("48-workout-countdown", Settings(theme = "ocean")) {
+        val d = sample()
+        val w = app.fittrack.data.focusOn(app.fittrack.data.applyProgram(d.workout, "bw", null), "A", "t_bwa_plank", today)
+        WorkoutScreen(d.copy(workout = app.fittrack.data.startTimedSet(w, 45, now - 17_000)), SnackbarHostState())
+    }
+    @Test fun workoutGetReady() = shot("49-workout-get-ready", Settings(mode = "dark")) {
+        val d = sample()
+        val w = app.fittrack.data.applyProgram(d.workout, "hiit", null)
+        WorkoutScreen(d.copy(workout = app.fittrack.data.startTimedSet(app.fittrack.data.focusOn(w, "A", "t_hia_jumpsquat", today), 40, now - 2_000)), SnackbarHostState())
+    }
     @Test fun programs() = shot("43-programs") { app.fittrack.ui.ProgramsScreen(sample(), SnackbarHostState()) }
     @Test fun programDetails() = shot("44-program-details") {
         val p = app.fittrack.data.PROGRAMS.first { it.key == "split" }

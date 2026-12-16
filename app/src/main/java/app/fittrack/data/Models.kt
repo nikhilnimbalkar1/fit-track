@@ -162,6 +162,8 @@ data class WorkoutState(
     val step: Double = 1.0,
     /** When the set now under way was started, for its time. */
     val setStart: Long? = null,
+    /** For a timed move (a plank, a HIIT move): when its countdown ends. [setStart] is then when it begins, after a short get-ready. */
+    val setEnd: Long? = null,
     /** The person's saved workouts; null until they edit one (then A and B are copied in from the built-in plan). */
     val plans: List<WorkoutPlan>? = null,
     /** Follow [schedule] by weekday instead of rotating through the workouts every day. */

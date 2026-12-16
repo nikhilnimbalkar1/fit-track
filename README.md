@@ -27,6 +27,7 @@ Headings use Plus Jakarta Sans (SIL Open Font License, see `licenses/`).
   - Every dumbbell workout ends with a two-move core superset. Any single workout can also be added to your own plan from New workout.
 - **A pause between exercises**: when an exercise (or a whole superset, or the warm-up) is done, Up next says so and shows what's next with a Start button, or "Rest first". Nothing starts on its own. The widget does the same.
 - **Bodyweight-friendly**: moves with no weight hide the kg stepper, and timed moves (planks, HIIT) count seconds in fives.
+- **Countdown for timed moves**: "Start 30 s" gives 5 seconds to get into position (3-2-1 beeps), then counts down with a progress bar and logs the set by itself at zero, with an alert if the screen is off. "Done early" logs the time you managed.
 - **Your own workouts**: start from the built-in A and B (warm-up, supersets/tri-sets, 8-minute finisher), then rename them, add new ones, add, remove, reorder or swap exercises, and set sets, reps and rest for each. Warm-up and finisher are per workout.
 - **Plan**: either rotate through the workouts every day, or fix them to weekdays (Mon Upper body, Wed Lower body, the rest rest days).
 - **Any workout, any day**: tap Change to do another workout today, even on a rest day or after finishing one; the plan carries on the next day.
@@ -34,7 +35,7 @@ Headings use Plus Jakarta Sans (SIL Open Font License, see `licenses/`).
 - **One more set**: add an extra set to any exercise for today only, without changing the plan.
 - **Supersets you define**: in a workout's editor, "Superset with…" joins an exercise to the one below it (two make a superset, three a tri-set). They're done back to back, one set of each in turn, and the rest comes after the round.
 - **Warm-up per workout**: each workout has its own warm-up moves (pick from animated moves or type your own, set the amount, reorder), or none.
-- **One clock at a time**: starting a set ends any rest that's still counting down.
+- **One clock at a time**: starting a set or a countdown ends any rest that's still counting down.
 - **Sounds**: clicks, a soft tick each second while a timer runs, 3-2-1 beeps and a chime per set. A speaker button in Up next mutes them; Settings has separate switches for sounds and ticking.
 - The warm-up folds into one card once done; every row's thumbnail plays its animation. The finisher (timer, rounds) runs in the Up next card.
 - Log reps and kg for every set. The next set is prefilled from your last set, or from the same set last time.

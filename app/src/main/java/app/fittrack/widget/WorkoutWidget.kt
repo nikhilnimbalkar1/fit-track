@@ -70,6 +70,7 @@ class DoneSetAction : ActionCallback {
         val before = Store.load(context).workout
         val letter = todayLetter(before, today) ?: return
         val n = nextUp(before, letter, today)
+        Timers.cancel(context, Timers.SET)
         val after = Store.update(context) { d -> d.copy(workout = tick(d.workout, letter, today)) }.workout
         // The last set of an exercise: the workout waits for the person to start the next one, with no rest timer.
         if (n is Next.Lifting && progressOf(after, letter).hold == null) {

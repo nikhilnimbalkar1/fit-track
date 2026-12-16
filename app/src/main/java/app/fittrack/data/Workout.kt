@@ -348,7 +348,19 @@ private fun Progress.doneTo(w: WorkoutState, letter: String, lift: Lift, k: Int,
 fun setSeconds(w: WorkoutState, now: Long): Int? = w.setStart?.let { ((now - it) / 1000).toInt() }?.takeIf { it in 1..900 }
 
 /** Starts timing a set. Only one clock runs at a time, so any rest still counting down ends here. */
-fun startSet(w: WorkoutState, now: Long = System.currentTimeMillis()): WorkoutState = w.copy(setStart = now, restEnd = null)
+fun startSet(w: WorkoutState, now: Long = System.currentTimeMillis()): WorkoutState = w.copy(setStart = now, setEnd = null, restEnd = null)
+
+/** Seconds to get into position before a timed move's countdown starts. */
+const val GET_READY = 5
+
+/** Starts a timed move: [GET_READY] seconds to get set, then a countdown of [seconds]. Any rest ends here. */
+fun startTimedSet(w: WorkoutState, seconds: Int, now: Long = System.currentTimeMillis()): WorkoutState {
+    val start = now + GET_READY * 1000L
+    return w.copy(setStart = start, setEnd = start + seconds.coerceIn(1, 3600) * 1000L, restEnd = null)
+}
+
+/** The countdown of a timed move, if one is running. */
+fun countdownOn(w: WorkoutState): Boolean = w.setStart != null && w.setEnd != null
 
 /** Ticks off whatever is next: a warm-up move, a set (with its reps, kg and time), or the finisher. */
 /**
@@ -362,7 +374,7 @@ fun tick(w: WorkoutState, letter: String, today: String, log: SetLog? = null, no
         is Next.Lifting -> {
             val base = log ?: defaultSet(w, letter, n.lift, n.setNo).copy(sec = null)
             val timed = if (base.sec == null) base.copy(sec = setSeconds(w, now)) else base
-            withProgress(w, letter, today) { it.doneTo(w, letter, n.lift, n.setNo, timed).copy(hold = null) }.copy(setStart = null)
+            withProgress(w, letter, today) { it.doneTo(w, letter, n.lift, n.setNo, timed).copy(hold = null) }.copy(setStart = null, setEnd = null)
         }
         is Next.Fin -> withProgress(w, letter, today) { it.copy(fin = true, hold = null) }
         Next.Done -> return w

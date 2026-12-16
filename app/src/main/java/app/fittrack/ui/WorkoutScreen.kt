@@ -74,6 +74,7 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedCard
@@ -224,11 +225,22 @@ fun WorkoutScreen(d: AppData, snack: SnackbarHostState, request: String? = null,
         Timers.cancel(ctx, Timers.REST)
         scope.launch { Store.update(ctx) { it.copy(workout = it.workout.copy(restEnd = null)) } }
     }
+    /** A timed move: a few seconds to get ready, then a countdown that rings when it's over, even with the screen off. */
+    fun startTimed(secs: Int, name: String, first: (WorkoutState) -> WorkoutState = { it }) {
+        askNotifications()
+        Timers.cancel(ctx, Timers.REST)
+        val now = System.currentTimeMillis()
+        Timers.start(ctx, Timers.SET, now + (GET_READY + secs) * 1000L, name, "Time's up", "$name: $secs seconds done")
+        changeW { startTimedSet(first(it), secs, now) }
+    }
     /** Makes [id] the move to do now and scrolls up to the "Up next" card. */
     fun doNow(l: String, id: String) {
         changeW { focusOn(it, l, id, today) }
         scope.launch { list.animateScrollToItem(0) }
     }
+
+    // Skipping, choosing another exercise or finishing during a timed move stops its alarm too.
+    LaunchedEffect(w.setStart) { if (w.setStart == null) Timers.cancel(ctx, Timers.SET) }
 
     ScreenScaffold(
         "Workout",
@@ -280,6 +292,7 @@ fun WorkoutScreen(d: AppData, snack: SnackbarHostState, request: String? = null,
                         scope.launch { snack.showSnackbar(if (v) "Sounds on" else "Sounds off") }
                     },
                     onDone = { log ->
+                        Timers.cancel(ctx, Timers.SET)
                         Sounds.done()
                         val after = tick(w, letter, today, log)
                         val label = nextLabel(nextUp(after, letter, today))
@@ -292,11 +305,18 @@ fun WorkoutScreen(d: AppData, snack: SnackbarHostState, request: String? = null,
                     },
                     onResume = {
                         Timers.cancel(ctx, Timers.REST)
-                        val timeIt = d.settings.timeSets && next is Next.Lifting
-                        if (timeIt) askNotifications()
-                        changeW { resume(it, letter, today).let { r -> if (timeIt) startSet(r.copy(restEnd = null)) else r.copy(restEnd = null) } }
+                        val lift = (next as? Next.Lifting)?.lift
+                        if (lift != null && isTimed(lift.reps)) {
+                            // A timed move starts its get-ready countdown straight away.
+                            startTimed(defaultSet(w, letter, lift, (next as Next.Lifting).setNo).reps, lift.name) { resume(it, letter, today) }
+                        } else {
+                            val timeIt = d.settings.timeSets && lift != null
+                            if (timeIt) askNotifications()
+                            changeW { resume(it, letter, today).let { r -> if (timeIt) startSet(r.copy(restEnd = null)) else r.copy(restEnd = null) } }
+                        }
                         scope.launch { list.animateScrollToItem(0) }
                     },
+                    onStartTimed = { secs -> startTimed(secs, (next as? Next.Lifting)?.lift?.name ?: "Timed set") },
                     onRestFirst = { secs -> startRest(secs, nextLabel(next)) },
                     onSkip = { changeW("Skipped") { skip(it, letter, today) } },
                     onFinish = { confirmFinish = letter },
@@ -304,7 +324,7 @@ fun WorkoutScreen(d: AppData, snack: SnackbarHostState, request: String? = null,
                     onStopRest = { stopRest() },
                     onHowTo = { id -> nav.push("ex/$id") },
                     onStartSet = { askNotifications(); Timers.cancel(ctx, Timers.REST); changeW { startSet(it) } },
-                    onCancelSet = { changeW { it.copy(setStart = null) } },
+                    onCancelSet = { Timers.cancel(ctx, Timers.SET); changeW { it.copy(setStart = null, setEnd = null) } },
                     onStartFinisher = { f ->
                         val end = System.currentTimeMillis() + f.minutes * 60_000L
                         askNotifications()
@@ -496,7 +516,7 @@ fun AnimBox(anim: Anim?, modifier: Modifier = Modifier, still: Float? = null, ba
 @Composable
 private fun UpNext(
     w: WorkoutState, letter: String, next: Next, anims: Map<String, Anim>, timeSets: Boolean, p: Progress, soundOn: Boolean,
-    held: String?, restFirst: Int, onToggleSound: () -> Unit, onResume: () -> Unit, onRestFirst: (Int) -> Unit,
+    held: String?, restFirst: Int, onToggleSound: () -> Unit, onResume: () -> Unit, onRestFirst: (Int) -> Unit, onStartTimed: (Int) -> Unit,
     onDone: (SetLog?) -> Unit, onSkip: () -> Unit, onFinish: () -> Unit, onMoreRest: () -> Unit, onStopRest: () -> Unit, onHowTo: (String) -> Unit,
     onStartSet: () -> Unit, onCancelSet: () -> Unit, onStartFinisher: (Finisher) -> Unit, onStopFinisher: () -> Unit, onRounds: (Int) -> Unit,
 ) {
@@ -513,11 +533,29 @@ private fun UpNext(
     }
     val resting = restEnd > now
     val timing = setStart != null && next is Next.Lifting
+    // A timed move's countdown: GET_READY seconds to get set, then the time counting down to zero.
+    val setEnd = w.setEnd
+    val countdown = timing && setEnd != null
+    val readying = countdown && now < setStart!!
+    val readyLeft = if (readying) ((setStart!! - now + 999) / 1000).toInt() else 0
+    val holdLeft = if (countdown && !readying) ((setEnd!! - now + 999) / 1000).toInt().coerceAtLeast(0) else 0
+    val elapsed = if (countdown && !readying) ((now - setStart!!) / 1000).toInt().coerceAtLeast(1) else 0
+    val timedMove = next is Next.Lifting && isTimed(next.lift.reps)
     // One sound per second of whichever clock is running: ticks, then 3-2-1 beeps and a rising "go" when a countdown ends.
     val restLeft = if (resting) ((restEnd - now + 999) / 1000).toInt() else 0
     LaunchedEffect(restLeft) { if (restLeft in 1..3) Sounds.beep() else if (restLeft > 3) Sounds.tick() }
     val setSec = if (timing) ((now - setStart!!) / 1000).toInt() else 0
-    LaunchedEffect(setSec) { if (setSec > 0) Sounds.tick() }
+    LaunchedEffect(setSec) { if (setSec > 0 && !countdown) Sounds.tick() }
+    LaunchedEffect(readyLeft) { if (readyLeft in 1..3) Sounds.beep() }
+    var wasReadying by remember { mutableStateOf(readying) }
+    LaunchedEffect(readying) {
+        if (wasReadying && !readying && countdown) Sounds.go()
+        wasReadying = readying
+    }
+    LaunchedEffect(holdLeft) { if (countdown && !readying) { if (holdLeft in 1..3) Sounds.beep() else if (holdLeft > 3) Sounds.tick() } }
+    // When the countdown reaches zero the set logs itself with its full time.
+    val ended = countdown && now >= setEnd!!
+
     val finLeft = if (finEnd > now) ((finEnd - now + 999) / 1000).toInt() else 0
     LaunchedEffect(finLeft) { if (finLeft in 1..3) Sounds.beep() else if (finLeft > 3) Sounds.tick() }
     var wasCounting by remember { mutableStateOf(resting || finLeft > 0) }
@@ -539,10 +577,16 @@ private fun UpNext(
         else -> null
     }
     var log by remember(next) { mutableStateOf((next as? Next.Lifting)?.let { defaultSet(w, letter, it.lift, it.setNo) }) }
+    LaunchedEffect(setEnd, ended) {
+        if (ended) {
+            val secs = ((setEnd!! - setStart!!) / 1000).toInt()
+            onDone(log?.copy(reps = secs, sec = secs))
+        }
+    }
     val quiet = ButtonDefaults.textButtonColors(contentColor = on)
     FitCard(color = MaterialTheme.colorScheme.primaryContainer) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(if (resting) "REST" else if (timing) "SET IN PROGRESS" else if (held != null) "DONE" else "UP NEXT", style = MaterialTheme.typography.titleSmall, color = on, modifier = Modifier.weight(1f))
+            Text(if (resting) "REST" else if (readying) "GET READY" else if (countdown) "GO" else if (timing) "SET IN PROGRESS" else if (held != null) "DONE" else "UP NEXT", style = MaterialTheme.typography.titleSmall, color = on, modifier = Modifier.weight(1f))
             IconButton(onClick = onToggleSound, modifier = Modifier.size(40.dp)) {
                 Icon(if (soundOn) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff, contentDescription = if (soundOn) "Turn sounds off" else "Turn sounds on", tint = on)
             }
@@ -555,6 +599,16 @@ private fun UpNext(
             }
             Spacer(Modifier.height(16.dp))
             Text("THEN", style = MaterialTheme.typography.titleSmall, color = on)
+        } else if (countdown) {
+            Text(if (readying) "$readyLeft" else clock(setEnd!! - now), style = MaterialTheme.typography.displayLarge.copy(fontSize = 80.sp, lineHeight = 84.sp), color = on)
+            val total = (setEnd!! - setStart!!).coerceAtLeast(1)
+            LinearProgressIndicator(
+                progress = { if (readying) 0f else ((now - setStart).toFloat() / total).coerceIn(0f, 1f) },
+                modifier = Modifier.fillMaxWidth().padding(top = 4.dp).height(8.dp).clip(RoundedCornerShape(4.dp)),
+                color = on, trackColor = on.copy(alpha = 0.2f), drawStopIndicator = {},
+            )
+            Text(if (readying) "Get into position" else "Keep going", style = MaterialTheme.typography.titleMedium, color = on, modifier = Modifier.padding(top = 8.dp))
+            Spacer(Modifier.height(16.dp))
         } else if (held != null) {
             // The exercise is finished: say so, show what's next, and wait for the person to start it.
             Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -579,7 +633,7 @@ private fun UpNext(
                 Text(title, style = MaterialTheme.typography.headlineMedium, color = on)
                 Text(sub, style = MaterialTheme.typography.titleMedium, color = on, modifier = Modifier.padding(top = 2.dp))
                 if (note.isNotEmpty() && !resting) Text(note, style = MaterialTheme.typography.bodyMedium, color = on, modifier = Modifier.padding(top = 6.dp))
-                if (exId != null && !resting) {
+                if (exId != null && !resting && !countdown) {
                     OutlinedButton(
                         onClick = { onHowTo(exId) }, modifier = Modifier.padding(top = 10.dp).heightIn(min = 44.dp),
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = on), border = BorderStroke(1.dp, on.copy(alpha = 0.5f)),
@@ -592,7 +646,7 @@ private fun UpNext(
             }
             if (anim != null && next !is Next.Fin) {
                 Spacer(Modifier.width(12.dp))
-                AnimBox(anim, Modifier.size(if (resting || held != null) 88.dp else 112.dp), interactive = false)
+                AnimBox(anim, Modifier.size(if (resting || held != null || countdown) 88.dp else 112.dp), interactive = false)
             }
         }
         val l = log
@@ -601,7 +655,7 @@ private fun UpNext(
                 // Timed moves count seconds in fives; bodyweight moves have no weight to step.
                 val timed = isTimed(next.lift.reps)
                 val by = if (timed) 5 else 1
-                BigStepper(if (timed) "Seconds" else "Reps", "${l.reps}", { log = l.copy(reps = (l.reps - by).coerceAtLeast(1)) }, { log = l.copy(reps = (l.reps + by).coerceAtMost(if (timed) 600 else 99)) }, minusEnabled = l.reps > 1)
+                if (!countdown) BigStepper(if (timed) "Seconds" else "Reps", "${l.reps}", { log = l.copy(reps = (l.reps - by).coerceAtLeast(1)) }, { log = l.copy(reps = (l.reps + by).coerceAtMost(if (timed) 600 else 99)) }, minusEnabled = l.reps > 1)
                 if (!isBodyweight(next.lift) || l.kg > 0) BigStepper("kg", kg1(l.kg), { log = l.copy(kg = roundKg((l.kg - w.step).coerceAtLeast(0.0))) }, { log = l.copy(kg = roundKg(l.kg + w.step)) }, minusEnabled = l.kg > 0)
             }
         }
@@ -631,7 +685,7 @@ private fun UpNext(
             if (!running && w.finisherEnd == null) BigButton("Start ${f.minutes}:00 timer", { onStartFinisher(f) }, icon = Icons.Filled.Timer)
             else BigButton("Mark done", { onDone(null) }, icon = Icons.Filled.Check)
         }
-        if (timing && setStart != null) {
+        if (timing && setStart != null && !countdown) {
             Row(Modifier.fillMaxWidth().padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Filled.Timer, contentDescription = null, tint = on, modifier = Modifier.size(28.dp))
                 Text(clock(now - setStart), style = MaterialTheme.typography.displayMedium, color = on, modifier = Modifier.padding(start = 8.dp).weight(1f))
@@ -654,7 +708,12 @@ private fun UpNext(
             Spacer(Modifier.height(16.dp))
             when {
                 next == Next.Done -> BigButton("Finish workout", onFinish, icon = Icons.Filled.Check)
+                next is Next.Lifting && countdown -> BigButton(
+                    if (readying) "Get ready…" else "Done early · $elapsed s", { onDone(log?.copy(reps = elapsed, sec = elapsed)) },
+                    icon = Icons.Filled.Check, enabled = !readying,
+                )
                 next is Next.Lifting && timing -> BigButton("Done · log set", { onDone(log) }, icon = Icons.Filled.Check)
+                next is Next.Lifting && timedMove -> BigButton("Start ${log?.reps ?: 30} s", { onStartTimed(log?.reps ?: 30) }, icon = Icons.Filled.Timer)
                 next is Next.Lifting && timeSets -> BigButton("Start set", onStartSet, icon = Icons.Filled.PlayArrow)
                 next is Next.Lifting -> BigButton("Log set", { onDone(log) }, icon = Icons.Filled.Check)
                 next is Next.Fin -> {}
@@ -665,7 +724,7 @@ private fun UpNext(
             Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                 when {
                     next is Next.Lifting && timing -> TextButton(onClick = onCancelSet, colors = quiet, modifier = Modifier.heightIn(min = 48.dp)) { Text("Stop timer", style = MaterialTheme.typography.titleSmall) }
-                    next is Next.Lifting && timeSets -> TextButton(onClick = { onDone(log) }, colors = quiet, modifier = Modifier.heightIn(min = 48.dp)) { Text("Log without timing", style = MaterialTheme.typography.titleSmall) }
+                    next is Next.Lifting && (timeSets || timedMove) -> TextButton(onClick = { onDone(log) }, colors = quiet, modifier = Modifier.heightIn(min = 48.dp)) { Text("Log without timing", style = MaterialTheme.typography.titleSmall) }
                     next is Next.Fin && w.finisherEnd == null -> TextButton(onClick = { onDone(null) }, colors = quiet, modifier = Modifier.heightIn(min = 48.dp)) { Text("Mark done", style = MaterialTheme.typography.titleSmall) }
                     else -> Spacer(Modifier.width(1.dp))
                 }

@@ -1,5 +1,12 @@
 package app.fittrack
 
+import app.fittrack.data.Profile
+import kotlinx.coroutines.flow.MutableStateFlow
+import app.fittrack.ui.App
+import androidx.compose.ui.test.assertIsNotDisplayed
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.activity.ComponentActivity
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
@@ -120,6 +127,44 @@ class FlowsTest {
     }
 
     private fun seen(text: String) = rule.onAllNodes(hasText(text), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+
+    @Test
+    fun theSideMenuOpensThePagesThatAreNotTabs() {
+        seed(AppData(setupDone = true, profile = Profile(name = "Sam Rao"), settings = Settings(sounds = false)))
+        show { App(MutableStateFlow(null)) }
+        fun openMenu() {
+            rule.onAllNodesWithContentDescription("Open menu").onFirst().performClick()
+            repeat(60) { rule.mainClock.advanceTimeByFrame() }
+            settle()
+        }
+        // The profile picture is gone from the tabs: the menu holds the profile and everything else.
+        openMenu()
+        rule.onNodeWithText("Exercise library").assertIsDisplayed()
+        rule.onNodeWithText("Backup and restore").assertIsDisplayed()
+        rule.onNodeWithText("Exercise library").performClick()
+        repeat(60) { rule.mainClock.advanceTimeByFrame() }
+        settle()
+        rule.onNodeWithContentDescription("Back").assertIsDisplayed()
+        rule.onNodeWithText("Exercise library").assertIsNotDisplayed()
+        // Back returns to the tab, and the menu opens from there again.
+        rule.onNodeWithContentDescription("Back").performClick()
+        repeat(60) { rule.mainClock.advanceTimeByFrame() }
+        settle()
+        openMenu()
+        rule.onNodeWithText("Settings").assertIsDisplayed()
+        rule.onNodeWithText("Settings").performClick()
+        repeat(60) { rule.mainClock.advanceTimeByFrame() }
+        settle()
+        assertTrue(seen("Appearance"))
+        // The other tabs have the menu button too.
+        rule.onNodeWithContentDescription("Back").performClick()
+        repeat(60) { rule.mainClock.advanceTimeByFrame() }
+        settle()
+        rule.onNodeWithText("Food").performClick()
+        settle()
+        openMenu()
+        rule.onNodeWithText("Sam Rao").assertIsDisplayed()
+    }
 
     @Test
     fun anExerciseEndsThenTheNextWaitsForStart() {

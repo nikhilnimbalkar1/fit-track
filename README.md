@@ -11,7 +11,7 @@ Four tabs, as in current Android fitness apps:
 
 Every tab and page remembers its scroll position and choices, so going back or switching tabs lands where you were.
 
-Your avatar at the top right opens **Profile**: your stats, body and goals, personal bests, and links to everything else. **Settings** is split into sections (Appearance, Notifications, Workouts, Food and water, Backup and restore, AI assistant, About), each on its own page.
+A **side menu** (☰ at the top left of every tab, or swipe in from the left edge) holds everything that isn't a tab: Profile, Plan, Coach, Weekly report, Exercise library, Settings, Backup and restore, and About. **Profile** shows your stats, body and goals, and personal bests. **Settings** is split into sections (Appearance, Notifications, Workouts, Food and water, Backup and restore, AI assistant, About), each on its own page.
 
 Headings use Plus Jakarta Sans (SIL Open Font License, see `licenses/`).
 
@@ -39,6 +39,7 @@ Headings use Plus Jakarta Sans (SIL Open Font License, see `licenses/`).
 - **One clock at a time**: starting a set or a countdown ends any rest that's still counting down.
 - **Sounds**: clicks, a soft tick each second while a timer runs, 3-2-1 beeps and a chime per set. A speaker button in Up next mutes them; Settings has separate switches for sounds and ticking.
 - The warm-up folds into one card once done; every row's thumbnail plays its animation. The finisher (timer, rounds) runs in the Up next card.
+- **Set ring**: Up next shows the lift's sets as a ring of arcs around its animation (done, now, still to do), with the set number and the set to beat beside it. During a rest the clock sits beside the ring and a thin inner ring empties as it counts down (+30 s keeps it in step); a timed move fills the current arc as it runs, after an inner get-ready ring; the set stopwatch shows beside the ring too.
 - Log reps and kg for every set. The next set is prefilled from your last set, or from the same set last time.
 - **Set timer**: start a stopwatch for each set; set times feed "average set time" per lift and "time under work" per workout in Progress.
 - **Big controls**: 56 dp steppers and 64 dp buttons in the "Up next" card, made to hit mid-set.
@@ -51,13 +52,15 @@ Headings use Plus Jakarta Sans (SIL Open Font License, see `licenses/`).
 - **Animations for every exercise**: all 887 library exercises have a solid, shaded figure with the working muscles lit in orange. They're built from 178 movement patterns (squats, hinges, presses, rows, pulldowns, curls, core, Olympic lifts, cardio, stretches, foam rolling) and 163 equipment variants (dumbbell, barbell, EZ bar, kettlebell, cable or band to its anchor, machine, medicine ball, plate, ab wheel, stone). Motion pauses briefly at each end and eases in between.
 
 **Food**
-- An offline food list of 240 Indian and everyday foods with portions. "2 rotis, dal and a bowl of curd" is read locally, with no AI needed.
+- An offline food list of 385 Indian and everyday foods with portions, regional dishes included (neer dosa, sol kadhi, zunka, bombil fry, Kerala parotta, machher jhol, thalis). "2 rotis, dal and a bowl of curd" is read locally, with no AI needed.
 - Voice input, barcode scanning (Google code scanner + Open Food Facts), saved meals, and Favourites: only foods you star.
 - Gemini photo and text estimates for anything else, using your own key. Speed setting: Fast (default) asks the model to think as little as possible (thinkingLevel minimal, or a budget of 0 on Gemini 2.5; it steps down automatically if a model refuses), Fastest tries the Lite model first, Thorough leaves thinking alone. Photos go up at 1024 px. When Google answers 503 (overloaded) or 429 (out of quota), the app retries with growing waits, then tries a backup model, then other Flash models the key can use (found with models.list).
 - Water tracker.
 
 **Progress**
 - Trend weight (an exponential moving average that smooths out water swings) with kg per week.
+- **Muscle map**: front and back figures shaded by how many sets each muscle got this week or last (secondary muscles count half), with the set counts beside them.
+- **Steps**: the phone's own step counter (no Google Fit needed), checked every 15 minutes in the background. A Today card shows steps against your goal, Progress shows the last 7 days, and steps over 5,000 a day can be added to calories burned (Settings → Workouts → Steps).
 - A weekly report with food, training, new bests, body trend and two plain tips for next week.
 
 **Everywhere**
@@ -71,7 +74,7 @@ Requirements: JDK 17+ and the Android SDK (platform 35, build-tools 35).
 
 ```
 ./gradlew assembleRelease      # app/build/outputs/apk/release/app-release.apk
-./gradlew testDebugUnitTest    # 139 tests, including screen renders into app/build/shots
+./gradlew testDebugUnitTest    # 154 tests, including screen renders into app/build/shots
 ```
 
 To sign a release that installs over an existing copy, put the original `fittrack.jks` in `app/` and its password in `~/.gradle/gradle.properties` as `fittrack.keyPassword=…` (or the `FITTRACK_KEY_PASSWORD` environment variable). Neither is in git. Without them, the release is signed with the debug key, which can't update an app signed with the original key.

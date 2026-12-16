@@ -15,8 +15,8 @@ android {
         applicationId = "app.fittrack"
         minSdk = 26
         targetSdk = 35
-        versionCode = 11
-        versionName = "2.0"
+        versionCode = 12
+        versionName = "2.1"
     }
 
     // The release key and its password are kept out of git. To sign updates that install over the existing app,
@@ -81,6 +81,8 @@ kotlin {
 }
 
 dependencies {
+    // Already part of Glance; used directly for the step counter's readings in the background.
+    implementation("androidx.work:work-runtime-ktx:2.7.1")
     val bom = platform("androidx.compose:compose-bom:2025.06.00")
     implementation(bom)
     implementation("androidx.core:core-ktx:1.16.0")

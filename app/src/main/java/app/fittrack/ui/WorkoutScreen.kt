@@ -1,5 +1,14 @@
 package app.fittrack.ui
 
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.unit.Dp
+import androidx.compose.material.icons.outlined.Info
+import app.fittrack.data.lastSet
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import app.fittrack.system.Sounds
@@ -215,11 +224,12 @@ fun WorkoutScreen(d: AppData, snack: SnackbarHostState, request: String? = null,
         }
     }
 
-    fun startRest(seconds: Int, label: String) {
-        val end = System.currentTimeMillis() + seconds * 1000L
+    fun startRest(seconds: Int, label: String, from: Long? = null) {
+        val now = System.currentTimeMillis()
+        val end = now + seconds * 1000L
         askNotifications()
         Timers.start(ctx, Timers.REST, end, "Resting", "Rest's over", label)
-        scope.launch { Store.update(ctx) { it.copy(workout = it.workout.copy(restEnd = end, restLabel = label)) } }
+        scope.launch { Store.update(ctx) { it.copy(workout = it.workout.copy(restEnd = end, restStart = from ?: now, restLabel = label)) } }
     }
     fun stopRest() {
         Timers.cancel(ctx, Timers.REST)
@@ -247,8 +257,8 @@ fun WorkoutScreen(d: AppData, snack: SnackbarHostState, request: String? = null,
         listState = list,
         actions = {
             IconButton(onClick = { nav.push("plan") }) { Icon(Icons.Filled.EditCalendar, contentDescription = "Plan your workouts") }
-            ProfileAction(d)
         },
+        onMenu = nav.menu,
     ) {
         if (plansOf(w).isEmpty()) {
             item {
@@ -322,7 +332,8 @@ fun WorkoutScreen(d: AppData, snack: SnackbarHostState, request: String? = null,
                     onRestFirst = { secs -> startRest(secs, nextLabel(next)) },
                     onSkip = { changeW("Skipped") { skip(it, letter, today) } },
                     onFinish = { confirmFinish = letter },
-                    onMoreRest = { w.restEnd?.let { e -> startRest(((e - System.currentTimeMillis()) / 1000 + 30).toInt().coerceAtLeast(30), w.restLabel) } },
+                    // More rest keeps when it began, so the ring shrinks back instead of starting over.
+                    onMoreRest = { w.restEnd?.let { e -> startRest(((e - System.currentTimeMillis()) / 1000 + 30).toInt().coerceAtLeast(30), w.restLabel, w.restStart?.takeIf { e > System.currentTimeMillis() }) } },
                     onStopRest = { stopRest() },
                     onHowTo = { id -> nav.push("ex/$id") },
                     onStartSet = { askNotifications(); Timers.cancel(ctx, Timers.REST); changeW { startSet(it) } },
@@ -591,6 +602,8 @@ private fun UpNext(
         }
     }
     val quiet = ButtonDefaults.textButtonColors(contentColor = on)
+    // A lift gets the ring: one arc per set around the move, with whichever clock is running beside it.
+    val ringMode = next is Next.Lifting && held == null
     FitCard(color = MaterialTheme.colorScheme.primaryContainer) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(if (resting) "REST" else if (readying) "GET READY" else if (countdown) "GO" else if (timing) "SET IN PROGRESS" else if (held != null) "DONE" else "UP NEXT", style = MaterialTheme.typography.titleSmall, color = on, modifier = Modifier.weight(1f))
@@ -598,7 +611,64 @@ private fun UpNext(
                 Icon(if (soundOn) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff, contentDescription = if (soundOn) "Turn sounds off" else "Turn sounds on", tint = on)
             }
         }
-        if (resting) {
+        if (ringMode) {
+            val lift = (next as Next.Lifting).lift
+            val setNo = next.setNo
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(lift.name, style = MaterialTheme.typography.headlineMedium, color = on, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                if (exId != null) IconButton(onClick = { onHowTo(exId) }) { Icon(Icons.Outlined.Info, contentDescription = "How to do ${lift.name}", tint = on) }
+            }
+            next.partner?.let { if (!resting) Text("Then ${it.name}", style = MaterialTheme.typography.titleSmall, color = on, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            val restFrom = w.restStart?.takeIf { it < restEnd } ?: (restEnd - restLeft * 1000L)
+            val fill = when {
+                resting || readying -> 0f
+                countdown -> ((now - setStart!!).toFloat() / (setEnd!! - setStart).coerceAtLeast(1)).coerceIn(0f, 1f)
+                else -> 1f
+            }
+            val inner = when {
+                resting -> ((restEnd - now).toFloat() / (restEnd - restFrom).coerceAtLeast(1)).coerceIn(0f, 1f)
+                readying -> ((setStart!! - now).toFloat() / (GET_READY * 1000f)).coerceIn(0f, 1f)
+                else -> null
+            }
+            Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                SetRing(lift.sets, done = setNo - 1, current = setNo, fill = fill, inner = inner, anim = anim, filling = countdown && !readying)
+                Spacer(Modifier.width(16.dp))
+                Column(Modifier.weight(1f)) {
+                    val big = MaterialTheme.typography.displayMedium.copy(fontFeatureSettings = "tnum")
+                    val of = "Set $setNo of ${lift.sets}"
+                    when {
+                        resting -> {
+                            Text(clock(restEnd - now), style = big, color = on, maxLines = 1)
+                            Text("Set $setNo next", style = MaterialTheme.typography.titleMedium, color = on)
+                        }
+                        readying -> {
+                            Text("$readyLeft", style = big, color = on)
+                            Text(of, style = MaterialTheme.typography.titleMedium, color = on)
+                        }
+                        countdown -> {
+                            Text(clock(setEnd!! - now), style = big, color = on, maxLines = 1)
+                            Text(of, style = MaterialTheme.typography.titleMedium, color = on)
+                        }
+                        timing -> {
+                            Text(clock(now - setStart!!), style = big, color = on, maxLines = 1)
+                            Text(of, style = MaterialTheme.typography.titleMedium, color = on)
+                        }
+                        else -> {
+                            Text("SET", style = MaterialTheme.typography.labelLarge, color = on)
+                            Text("$setNo", style = MaterialTheme.typography.displayLarge.copy(fontSize = 64.sp, lineHeight = 66.sp, fontWeight = FontWeight.Bold), color = on)
+                            Text("of ${lift.sets}", style = MaterialTheme.typography.titleMedium, color = on)
+                            lastSet(w, letter, lift, setNo)?.let { s ->
+                                Text("Last " + if (isTimed(lift.reps)) "${s.reps} s" else setText(s), style = MaterialTheme.typography.bodyMedium, color = on, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
+                            }
+                        }
+                    }
+                }
+            }
+            if (resting) Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                BigButton("+30 s", onMoreRest, Modifier.weight(1f), tonal = true, height = 56.dp)
+                BigButton("Skip rest", onStopRest, Modifier.weight(1f), tonal = true, height = 56.dp)
+            }
+        } else if (resting) {
             Text(clock(restEnd - now), style = MaterialTheme.typography.displayLarge.copy(fontSize = 80.sp, lineHeight = 84.sp), color = on)
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 BigButton("+30 s", onMoreRest, Modifier.weight(1f), tonal = true, height = 56.dp)
@@ -635,7 +705,7 @@ private fun UpNext(
             is Next.Fin -> Triple("Finisher", "${next.finisher.minutes} min, as many rounds as you can", "")
             Next.Done -> Triple("All done", "Finish the workout to log it.", "")
         }
-        Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.Top) {
+        if (!ringMode) Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f)) {
                 Text(title, style = MaterialTheme.typography.headlineMedium, color = on)
                 Text(sub, style = MaterialTheme.typography.titleMedium, color = on, modifier = Modifier.padding(top = 2.dp))
@@ -698,7 +768,7 @@ private fun UpNext(
             if (!running && w.finisherEnd == null) BigButton("Start ${f.minutes}:00 timer", { onStartFinisher(f) }, icon = Icons.Filled.Timer)
             else BigButton("Mark done", { onDone(null) }, icon = Icons.Filled.Check)
         }
-        if (timing && setStart != null && !countdown) {
+        if (timing && setStart != null && !countdown && !ringMode) {
             Row(Modifier.fillMaxWidth().padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Filled.Timer, contentDescription = null, tint = on, modifier = Modifier.size(28.dp))
                 Text(clock(now - setStart), style = MaterialTheme.typography.displayMedium, color = on, modifier = Modifier.padding(start = 8.dp).weight(1f))
@@ -749,6 +819,69 @@ private fun UpNext(
 
 
 
+
+/**
+ * The current lift's sets as a ring of arcs around its move: done arcs solid, the set now thick in the accent colour,
+ * the rest faint. [fill] is how much of the current arc is lit (a timed move fills as it runs); [inner] is a thin
+ * ring inside that empties as a rest or a get-ready counts down.
+ */
+@Composable
+fun SetRing(sets: Int, done: Int, current: Int, fill: Float, inner: Float?, anim: Anim?, size: Dp = 156.dp, filling: Boolean = false) {
+    val on = MaterialTheme.colorScheme.onPrimaryContainer
+    val accent = ringAccent()
+    Box(Modifier.size(size).semantics { contentDescription = "Set $current of $sets" }, contentAlignment = Alignment.Center) {
+        Canvas(Modifier.fillMaxSize()) {
+            val thin = 8.dp.toPx()
+            val thick = 14.dp.toPx()
+            val r = (this.size.minDimension - thick) / 2
+            val n = sets.coerceAtLeast(1)
+            val each = 360f / n
+            val gap = if (n == 1) 0f else minOf(14f, each * 0.3f)
+            fun arc(color: Color, startDeg: Float, sweepDeg: Float, width: Float) {
+                // Round ends stick out past the arc, so pull them in by half the line's width.
+                val cap = if (n == 1) 0f else Math.toDegrees((width / 2 / r).toDouble()).toFloat()
+                val s = sweepDeg - 2 * cap
+                if (s <= 0.5f && n > 1) return
+                drawArc(color, startDeg + cap, s.coerceAtLeast(0.5f), false, Offset(center.x - r, center.y - r), Size(2 * r, 2 * r), style = Stroke(width, cap = StrokeCap.Round))
+            }
+            for (i in 1..n) {
+                val start = -90f + (i - 1) * each + gap / 2
+                val sweep = each - gap
+                when {
+                    i <= done -> arc(on, start, sweep, thin)
+                    i == current -> {
+                        arc(on.copy(alpha = 0.22f), start, sweep, thick)
+                        if (fill > 0f) {
+                            val cap = Math.toDegrees((thick / 2 / r).toDouble()).toFloat()
+                            // A set under way fills in the colour of done sets; a set waiting to start is the accent.
+                            arc(if (filling) on else accent, start, (sweep - 2 * cap) * fill + 2 * cap, thick)
+                        }
+                    }
+                    else -> arc(on.copy(alpha = 0.28f), start, sweep, thin)
+                }
+            }
+            if (inner != null) {
+                val w = 4.dp.toPx()
+                val ri = r - thick / 2 - 7.dp.toPx()
+                drawCircle(on.copy(alpha = 0.16f), ri, style = Stroke(w))
+                if (inner > 0f) drawArc(accent, -90f, 360f * inner, false, Offset(center.x - ri, center.y - ri), Size(2 * ri, 2 * ri), style = Stroke(w, cap = StrokeCap.Round))
+            }
+        }
+        if (anim != null) AnimBox(anim, Modifier.size(size - 56.dp).clip(CircleShape), interactive = false)
+    }
+}
+
+/** The ring's accent: whichever of the theme's colours stands out best on the card and from its text colour. */
+@Composable
+private fun ringAccent(): Color {
+    val cs = MaterialTheme.colorScheme
+    fun ratio(a: Color, b: Color): Float {
+        val x = a.luminance() + 0.05f
+        val y = b.luminance() + 0.05f
+        return maxOf(x, y) / minOf(x, y)
+    }
+    return listOf(cs.primary, cs.tertiary, cs.inversePrimary, cs.secondary).maxBy { minOf(ratio(it, cs.primaryContainer), ratio(it, cs.onPrimaryContainer) * 1.6f) }
+}
 
 /** What was just finished: the warm-up, one exercise, or a superset's exercises. */
 fun heldName(lifts: List<Lift>, id: String): String {

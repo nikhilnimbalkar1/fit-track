@@ -1,5 +1,34 @@
 package app.fittrack.ui
 
+import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.NavigationDrawerItem
+import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.rememberDrawerState
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.EditCalendar
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Assessment
+import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Backup
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.style.TextOverflow
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import app.fittrack.system.Sounds
 import android.content.Context
@@ -99,6 +128,8 @@ class Nav(
     val workout: (String) -> Unit,
     /** Work that should finish even when the screen that started it closes (such as a snackbar after going back). */
     val scope: CoroutineScope,
+    /** Opens the side menu. */
+    val menu: () -> Unit = {},
 )
 
 val LocalNav = compositionLocalOf { Nav({}, {}, {}, {}, {}, CoroutineScope(Dispatchers.Main)) }
@@ -111,6 +142,11 @@ fun App(launches: MutableStateFlow<String?>) {
         Notify.channels(ctx)
         Reminders.reschedule(ctx, d)
         AutoBackup.run(ctx)
+        // Steps: keep the 15-minute readings going and take one now, so today's count is fresh.
+        if (d.steps.on) {
+            app.fittrack.system.StepCounter.schedule(ctx, true)
+            app.fittrack.system.StepCounter.read(ctx)?.let { app.fittrack.system.StepCounter.record(ctx, it) }
+        }
     }
     val data by Store.data.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { Sounds.init(ctx) }
@@ -127,6 +163,7 @@ fun App(launches: MutableStateFlow<String?>) {
     // Every tab and every open page keeps its own saved state (scroll position, chosen section, filters), so going
     // back or switching tabs lands where you were. A page's state is dropped when it's closed, so opening it again starts fresh.
     val saved = rememberSaveableStateHolder()
+    val drawer = rememberDrawerState(DrawerValue.Closed)
     val nav = remember {
         fun closeFrom(depth: Int) {
             val now = stack.split('|').filter { it.isNotEmpty() }
@@ -140,6 +177,7 @@ fun App(launches: MutableStateFlow<String?>) {
             food = { req -> closeFrom(0); tab = TAB_FOOD; foodRequest = req },
             workout = { req -> closeFrom(0); tab = TAB_WORKOUT; workoutRequest = req },
             scope = appScope,
+            menu = { appScope.launch { drawer.open() } },
         )
     }
     LaunchedEffect(launch) {
@@ -154,7 +192,8 @@ fun App(launches: MutableStateFlow<String?>) {
     }
     val snack = remember { SnackbarHostState() }
     KeepScreenOn(data)
-    BackHandler(enabled = routes.isNotEmpty()) { nav.pop() }
+    BackHandler(enabled = routes.isNotEmpty() && !drawer.isOpen) { nav.pop() }
+    BackHandler(enabled = drawer.isOpen) { appScope.launch { drawer.close() } }
     BackHandler(enabled = routes.isEmpty() && tab != TAB_TODAY) { tab = TAB_TODAY }
     CompositionLocalProvider(LocalNav provides nav) {
         val first = data
@@ -162,6 +201,20 @@ fun App(launches: MutableStateFlow<String?>) {
             SetupScreen(first)
             return@CompositionLocalProvider
         }
+        // The side menu: everything that isn't one of the four tabs. It slides in only over a tab, not over a page.
+        ModalNavigationDrawer(
+            drawerState = drawer,
+            gesturesEnabled = drawer.isOpen || routes.isEmpty(),
+            drawerContent = {
+                data?.let { d ->
+                    AppDrawer(d, current = routes.lastOrNull()) { r ->
+                        appScope.launch { drawer.close() }
+                        val now = stack.split('|').filter { it.isNotEmpty() }
+                        if (now.lastOrNull() != r) nav.push(r)
+                    }
+                }
+            },
+        ) {
         Box(Modifier.fillMaxSize()) {
             Scaffold(
                 contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -208,6 +261,47 @@ fun App(launches: MutableStateFlow<String?>) {
             }
             SnackbarHost(snack, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = if (routes.isEmpty()) 80.dp else 8.dp))
         }
+        }
+    }
+}
+
+/** The side menu's places, in order; null makes a divider. */
+private val DRAWER: List<Triple<String, String, ImageVector>?> = listOf(
+    Triple("Profile", "profile", Icons.Filled.Person),
+    Triple("Plan", "plan", Icons.Filled.EditCalendar),
+    Triple("Coach", "coach", Icons.Filled.AutoAwesome),
+    Triple("Weekly report", "report", Icons.Filled.Assessment),
+    Triple("Exercise library", "library", Icons.AutoMirrored.Filled.MenuBook),
+    null,
+    Triple("Settings", "settings", Icons.Filled.Settings),
+    Triple("Backup and restore", "settings/backup", Icons.Filled.Backup),
+    Triple("About", "settings/about", Icons.Filled.Info),
+)
+
+@Composable
+fun AppDrawer(d: AppData, current: String?, onOpen: (String) -> Unit) {
+    ModalDrawerSheet(Modifier.width(300.dp)) {
+        Column(Modifier.fillMaxHeight().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp)) {
+            Row(
+                Modifier.fillMaxWidth().statusBarsPadding().padding(top = 16.dp, bottom = 12.dp).clip(RoundedCornerShape(24.dp))
+                    .clickable(onClickLabel = "Open your profile") { onOpen("profile") }.padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Avatar(d.profile.name, 48.dp)
+                Text(d.profile.name.ifBlank { "Your profile" }, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = 14.dp))
+            }
+            DRAWER.forEach { item ->
+                if (item == null) HorizontalDivider(Modifier.padding(vertical = 8.dp, horizontal = 16.dp))
+                else NavigationDrawerItem(
+                    label = { Text(item.first) },
+                    icon = { Icon(item.third, contentDescription = null) },
+                    selected = current == item.second,
+                    onClick = { onOpen(item.second) },
+                    modifier = Modifier.padding(vertical = 2.dp),
+                )
+            }
+            Spacer(Modifier.height(24.dp))
+        }
     }
 }
 
@@ -253,12 +347,6 @@ private fun KeepScreenOn(d: AppData?) {
     DisposableEffect(view) { onDispose { view.keepScreenOn = false } }
 }
 
-/** The avatar at the top right of every tab, opening the profile. */
-@Composable
-fun ProfileAction(d: AppData) {
-    val nav = LocalNav.current
-    Box(Modifier.padding(start = 4.dp, end = 12.dp)) { Avatar(d.profile.name, 36.dp) { nav.push("profile") } }
-}
 
 /** Encodes a value for a route segment. */
 fun seg(s: String) = s.replace("/", "∕").replace("|", "¦")

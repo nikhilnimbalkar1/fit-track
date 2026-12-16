@@ -1,5 +1,7 @@
 package app.fittrack.ui
 
+import androidx.compose.material3.IconButton
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.automirrored.filled.DirectionsRun
 import app.fittrack.data.nextLine
 import app.fittrack.data.isRestDay
@@ -98,12 +100,12 @@ fun TodayScreen(d: AppData, snack: SnackbarHostState) {
     val first = d.profile.name.trim().substringBefore(' ')
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
-            Row(Modifier.fillMaxWidth().statusBarsPadding().padding(top = 16.dp, bottom = 8.dp, start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().statusBarsPadding().padding(top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = nav.menu, modifier = Modifier.padding(end = 4.dp)) { Icon(Icons.Filled.Menu, contentDescription = "Open menu") }
                 Column(Modifier.weight(1f)) {
                     Text(LocalDate.parse(today).format(DateTimeFormatter.ofPattern("EEEE, d MMMM", Locale.ENGLISH)).uppercase(Locale.ENGLISH), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                     Text(greeting() + if (first.isNotEmpty()) ", $first" else "", style = MaterialTheme.typography.headlineMedium, maxLines = 2)
                 }
-                Avatar(d.profile.name, 44.dp) { nav.push("profile") }
             }
         }
         item { CaloriesCard(d, today) { nav.tab(TAB_FOOD) } }
@@ -122,6 +124,7 @@ fun TodayScreen(d: AppData, snack: SnackbarHostState) {
                 WeightTile(d, today, Modifier.weight(1f).fillMaxHeight()) { nav.tab(TAB_PROGRESS) }
             }
         }
+        item { StepsCard(d, today) }
         item { CoachCard(d, today) { nav.push("coach") } }
         item { WeekCard(d, today, onReport = { nav.push("report") }) }
     }
@@ -167,7 +170,7 @@ private fun CaloriesCard(d: AppData, today: String, onClick: () -> Unit) {
             Spacer(Modifier.width(20.dp))
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 MiniStat(Icons.Filled.Restaurant, "Eaten", fmt(t.kcal))
-                MiniStat(Icons.Filled.LocalFireDepartment, "Burned", fmt(log.act.sumOf { it.kcal }))
+                MiniStat(Icons.Filled.LocalFireDepartment, "Burned", fmt(app.fittrack.data.burned(d, today)))
                 MiniStat(Icons.Filled.CheckCircle, "Target", fmt(tg))
             }
         }

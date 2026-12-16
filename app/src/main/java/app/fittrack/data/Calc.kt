@@ -82,7 +82,14 @@ data class Totals(val kcal: Int, val p: Int, val c: Int, val f: Int)
 
 fun totals(foods: List<Food>) = Totals(foods.sumOf { it.kcal }, foods.sumOf { it.p ?: 0 }, foods.sumOf { it.c ?: 0 }, foods.sumOf { it.f ?: 0 })
 fun dayLog(d: AppData, day: String): DayLog = d.days[day] ?: DayLog()
-fun burned(d: AppData, day: String): Int = dayLog(d, day).act.sumOf { it.kcal }
+fun burned(d: AppData, day: String): Int = dayLog(d, day).act.sumOf { it.kcal } + stepBurn(d, day)
+
+/** Calories from the day's steps beyond everyday walking, when steps count toward calories. */
+fun stepBurn(d: AppData, day: String): Int {
+    if (!d.steps.on || !d.steps.toCalories) return 0
+    val kg = d.weights.lastOrNull { it.day <= day }?.kg ?: d.profile.startKg
+    return stepKcal(stepsOn(d.steps, day) ?: 0, kg)
+}
 fun target(d: AppData, day: String, pl: Plan = plan(d)): Int = pl.kcal + (burned(d, day) * d.profile.eatBack).roundToInt()
 
 fun AppData.withDay(day: String, change: (DayLog) -> DayLog): AppData {

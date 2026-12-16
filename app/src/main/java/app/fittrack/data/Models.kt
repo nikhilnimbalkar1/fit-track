@@ -155,6 +155,8 @@ data class WorkoutState(
     /** Lift id to the heavier weight it's ready for. */
     val suggest: Map<String, Double> = emptyMap(),
     val restEnd: Long? = null,
+    /** When the rest now counting down began, so the ring can show how much of it is left. */
+    val restStart: Long? = null,
     val restLabel: String = "",
     /** Follow the 12-week program (deloads, extra sets, strength weeks). */
     val programOn: Boolean = true,
@@ -229,6 +231,7 @@ data class AppData(
     val aiSpeed: String = "fast",
     /** False until the guided setup is finished (also for data from before it existed). */
     val setupDone: Boolean = false,
+    val steps: StepState = StepState(),
 )
 
 const val DEFAULT_MODEL = "gemini-flash-latest"

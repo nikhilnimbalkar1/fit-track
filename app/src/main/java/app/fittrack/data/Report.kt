@@ -62,7 +62,7 @@ fun weekReport(d: AppData, start: String, today: String = Day.today()): WeekRepo
         workouts = maxOf(acts.size, sessions.size),
         sets = sessions.sumOf { it.sets },
         minutes = maxOf(acts.sumOf { it.min }, sessions.sumOf { it.minutes }),
-        burned = acts.sumOf { it.kcal },
+        burned = days.sumOf { burned(d, it) },
         records = records,
         trendStart = tr.lastOrNull { it.day < start }?.kg ?: tr.firstOrNull { it.day <= end }?.kg,
         trendEnd = tr.lastOrNull { it.day <= end }?.kg,

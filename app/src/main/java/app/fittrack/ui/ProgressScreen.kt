@@ -121,7 +121,7 @@ fun ProgressScreen(d: AppData, snack: SnackbarHostState, start: String = "body")
     val report = remember(d, today) { weekReport(d, weekStart(today), today) }
 
     var section by rememberSaveable { mutableStateOf(start) }
-    ScreenScaffold("Progress", actions = { ProfileAction(d) }) {
+    ScreenScaffold("Progress", onMenu = LocalNav.current.menu) {
         item {
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                 val opts = listOf("body" to "Body", "strength" to "Strength", "food" to "Food")
@@ -195,6 +195,7 @@ fun ProgressScreen(d: AppData, snack: SnackbarHostState, start: String = "body")
                 }
             }
             "strength" -> {
+                item { MusclesCard(d.workout, today) }
                 item { StrengthCard(d.workout.sessions) }
                 val work = workSeries(d.workout.sessions)
                 if (work.isNotEmpty()) {
@@ -217,6 +218,7 @@ fun ProgressScreen(d: AppData, snack: SnackbarHostState, start: String = "body")
                         }
                     }
                 }
+                if (d.steps.on || d.steps.days.isNotEmpty()) item { StepsWeekCard(d, today) }
                 item {
                     FitCard {
                         Text("Activity", style = MaterialTheme.typography.titleMedium)

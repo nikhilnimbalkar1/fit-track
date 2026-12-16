@@ -1,5 +1,6 @@
 package app.fittrack.ui
 
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -201,6 +202,8 @@ fun ScreenScaffold(
     title: String,
     onBack: (() -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {},
+    /** On a tab: the ☰ button that opens the side menu. */
+    onMenu: (() -> Unit)? = null,
     floating: @Composable () -> Unit = {},
     bottomBar: (@Composable () -> Unit)? = null,
     contentPadding: PaddingValues = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 32.dp),
@@ -217,7 +220,10 @@ fun ScreenScaffold(
         topBar = {
             LargeTopAppBar(
                 title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                navigationIcon = { if (onBack != null) IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") } },
+                navigationIcon = {
+                    if (onBack != null) IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
+                    else if (onMenu != null) IconButton(onClick = onMenu) { Icon(Icons.Filled.Menu, contentDescription = "Open menu") }
+                },
                 actions = actions,
                 scrollBehavior = behavior,
                 colors = TopAppBarDefaults.largeTopAppBarColors(containerColor = MaterialTheme.colorScheme.surface, scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer),

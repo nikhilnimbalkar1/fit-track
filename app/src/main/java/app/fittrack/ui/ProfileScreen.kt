@@ -105,16 +105,6 @@ fun ProfileScreen(d: AppData) {
                 }
             }
         }
-        item {
-            Group(title = "More") {
-                row { ListRow(it, "Settings", null, icon = Icons.Filled.Settings, onClick = { nav.push("settings") }) }
-                row { ListRow(it, "Coach", null, icon = Icons.Filled.AutoAwesome, onClick = { nav.push("coach") }) }
-                row { ListRow(it, "Weekly report", null, icon = Icons.Filled.Assessment, onClick = { nav.push("report") }) }
-                row { ListRow(it, "Exercise library", null, icon = Icons.AutoMirrored.Filled.MenuBook, onClick = { nav.push("library") }) }
-                row { ListRow(it, "Backup and restore", null, icon = Icons.Filled.Backup, onClick = { nav.push("settings/backup") }) }
-                row { ListRow(it, "About", null, icon = Icons.Filled.Info, onClick = { nav.push("settings/about") }) }
-            }
-        }
     }
 }
 

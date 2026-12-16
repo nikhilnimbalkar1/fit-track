@@ -13,6 +13,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
+import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.LocalFireDepartment
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -377,6 +384,29 @@ private fun WorkoutsPage(d: AppData, snack: SnackbarHostState) {
                 }
             }
         }
+        if (app.fittrack.system.StepCounter.available(ctx)) item {
+            val start = rememberStepsStarter()
+            val st = d.steps
+            fun steps(f: (app.fittrack.data.StepState) -> app.fittrack.data.StepState) = nav.scope.launch { Store.update(ctx) { it.copy(steps = f(it.steps)) } }
+            Group(title = "Steps") {
+                row {
+                    SwitchItem(it, "Count steps", null, st.on, Icons.AutoMirrored.Filled.DirectionsWalk) { v ->
+                        if (v) start() else { steps { x -> x.copy(on = false) }; app.fittrack.system.StepCounter.schedule(ctx, false) }
+                    }
+                }
+                if (st.on) {
+                    row {
+                        GroupItem(it) {
+                            Text("Daily goal", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                            FilledTonalIconButton(onClick = { steps { x -> x.copy(goal = (x.goal - 500).coerceAtLeast(1000)) } }, modifier = Modifier.size(44.dp)) { Icon(Icons.Filled.Remove, contentDescription = "Lower step goal") }
+                            Text(fmt(st.goal), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center, modifier = Modifier.widthIn(min = 72.dp))
+                            FilledTonalIconButton(onClick = { steps { x -> x.copy(goal = (x.goal + 500).coerceAtMost(40000)) } }, modifier = Modifier.size(44.dp)) { Icon(Icons.Filled.Add, contentDescription = "Raise step goal") }
+                        }
+                    }
+                    row { SwitchItem(it, "Add to calories burned", "Steps over 5,000 a day", st.toCalories, Icons.Filled.LocalFireDepartment) { v -> steps { x -> x.copy(toCalories = v) } } }
+                }
+            }
+        }
     }
 }
 
@@ -596,7 +626,7 @@ private fun AboutPage() {
             Column(Modifier.fillMaxWidth().padding(vertical = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 IconBadge(Icons.Filled.FitnessCenter, size = 72.dp)
                 Text("FitTrack", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(top = 12.dp))
-                Text("Version 2.0", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Version 2.1", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         item {

@@ -87,6 +87,7 @@ import app.fittrack.data.Store
 import app.fittrack.data.Totals
 import app.fittrack.data.WORKOUT_TYPES
 import app.fittrack.data.dayLog
+import app.fittrack.data.burned
 import app.fittrack.data.fmt
 import app.fittrack.data.isRegular
 import app.fittrack.data.kg1
@@ -146,7 +147,7 @@ fun FoodScreen(d: AppData, snack: SnackbarHostState, request: String?, onRequest
 
     ScreenScaffold(
         "Food",
-        actions = { ProfileAction(d) },
+        onMenu = LocalNav.current.menu,
         floating = {
             ExtendedFloatingActionButton(
                 onClick = { sheet = "food" },
@@ -164,7 +165,7 @@ fun FoodScreen(d: AppData, snack: SnackbarHostState, request: String?, onRequest
                 if (k > 0) (if (k >= 1000) dec2(Math.round(k / 100.0) / 10.0) + "k" else "$k") else null
             })
         }
-        item { Hero(t, tg, pl, log.act) }
+        item { Hero(t, tg, pl, burned(d, day)) }
         if (!pl.setup) {
             item {
                 FitCard(onClick = openGoals, color = MaterialTheme.colorScheme.secondaryContainer, padding = 16.dp) {
@@ -270,12 +271,10 @@ fun FoodScreen(d: AppData, snack: SnackbarHostState, request: String?, onRequest
 }
 
 @Composable
-private fun Hero(t: Totals, tg: Int, pl: Plan, acts: List<Activity>) {
+private fun Hero(t: Totals, tg: Int, pl: Plan, burned: Int) {
     val left = tg - t.kcal
     val over = left < 0
     val c = MaterialTheme.colorScheme
-    val burned = acts.sumOf { it.kcal }
-    val minutes = acts.sumOf { it.min }
     FitCard(color = c.primaryContainer) {
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
             Box(Modifier.size(200.dp), contentAlignment = Alignment.Center) {

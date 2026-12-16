@@ -363,6 +363,13 @@ fun defaultSet(w: WorkoutState, letter: String, lift: Lift, setNo: Int): SetLog 
     return SetLog(low, kgToday)
 }
 
+/** The set to beat: the one just logged for [lift] today, else the same set last time. */
+fun lastSet(w: WorkoutState, letter: String, lift: Lift, setNo: Int): SetLog? {
+    progressOf(w, letter).logs[lift.id]?.lastOrNull()?.let { return it }
+    val last = w.sessions.lastOrNull { s -> s.lifts.any { it.id == lift.id && it.sets.isNotEmpty() } }?.lifts?.first { it.id == lift.id }?.sets ?: return null
+    return last.getOrElse(setNo - 1) { last.last() }
+}
+
 /** Acting on another day's workout makes it today's; the plan after it shifts to match. */
 private fun WorkoutState.activate(letter: String, today: String): WorkoutState =
     if (letter == todayLetter(this, today)) this else pickWorkout(this, letter, today)

@@ -41,6 +41,26 @@ class FoodTest {
     }
 
     @Test
+    fun knowsRegionalIndianFoods() {
+        // Maharashtrian, South Indian, Gujarati, Bengali and North Indian dishes, by name and by their other names.
+        assertEquals("Neer dosa" to 2.0, one("2 neer dosa"))
+        assertEquals("Sol kadhi" to 1.0, one("solkadhi"))
+        assertEquals("Kokum sharbat" to 1.0, one("kokum sharbat"))
+        assertEquals("Bombil fry" to 1.0, one("bombay duck fry"))
+        assertEquals("Ragi roti" to 2.0, one("2 nachni bhakri"))
+        assertEquals("Tamarind rice" to 1.0, one("puliyogare"))
+        assertEquals("Dahi vada" to 1.0, one("2 dahi bhalla")) // a serving is two
+        assertEquals("Karanji" to 3.0, one("3 gujiya"))
+        assertEquals("Kerala parotta" to 2.0, one("2 malabar parotta"))
+        assertEquals("Machher jhol" to 1.0, one("fish jhol"))
+        assertEquals("Zunka" to 1.0, one("zunka"))
+        assertEquals("Pithla" to 1.0, one("pithla"))
+        val meal = fs.parse("2 bhakri, zunka, thecha and kokum sharbat")
+        assertTrue(meal.items.map { it.food.n }.containsAll(listOf("Jowar bhakri", "Zunka", "Kokum sharbat")))
+        assertTrue(FoodDb.parse(File("src/main/assets/foods.json").readText()).size >= 380)
+    }
+
+    @Test
     fun readsAMeal() {
         val r = fs.parse("2 rotis, dal and a bowl of curd")
         assertTrue(r.unknown.isEmpty())

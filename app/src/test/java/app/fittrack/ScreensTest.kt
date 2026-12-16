@@ -179,8 +179,34 @@ class ScreensTest {
     @Test fun workout() = shot("02-workout") { WorkoutScreen(sample(), SnackbarHostState()) }
     @Test fun workoutRestDark() = shot("03-workout-rest-dark", Settings(theme = "forest", mode = "dark")) {
         val d = sample()
-        WorkoutScreen(d.copy(workout = d.workout.copy(restEnd = now + 75_000, restLabel = "Flat bench press, set 3 of 4")), SnackbarHostState())
+        WorkoutScreen(d.copy(workout = d.workout.copy(restEnd = now + 75_000, restStart = now - 45_000, restLabel = "Flat bench press, set 3 of 4")), SnackbarHostState())
     }
+    @Test fun workoutRestLight() = shot("58-workout-rest") {
+        val d = sample()
+        WorkoutScreen(d.copy(workout = d.workout.copy(restEnd = now + 40_000, restStart = now - 50_000, restLabel = "Flat bench press, set 3 of 4")), SnackbarHostState())
+    }
+    @Test fun workoutRingDark() = shot("59-workout-ring-dark", Settings(mode = "dark")) { WorkoutScreen(sample(), SnackbarHostState()) }
+    @Test fun workoutRingEmber() = shot("66-workout-ring-ember", Settings(theme = "orange", mode = "dark")) { WorkoutScreen(sample(), SnackbarHostState()) }
+    @Test fun workoutRingEmberLight() = shot("67-workout-ring-ember-light", Settings(theme = "orange")) {
+        val d = sample()
+        val w = app.fittrack.data.focusOn(app.fittrack.data.applyProgram(d.workout, "bw", null), "A", "t_bwa_plank", today)
+        WorkoutScreen(d.copy(workout = app.fittrack.data.startTimedSet(w, 45, now - 30_000)), SnackbarHostState())
+    }
+    @Test fun drawer() = shot("60-side-menu") { app.fittrack.ui.AppDrawer(sample(), "coach") {} }
+    @Test fun drawerDark() = shot("61-side-menu-dark", Settings(theme = "ocean", mode = "dark")) { app.fittrack.ui.AppDrawer(sample(), null) {} }
+    private fun stepsOnPhone() {
+        val sm = rule.activity.getSystemService(android.hardware.SensorManager::class.java)
+        org.robolectric.Shadows.shadowOf(sm).addSensor(org.robolectric.shadows.ShadowSensor.newInstance(android.hardware.Sensor.TYPE_STEP_COUNTER))
+        org.robolectric.Shadows.shadowOf(rule.activity.application).grantPermissions(android.Manifest.permission.ACTIVITY_RECOGNITION)
+    }
+    private fun walked(d: AppData) = d.copy(steps = app.fittrack.data.StepState(
+        on = true, goal = 8000, toCalories = true, day = today, base = 120_000, last = 126_240,
+        days = (1..6).associate { day(-it) to listOf(9120, 4310, 8410, 11020, 7350, 6080)[it - 1] },
+    ))
+    @Test fun todaySteps() { stepsOnPhone(); shot("62-today-steps") { TodayScreen(walked(sample()), SnackbarHostState()) } }
+    @Test fun todayStepsOff() { stepsOnPhone(); shot("63-today-steps-off", Settings(mode = "dark")) { TodayScreen(sample(), SnackbarHostState()) } }
+    @Test fun progressBody() { stepsOnPhone(); shot("64-progress-body") { ProgressScreen(walked(sample()), SnackbarHostState(), "body") } }
+    @Test fun progressStrengthDark() = shot("65-progress-strength-dark", Settings(theme = "berry", mode = "dark")) { ProgressScreen(sample(), SnackbarHostState(), "strength") }
     @Test fun workoutSetTimer() = shot("23-workout-set-timer") {
         val d = sample()
         WorkoutScreen(d.copy(workout = d.workout.copy(setStart = now - 34_000)), SnackbarHostState())

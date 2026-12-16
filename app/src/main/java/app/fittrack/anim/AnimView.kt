@@ -69,7 +69,8 @@ data class AnimColors(
 }
 
 /** The working muscles glow in this warm orange whatever the theme, as in the preview the user picked. */
-private val LIT = Color(0xFFFF6B1A)
+/** The orange of working muscles, in the animations and the muscle map. */
+val LIT = Color(0xFFFF6B1A)
 
 @Composable
 fun animColors(background: Color): AnimColors {

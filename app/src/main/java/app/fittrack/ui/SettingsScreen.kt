@@ -130,7 +130,6 @@ private fun SettingsHome(d: AppData) {
                     Avatar(d.profile.name, 52.dp)
                     Column(Modifier.weight(1f).padding(start = 16.dp)) {
                         Text(d.profile.name.ifBlank { "Your profile" }, style = MaterialTheme.typography.titleMedium)
-                        Text("Profile, goals and daily target", style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant)
                     }
                 }
             }
@@ -140,28 +139,28 @@ private fun SettingsHome(d: AppData) {
                 row {
                     ListRow(
                         it, "Appearance",
-                        (THEMES.firstOrNull { t -> t.key == s.theme }?.name ?: "Wallpaper") + " · " + (MODES.firstOrNull { m -> m.first == s.mode }?.second ?: "System") + if (s.black) " · pure black" else "",
+                        null,
                         icon = Icons.Filled.Palette, iconTint = c.onPrimaryContainer, iconBg = c.primaryContainer, onClick = { nav.push("settings/appearance") },
                     )
                 }
                 row {
                     ListRow(
                         it, "Notifications",
-                        if (!canNotify) "Off for FitTrack" else when (val n = reminderCount(s)) { 0 -> "No reminders yet"; 1 -> "1 reminder on"; else -> "$n reminders on" },
+                        if (!canNotify) "Off" else null,
                         icon = if (canNotify) Icons.Filled.Notifications else Icons.Filled.NotificationsOff, iconTint = c.onTertiaryContainer, iconBg = c.tertiaryContainer, onClick = { nav.push("settings/notifications") },
                     )
                 }
                 row {
                     ListRow(
                         it, "Workouts",
-                        (if (w.programOn) "Week ${programWeek(w, Day.today())} of 12" else "Program off") + " · ${dec2(w.step)} kg steps",
+                        null,
                         icon = Icons.Filled.FitnessCenter, iconTint = c.onPrimary, iconBg = c.primary, onClick = { nav.push("settings/workouts") },
                     )
                 }
                 row {
                     ListRow(
                         it, "Food and water",
-                        "${s.waterGoal} glasses of ${s.glassMl} ml" + if (d.meals.isNotEmpty()) " · ${d.meals.size} saved meal" + (if (d.meals.size == 1) "" else "s") else "",
+                        null,
                         icon = Icons.Filled.Restaurant, iconTint = c.onTertiary, iconBg = c.tertiary, onClick = { nav.push("settings/food") },
                     )
                 }
@@ -172,18 +171,18 @@ private fun SettingsHome(d: AppData) {
                 row {
                     ListRow(
                         it, "Backup and restore",
-                        s.backupUri?.let { u -> "Daily to \"${folderName(u)}\"" + (s.lastBackup?.let { b -> " · last ${Day.label(b).lowercase()}" } ?: "") } ?: "Not set up",
+                        if (s.backupUri == null) "Off" else null,
                         icon = Icons.Filled.Backup, iconTint = c.onSecondary, iconBg = c.secondary, onClick = { nav.push("settings/backup") },
                     )
                 }
-                row { ListRow(it, "AI assistant", if (d.apiKey.isNotBlank()) "Gemini key saved · ${d.model}" else "Add a Gemini key for photos and tips", icon = Icons.Filled.AutoAwesome, iconTint = c.onPrimaryContainer, iconBg = c.primaryContainer, onClick = { nav.push("settings/ai") }) }
-                row { ListRow(it, "About", "Version 1.8 · data sources", icon = Icons.Filled.Info, onClick = { nav.push("settings/about") }) }
+                row { ListRow(it, "AI assistant", if (d.apiKey.isBlank()) "Off" else null, icon = Icons.Filled.AutoAwesome, iconTint = c.onPrimaryContainer, iconBg = c.primaryContainer, onClick = { nav.push("settings/ai") }) }
+                row { ListRow(it, "About", null, icon = Icons.Filled.Info, onClick = { nav.push("settings/about") }) }
             }
         }
         item {
             Group {
                 row {
-                    ListRow(it, "Guided setup", "Walk through the setup again, or start fresh", icon = Icons.Filled.Explore, onClick = {
+                    ListRow(it, "Guided setup", null, icon = Icons.Filled.Explore, onClick = {
                         nav.scope.launch { Store.update(ctx) { x -> x.copy(setupDone = false) } }
                     })
                 }
@@ -256,10 +255,9 @@ private fun AppearancePage(d: AppData) {
         }
         item {
             Group {
-                row { SwitchItem(it, "Pure black", "Black backgrounds in dark mode; saves battery on AMOLED screens", s.black, Icons.Filled.DarkMode) { v -> set.run { x -> x.copy(black = v) } } }
+                row { SwitchItem(it, "Pure black", null, s.black, Icons.Filled.DarkMode) { v -> set.run { x -> x.copy(black = v) } } }
             }
         }
-        item { Text("The home-screen widgets use the same colours.", style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp)) }
     }
 }
 
@@ -287,7 +285,7 @@ private fun NotificationsPage(d: AppData) {
                 FitCard(color = c.errorContainer) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Filled.NotificationsOff, contentDescription = null, tint = c.onErrorContainer)
-                        Text("Notifications are off for FitTrack, so reminders and the rest timer can't alert you.", color = c.onErrorContainer, modifier = Modifier.padding(start = 12.dp).weight(1f))
+                        Text("Notifications are off", color = c.onErrorContainer, modifier = Modifier.padding(start = 12.dp).weight(1f))
                     }
                     Button(onClick = { ask() }, modifier = Modifier.padding(top = 12.dp)) { Text("Allow notifications") }
                 }
@@ -295,7 +293,7 @@ private fun NotificationsPage(d: AppData) {
         }
         item {
             Group(title = "Meals") {
-                row { SwitchItem(it, "Meal reminders", "Only if that meal isn't logged yet", s.remindMeals) { v -> remind { x -> x.copy(remindMeals = v) } } }
+                row { SwitchItem(it, "Meal reminders", null, s.remindMeals) { v -> remind { x -> x.copy(remindMeals = v) } } }
                 if (s.remindMeals) {
                     row { TimeItem(it, "Breakfast", s.breakfastAt) { m -> set.run { x -> x.copy(breakfastAt = m) } } }
                     row { TimeItem(it, "Lunch", s.lunchAt) { m -> set.run { x -> x.copy(lunchAt = m) } } }
@@ -305,18 +303,17 @@ private fun NotificationsPage(d: AppData) {
         }
         item {
             Group(title = "Training") {
-                row { SwitchItem(it, "Workout reminder", "Only if today's workout isn't done", s.remindWorkout) { v -> remind { x -> x.copy(remindWorkout = v) } } }
+                row { SwitchItem(it, "Workout reminder", null, s.remindWorkout) { v -> remind { x -> x.copy(remindWorkout = v) } } }
                 if (s.remindWorkout) row { TimeItem(it, "Time", s.workoutAt) { m -> set.run { x -> x.copy(workoutAt = m) } } }
             }
         }
         item {
             Group(title = "Habits") {
-                row { SwitchItem(it, "Water", "Every 2 hours, 10:00–20:00, until you reach your goal", s.remindWater) { v -> remind { x -> x.copy(remindWater = v) } } }
-                row { SwitchItem(it, "Weigh-in", "Monday mornings at 7:30", s.remindWeigh) { v -> remind { x -> x.copy(remindWeigh = v) } } }
-                row { SwitchItem(it, "Weekly report", "Sunday evenings at 20:00", s.remindReport) { v -> remind { x -> x.copy(remindReport = v) } } }
+                row { SwitchItem(it, "Water", "Every 2 hours", s.remindWater) { v -> remind { x -> x.copy(remindWater = v) } } }
+                row { SwitchItem(it, "Weigh-in", "Monday 7:30", s.remindWeigh) { v -> remind { x -> x.copy(remindWeigh = v) } } }
+                row { SwitchItem(it, "Weekly report", "Sunday 20:00", s.remindReport) { v -> remind { x -> x.copy(remindReport = v) } } }
             }
         }
-        item { Text("The rest and finisher timers always alert you when they end, even with the screen off.", style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp)) }
     }
 }
 
@@ -341,13 +338,13 @@ private fun WorkoutsPage(d: AppData, snack: SnackbarHostState) {
                 row {
                     SwitchItem(
                         it, "12-week program",
-                        if (w.programOn) "Week ${programWeek(w, Day.today())} of 12" + if (w.programStart == null) ", starting with your next finished workout" else "" else "Off: the same plan every week",
+                        if (w.programOn) "Week ${programWeek(w, Day.today())} of 12" else null,
                         w.programOn, Icons.Filled.FitnessCenter,
                     ) { v -> change { x -> x.copy(programOn = v) } }
                 }
                 if (w.programOn && w.programStart != null) {
                     row {
-                        ListRow(it, "Start again at week 1", "From today", onClick = {
+                        ListRow(it, "Start again at week 1", null, onClick = {
                             nav.scope.launch {
                                 Store.update(ctx, undoable = true) { x -> x.copy(workout = x.workout.copy(programStart = Day.today())) }
                                 snack.undoable(ctx, "Back to week 1")
@@ -360,17 +357,11 @@ private fun WorkoutsPage(d: AppData, snack: SnackbarHostState) {
         item {
             val set = rememberSaver()
             Group(title = "During a workout") {
-                row { SwitchItem(it, "Time each set", "Start a stopwatch for every set; set times show in Progress", d.settings.timeSets, Icons.Filled.Timer) { v -> set.run { x -> x.copy(timeSets = v) } } }
-                row { SwitchItem(it, "Keep screen on", "While a set, rest or finisher timer runs", d.settings.keepScreenOn, Icons.Filled.LightMode) { v -> set.run { x -> x.copy(keepScreenOn = v) } } }
-                row { SwitchItem(it, "Sounds", "Clicks, 3-2-1 beeps and a chime for each set. Also on the speaker in Up next.", d.settings.sounds, Icons.AutoMirrored.Filled.VolumeUp) { v -> set.run { x -> x.copy(sounds = v) } } }
-                row { SwitchItem(it, "Clock ticking", "A soft tick each second while a timer runs", d.settings.ticks, Icons.Filled.Timer) { v -> set.run { x -> x.copy(ticks = v) } } }
+                row { SwitchItem(it, "Time each set", null, d.settings.timeSets, Icons.Filled.Timer) { v -> set.run { x -> x.copy(timeSets = v) } } }
+                row { SwitchItem(it, "Keep screen on", null, d.settings.keepScreenOn, Icons.Filled.LightMode) { v -> set.run { x -> x.copy(keepScreenOn = v) } } }
+                row { SwitchItem(it, "Sounds", null, d.settings.sounds, Icons.AutoMirrored.Filled.VolumeUp) { v -> set.run { x -> x.copy(sounds = v) } } }
+                row { SwitchItem(it, "Clock ticking", null, d.settings.ticks, Icons.Filled.Timer) { v -> set.run { x -> x.copy(ticks = v) } } }
             }
-        }
-        item {
-            Text(
-                "Weeks 1–3 build the base, 5–7 add a set to the main lifts, 9–11 go heavier at 6–8 reps. Weeks 4, 8 and 12 are lighter so your body catches up.",
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp),
-            )
         }
         item {
             Group(title = "Weights") {
@@ -378,7 +369,6 @@ private fun WorkoutsPage(d: AppData, snack: SnackbarHostState) {
                     GroupItem(it) {
                         Column(Modifier.weight(1f)) {
                             Text("Smallest weight jump", style = MaterialTheme.typography.titleMedium)
-                            Text("Steppers and heavier-weight suggestions move by this much", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 listOf(0.5, 1.0, 2.0, 2.5).forEach { st -> FilterChip(selected = w.step == st, onClick = { change { x -> x.copy(step = st) } }, label = { Text("${dec2(st)} kg") }) }
                             }
@@ -424,10 +414,10 @@ private fun FoodPage(d: AppData, snack: SnackbarHostState) {
         }
         item {
             Group(title = "Saved meals") {
-                if (d.meals.isEmpty()) row { ListRow(it, "None yet", "Save a meal from its card on the Food tab") }
+                if (d.meals.isEmpty()) row { ListRow(it, "None yet") }
                 d.meals.forEach { m ->
                     row {
-                        ListRow(it, m.name, m.parts.joinToString(", ") { p -> p.n } + " · ${fmt(m.parts.sumOf { p -> p.kcal })} kcal", trailing = {
+                        ListRow(it, m.name, "${fmt(m.parts.sumOf { p -> p.kcal })} kcal", trailing = {
                             IconButton(onClick = { remove("Removed ${m.name}") { x -> x.copy(meals = x.meals.filter { y -> y.id != m.id }) } }) { Icon(Icons.Filled.Delete, contentDescription = "Remove ${m.name}") }
                         })
                     }
@@ -436,7 +426,7 @@ private fun FoodPage(d: AppData, snack: SnackbarHostState) {
         }
         item {
             Group(title = "Favourite foods") {
-                if (d.regulars.isEmpty()) row { ListRow(it, "None yet", "Star a food to keep it here and on the Food tab") }
+                if (d.regulars.isEmpty()) row { ListRow(it, "None yet") }
                 d.regulars.forEach { r ->
                     row {
                         ListRow(it, r.name, "${fmt(r.kcal)} kcal", trailing = {
@@ -482,19 +472,11 @@ private fun BackupPage(d: AppData, snack: SnackbarHostState) {
     }
     ScreenScaffold("Backup and restore", onBack = nav.pop, edgeToEdgeBottom = true) {
         item {
-            FitCard(color = MaterialTheme.colorScheme.secondaryContainer) {
-                Text(
-                    "Everything stays on this phone. Uninstalling the app deletes its data, so keep a backup somewhere safe. Backups never include your Gemini key.",
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            }
-        }
-        item {
             Group(title = "Automatic") {
                 if (s.backupUri == null) {
-                    row { ListRow(it, "Back up every day", "Pick a folder; the last ${AutoBackup.KEEP} days are kept", icon = Icons.Filled.Backup, onClick = { runCatching { folder.launch(null) } }) }
+                    row { ListRow(it, "Back up every day", null, icon = Icons.Filled.Backup, onClick = { runCatching { folder.launch(null) } }) }
                 } else {
-                    row { ListRow(it, "Daily backup", "To \"${folderName(s.backupUri)}\"" + (s.lastBackup?.let { b -> " · last ${Day.label(b).lowercase()}" } ?: ""), icon = Icons.Filled.Backup) }
+                    row { ListRow(it, "Daily backup", folderName(s.backupUri), icon = Icons.Filled.Backup, trailing = s.lastBackup?.let { b -> { Text(Day.label(b), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant) } }) }
                     row { ListRow(it, "Back up now", null, onClick = { scope.launch { val n = AutoBackup.run(ctx, force = true); snack.say(if (n != null) "Backed up: $n" else "Couldn't write to the folder. Pick it again.") } }) }
                     row { ListRow(it, "Change folder", null, onClick = { runCatching { folder.launch(null) } }) }
                     row { ListRow(it, "Turn off", null, onClick = { set.run { x -> x.copy(backupUri = null) } }) }
@@ -503,8 +485,8 @@ private fun BackupPage(d: AppData, snack: SnackbarHostState) {
         }
         item {
             Group(title = "Files") {
-                row { ListRow(it, "Export a backup file", "Save it anywhere, such as Drive", onClick = { exporter.launch("fittrack-backup-${Day.today()}.json") }) }
-                row { ListRow(it, "Restore from a file", "Replaces everything in the app", onClick = { importer.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }) }
+                row { ListRow(it, "Export a backup file", null, onClick = { exporter.launch("fittrack-backup-${Day.today()}.json") }) }
+                row { ListRow(it, "Restore from a file", null, onClick = { importer.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }) }
             }
         }
     }
@@ -512,7 +494,7 @@ private fun BackupPage(d: AppData, snack: SnackbarHostState) {
         AlertDialog(
             onDismissRequest = { pendingImport = null },
             title = { Text("Replace your data?") },
-            text = { Text("Everything in the app is replaced by this backup. Your Gemini key stays.") },
+            text = { Text("Everything in the app is replaced by this backup.") },
             confirmButton = {
                 TextButton(onClick = {
                     pendingImport = null
@@ -540,14 +522,6 @@ private fun AiPage(d: AppData, snack: SnackbarHostState) {
     var testing by remember { mutableStateOf(false) }
     ScreenScaffold("AI assistant", onBack = nav.pop, edgeToEdgeBottom = true) {
         item {
-            FitCard(color = MaterialTheme.colorScheme.secondaryContainer) {
-                Text(
-                    "Food photos, estimates and coach tips use Google's Gemini API with your own key. The key is kept only on this phone and sent only to Google. The food list and barcodes work without it.",
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            }
-        }
-        item {
             FitCard {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     OutlinedTextField(
@@ -556,8 +530,8 @@ private fun AiPage(d: AppData, snack: SnackbarHostState) {
                         trailingIcon = { IconButton(onClick = { showKey = !showKey }) { Icon(if (showKey) Icons.Filled.VisibilityOff else Icons.Filled.Visibility, contentDescription = if (showKey) "Hide key" else "Show key") } },
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    OutlinedTextField(model, { model = it.trim() }, label = { Text("Model") }, supportingText = { Text("Default: $DEFAULT_MODEL") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(backup, { backup = it.trim() }, label = { Text("Backup model") }, supportingText = { Text("Used when the main one is busy. Default: $DEFAULT_FALLBACK_MODEL") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(model, { model = it.trim() }, label = { Text("Model") }, placeholder = { Text(DEFAULT_MODEL) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(backup, { backup = it.trim() }, label = { Text("Backup model") }, placeholder = { Text(DEFAULT_FALLBACK_MODEL) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Button(onClick = {
                             nav.scope.launch {
@@ -587,15 +561,15 @@ private fun AiPage(d: AppData, snack: SnackbarHostState) {
         item {
             Group(title = "Speed") {
                 listOf(
-                    Triple("fastest", "Fastest", "Lite model first, no thinking. Quickest, a little less precise"),
-                    Triple("fast", "Fast", "Your model, with thinking turned down. Recommended"),
-                    Triple("thorough", "Thorough", "Your model thinks as long as it likes. Slowest"),
+                    Triple("fastest", "Fastest", ""),
+                    Triple("fast", "Fast", "Recommended"),
+                    Triple("thorough", "Thorough", ""),
                 ).forEach { (k, title, sub) ->
                     row { shape ->
                         GroupItem(shape, onClick = { nav.scope.launch { Store.update(ctx) { it.copy(aiSpeed = k) } } }, role = androidx.compose.ui.semantics.Role.RadioButton) {
                             Column(Modifier.weight(1f)) {
                                 Text(title, style = MaterialTheme.typography.titleMedium)
-                                Text(sub, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                if (sub.isNotEmpty()) Text(sub, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             RadioButton(selected = d.aiSpeed == k, onClick = null)
                         }
@@ -605,7 +579,7 @@ private fun AiPage(d: AppData, snack: SnackbarHostState) {
         }
         item {
             Group {
-                row { ListRow(it, "Get a key", "aistudio.google.com", trailing = { Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null) }, onClick = { runCatching { uri.openUri("https://aistudio.google.com/apikey") } }) }
+                row { ListRow(it, "Get a key", null, trailing = { Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null) }, onClick = { runCatching { uri.openUri("https://aistudio.google.com/apikey") } }) }
             }
         }
     }
@@ -622,20 +596,20 @@ private fun AboutPage() {
             Column(Modifier.fillMaxWidth().padding(vertical = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 IconBadge(Icons.Filled.FitnessCenter, size = 72.dp)
                 Text("FitTrack", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(top = 12.dp))
-                Text("Version 1.8 · your data stays on this phone", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Version 1.9", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         item {
             Group(title = "Made with") {
-                row { ListRow(it, "free-exercise-db", "Exercise list and how-tos · public domain", icon = Icons.Filled.FitnessCenter, trailing = link, onClick = { open("https://github.com/yuhonas/free-exercise-db") }) }
-                row { ListRow(it, "Open Food Facts", "Barcode lookups · Open Database License", icon = Icons.Filled.Restaurant, trailing = link, onClick = { open("https://world.openfoodfacts.org") }) }
-                row { ListRow(it, "Plus Jakarta Sans", "Headings font · SIL Open Font License", icon = Icons.Filled.Palette, trailing = link, onClick = { open("https://github.com/tokotype/PlusJakartaSans") }) }
+                row { ListRow(it, "free-exercise-db", "Public domain", icon = Icons.Filled.FitnessCenter, trailing = link, onClick = { open("https://github.com/yuhonas/free-exercise-db") }) }
+                row { ListRow(it, "Open Food Facts", "Open Database License", icon = Icons.Filled.Restaurant, trailing = link, onClick = { open("https://world.openfoodfacts.org") }) }
+                row { ListRow(it, "Plus Jakarta Sans", "SIL Open Font License", icon = Icons.Filled.Palette, trailing = link, onClick = { open("https://github.com/tokotype/PlusJakartaSans") }) }
                 row { ListRow(it, "Food list and animations", "Made for this app", icon = Icons.Filled.MonitorWeight) }
             }
         }
         item {
             Group {
-                row { ListRow(it, "Source code", "github.com/nikhilnimbalkar1/fit-track", icon = Icons.Filled.Code, trailing = link, onClick = { open("https://github.com/nikhilnimbalkar1/fit-track") }) }
+                row { ListRow(it, "Source code", null, icon = Icons.Filled.Code, trailing = link, onClick = { open("https://github.com/nikhilnimbalkar1/fit-track") }) }
             }
         }
     }

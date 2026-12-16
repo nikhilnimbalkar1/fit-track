@@ -32,7 +32,6 @@ import app.fittrack.data.Day
 import app.fittrack.data.bests
 import app.fittrack.data.bmi
 import app.fittrack.data.dec2
-import app.fittrack.data.firstDay
 import app.fittrack.data.fmt
 import app.fittrack.data.kg1
 import app.fittrack.data.plan
@@ -52,32 +51,23 @@ fun ProfileScreen(d: AppData) {
     val tr = remember(d.weights) { trend(d.weights) }
     val now = tr.lastOrNull()?.kg ?: pl.cur
     val lost = p.startKg - pl.cur
-    val since = firstDay(d)
     val best = remember(d.workout.sessions) { bests(d.workout.sessions).values.sortedByDescending { it.e1rm }.take(3) }
     ScreenScaffold("Profile", onBack = nav.pop, edgeToEdgeBottom = true) {
         item {
             Column(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Avatar(p.name, 96.dp) { nav.push("goals") }
                 Text(p.name.ifBlank { "Add your name" }, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(top = 12.dp))
-                Text(
-                    listOfNotNull(
-                        p.age?.let { "$it years" },
-                        when (p.sex) { "m" -> "Male"; "f" -> "Female"; else -> null },
-                        since?.let { "FitTrack since " + Day.monthYear(it) },
-                    ).joinToString(" · ").ifEmpty { "Tell FitTrack about you for an accurate target" },
-                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
-                )
                 FilledTonalButton(onClick = { nav.push("goals") }, modifier = Modifier.padding(top = 12.dp)) {
                     Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.padding(end = 8.dp))
-                    Text("Edit profile and goals")
+                    Text("Edit profile")
                 }
             }
         }
         item {
             Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                StatTile("Workouts", "${d.workout.sessions.size}", Modifier.weight(1f).fillMaxHeight(), note = "finished")
-                StatTile("Streak", "${streak(d.workout.sessions, today)}", Modifier.weight(1f).fillMaxHeight(), note = "days")
-                StatTile(if (lost >= 0) "Lost" else "Gained", kg1((abs(lost) * 10).roundToInt() / 10.0), Modifier.weight(1f).fillMaxHeight(), note = "kg so far")
+                StatTile("Workouts", "${d.workout.sessions.size}", Modifier.weight(1f).fillMaxHeight())
+                StatTile("Streak", streak(d.workout.sessions, today).let { n -> "$n day" + if (n == 1) "" else "s" }, Modifier.weight(1f).fillMaxHeight())
+                StatTile(if (lost >= 0) "Lost" else "Gained", kg1((abs(lost) * 10).roundToInt() / 10.0) + " kg", Modifier.weight(1f).fillMaxHeight())
             }
         }
         item {
@@ -104,29 +94,25 @@ fun ProfileScreen(d: AppData) {
                         }
                     }
                 }
-                Text(
-                    "${dec2(p.rate)} kg a week · protein ${pl.prot} g · carbs ${pl.carb} g · fat ${pl.fat} g",
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 12.dp),
-                )
             }
         }
         if (best.isNotEmpty()) {
             item {
                 Group(title = "Personal bests") {
                     best.forEach { b ->
-                        row { ListRow(it, b.name, "${setText(b.set)} on ${Day.short(b.day)}", icon = Icons.Filled.EmojiEvents, iconTint = MaterialTheme.colorScheme.onTertiaryContainer, iconBg = MaterialTheme.colorScheme.tertiaryContainer, trailing = { Value("${kg1((b.e1rm * 10).roundToInt() / 10.0)} kg") }) }
+                        row { ListRow(it, b.name, Day.short(b.day), icon = Icons.Filled.EmojiEvents, iconTint = MaterialTheme.colorScheme.onTertiaryContainer, iconBg = MaterialTheme.colorScheme.tertiaryContainer, trailing = { Value(setText(b.set)) }) }
                     }
                 }
             }
         }
         item {
             Group(title = "More") {
-                row { ListRow(it, "Settings", "Look, reminders, workouts, data", icon = Icons.Filled.Settings, onClick = { nav.push("settings") }) }
-                row { ListRow(it, "Coach", "Tips from Gemini for today or the week", icon = Icons.Filled.AutoAwesome, onClick = { nav.push("coach") }) }
-                row { ListRow(it, "Weekly report", "Food, training and weight, week by week", icon = Icons.Filled.Assessment, onClick = { nav.push("report") }) }
-                row { ListRow(it, "Exercise library", "870+ exercises with how-tos", icon = Icons.AutoMirrored.Filled.MenuBook, onClick = { nav.push("library") }) }
-                row { ListRow(it, "Backup and restore", d.settings.lastBackup?.let { "Last backup ${Day.label(it)}" } ?: "Keep a copy of your data", icon = Icons.Filled.Backup, onClick = { nav.push("settings/backup") }) }
-                row { ListRow(it, "About", "Version 1.8", icon = Icons.Filled.Info, onClick = { nav.push("settings/about") }) }
+                row { ListRow(it, "Settings", null, icon = Icons.Filled.Settings, onClick = { nav.push("settings") }) }
+                row { ListRow(it, "Coach", null, icon = Icons.Filled.AutoAwesome, onClick = { nav.push("coach") }) }
+                row { ListRow(it, "Weekly report", null, icon = Icons.Filled.Assessment, onClick = { nav.push("report") }) }
+                row { ListRow(it, "Exercise library", null, icon = Icons.AutoMirrored.Filled.MenuBook, onClick = { nav.push("library") }) }
+                row { ListRow(it, "Backup and restore", null, icon = Icons.Filled.Backup, onClick = { nav.push("settings/backup") }) }
+                row { ListRow(it, "About", null, icon = Icons.Filled.Info, onClick = { nav.push("settings/about") }) }
             }
         }
     }

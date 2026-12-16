@@ -216,16 +216,14 @@ private fun WorkoutTodayCard(d: AppData, today: String, onOpen: () -> Unit) {
                 val rest = letter == null && isRestDay(w, today, today)
                 val none = app.fittrack.data.letters(w).isEmpty()
                 Text(if (none) "No workouts yet" else if (letter != null) planName(w, letter) else if (rest) "Rest day" else "Workout done", style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(phase?.let { "Week ${it.week} · ${it.name}" } ?: "Today's plan", style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant)
+                if (phase?.deload == true) Text("Deload week", style = MaterialTheme.typography.bodyMedium, color = c.tertiary)
             }
             if (days > 0) Pill("$days-day streak", c.tertiaryContainer, c.onTertiaryContainer, Icons.Filled.LocalFireDepartment)
         }
         if (letter == null) {
             val s = w.sessions.lastOrNull { it.day == today }
-            Text(
-                (if (s != null) "${s.minutes} min · ${s.sets} sets. " else "") + (nextLine(w, today)?.let { "Next: $it." } ?: if (app.fittrack.data.letters(w).isEmpty()) "Set up your workouts on the Workout tab." else ""),
-                style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = 16.dp),
-            )
+            if (s != null) Stats(sessionStats(s), Modifier.padding(top = 16.dp))
+            nextLine(w, today)?.let { Text("Next: $it", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = 12.dp)) }
             return@FitCard
         }
         val p = progressOf(w, letter)
@@ -234,16 +232,16 @@ private fun WorkoutTodayCard(d: AppData, today: String, onOpen: () -> Unit) {
         val done = lifts.sumOf { minOf(setsDone(p, it), it.sets) }
         val next = nextUp(w, letter, today)
         val (title, sub, anim) = when (next) {
-            is Next.WarmUp -> Triple(next.warm.name, "Warm-up · ${next.warm.amount}", next.warm.anim)
-            is Next.Lifting -> Triple(next.lift.name, "Set ${next.setNo} of ${next.lift.sets}" + (next.lift.load ?: next.lift.kg).let { if (it > 0) " · ${kg1(it)} kg" else "" }, next.lift.anim)
-            is Next.Fin -> Triple("Finisher", "${next.finisher.minutes} minutes", next.finisher.parts.firstOrNull()?.anim)
-            Next.Done -> Triple("All sets done", "Finish to log it", null)
+            is Next.WarmUp -> Triple(next.warm.name, "Warm-up", next.warm.anim)
+            is Next.Lifting -> Triple(next.lift.name, "Set ${next.setNo} of ${next.lift.sets}", next.lift.anim)
+            is Next.Fin -> Triple("Finisher", "${next.finisher.minutes} min", next.finisher.parts.firstOrNull()?.anim)
+            Next.Done -> Triple("All sets done", "", null)
         }
         Row(Modifier.padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("Up next", style = MaterialTheme.typography.labelLarge, color = c.primary)
                 Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(sub, style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant)
+                if (sub.isNotEmpty()) Text(sub, style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant)
             }
             anims[anim]?.let { a -> AnimBox(a, Modifier.size(88.dp), background = c.surfaceContainerHighest) }
         }
@@ -252,7 +250,6 @@ private fun WorkoutTodayCard(d: AppData, today: String, onOpen: () -> Unit) {
             modifier = Modifier.fillMaxWidth().padding(top = 16.dp).height(8.dp).clip(CircleShape),
             trackColor = c.surfaceContainerHighest, drawStopIndicator = {},
         )
-        Text("$done of $total sets", style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
         BigButton(if (w.setStart != null) "Set in progress" else if (done > 0 || p.warm.isNotEmpty()) "Continue workout" else "Start workout", onOpen, Modifier.padding(top = 12.dp), icon = Icons.Filled.FitnessCenter)
     }
 }
@@ -294,7 +291,7 @@ private fun WeightTile(d: AppData, today: String, modifier: Modifier, onClick: (
         }
         Text(tr.lastOrNull()?.let { "${kg1(Math.round(it.kg * 10) / 10.0)} kg" } ?: "–", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(top = 6.dp))
         Text(
-            rate?.let { (if (it > 0.005) "+" else if (it < -0.005) "−" else "±") + dec2(Math.round(abs(it) * 100) / 100.0) + " kg a week" } ?: if (d.weights.isEmpty()) "Log a weigh-in" else "Trend weight",
+            rate?.let { (if (it > 0.005) "+" else if (it < -0.005) "−" else "±") + dec2(Math.round(abs(it) * 100) / 100.0) + " kg a week" } ?: "",
             style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant, modifier = Modifier.padding(top = 10.dp),
         )
     }
@@ -309,10 +306,7 @@ private fun CoachCard(d: AppData, today: String, onClick: () -> Unit) {
             IconBadge(Icons.Filled.AutoAwesome, tint = c.onSecondary, background = c.secondary)
             Column(Modifier.weight(1f).padding(start = 12.dp)) {
                 Text("Coach", style = MaterialTheme.typography.titleMedium, color = c.onSecondaryContainer)
-                Text(
-                    tips?.headline ?: "Tips for the rest of your day, from what you've eaten and done.",
-                    style = MaterialTheme.typography.bodyMedium, color = c.onSecondaryContainer, maxLines = 3, overflow = TextOverflow.Ellipsis,
-                )
+                if (tips != null) Text(tips.headline, style = MaterialTheme.typography.bodyMedium, color = c.onSecondaryContainer, maxLines = 3, overflow = TextOverflow.Ellipsis)
             }
         }
     }
@@ -346,6 +340,5 @@ private fun WeekCard(d: AppData, today: String, onReport: () -> Unit) {
                 }
             }
         }
-        Text("Bars: calories against your target. Dots: days you worked out.", style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant, modifier = Modifier.padding(top = 10.dp))
     }
 }

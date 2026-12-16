@@ -96,7 +96,7 @@ fun estimateMinutes(p: WorkoutPlan): Int {
 }
 
 fun planSummary(p: WorkoutPlan): String =
-    if (p.lifts.isEmpty()) "No exercises yet" else "${p.lifts.size} exercise" + (if (p.lifts.size == 1) "" else "s") + " · ${p.lifts.sumOf { it.sets }} sets · about ${estimateMinutes(p)} min"
+    if (p.lifts.isEmpty()) "No exercises yet" else "${p.lifts.size} exercise" + (if (p.lifts.size == 1) "" else "s")
 
 private fun dayName(dow: Int) = DayOfWeek.of(dow).getDisplayName(TextStyle.FULL, Locale.ENGLISH)
 
@@ -136,7 +136,7 @@ private fun PlanHome(d: AppData, snack: SnackbarHostState) {
             )
         }
         item { Header("Your workouts") }
-        if (plans.isEmpty()) item { Empty(Icons.Filled.FitnessCenter, "No workouts yet", "Make your own, or start from a ready-made one.") }
+        if (plans.isEmpty()) item { Empty(Icons.Filled.FitnessCenter, "No workouts yet") }
         plans.forEach { p ->
             item(key = "p-" + p.id) {
                 FitCard(onClick = { nav.push("plan/${p.id}") }, padding = 16.dp) {
@@ -144,7 +144,7 @@ private fun PlanHome(d: AppData, snack: SnackbarHostState) {
                         PlanBadge(p.id)
                         Column(Modifier.weight(1f).padding(start = 14.dp)) {
                             Text(planName(p), style = MaterialTheme.typography.titleMedium)
-                            Text(planSummary(p), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Facts(planSummary(p), if (p.lifts.isEmpty()) null else "${estimateMinutes(p)} min")
                             val days = (1..7).filter { w.scheduleOn && w.schedule[it] == p.id }
                             if (days.isNotEmpty()) Text(days.joinToString(", ") { dayName(it).take(3) }, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 2.dp))
                         }
@@ -156,12 +156,12 @@ private fun PlanHome(d: AppData, snack: SnackbarHostState) {
         item { BigButton("New workout", { naming = true }, icon = Icons.Filled.Add, tonal = true, height = 56.dp) }
         item {
             Group {
-                row { ListRow(it, "Ready-made plans", "Push / pull / legs, one muscle a day, bodyweight, HIIT, core and more", icon = Icons.Filled.AutoAwesome, onClick = { nav.push("programs") }) }
+                row { ListRow(it, "Ready-made plans", null, icon = Icons.Filled.AutoAwesome, onClick = { nav.push("programs") }) }
             }
         }
         item {
             Group(title = "Schedule") {
-                row { SwitchItem(it, "Same days every week", if (w.scheduleOn) "Each weekday has its workout or a rest day" else "Off: every day is the next workout, A, B, A, B…", w.scheduleOn) { v -> change { x -> x.copy(scheduleOn = v, schedule = if (v && x.schedule.isEmpty()) defaultSchedule(plans) else x.schedule) } } }
+                row { SwitchItem(it, "Same days every week", null, w.scheduleOn) { v -> change { x -> x.copy(scheduleOn = v, schedule = if (v && x.schedule.isEmpty()) defaultSchedule(plans) else x.schedule) } } }
                 if (w.scheduleOn) {
                     (1..7).forEach { dow ->
                         row { shape ->
@@ -192,13 +192,7 @@ private fun PlanHome(d: AppData, snack: SnackbarHostState) {
             }
         }
         item {
-            Group { row { ListRow(it, "Exercise library", "887 exercises to add or swap in", icon = Icons.AutoMirrored.Filled.MenuBook, onClick = { nav.push("library") }) } }
-        }
-        item {
-            Text(
-                "On any day you can still pick a different workout with Change on the Workout tab; the plan picks up again the next day.",
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp),
-            )
+            Group { row { ListRow(it, "Exercise library", null, icon = Icons.AutoMirrored.Filled.MenuBook, onClick = { nav.push("library") }) } }
         }
     }
     if (naming) {
@@ -229,10 +223,10 @@ fun NewWorkoutDialog(onDismiss: () -> Unit, onCreate: (String, String?) -> Unit)
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
-                    name, { name = it.take(30) }, label = { Text("Name") }, placeholder = { Text("e.g. Arms and abs") }, singleLine = true,
+                    name, { name = it.take(30) }, label = { Text("Name") }, placeholder = { Text("Arms and abs") }, singleLine = true,
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done), modifier = Modifier.fillMaxWidth(),
                 )
-                Text("Or start from a ready-made one", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 8.dp))
+                Text("Ready-made", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 8.dp))
                 KitChips(kit, { kit = it })
                 TEMPLATES.filter { it.kit == kit }.forEach { t ->
                     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { onCreate(t.name, t.key) }.padding(vertical = 10.dp, horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -265,7 +259,7 @@ fun NameDialog(title: String, start: String, onDismiss: () -> Unit, onSave: (Str
         title = { Text(title) },
         text = {
             OutlinedTextField(
-                name, { name = it.take(30) }, label = { Text("Name") }, placeholder = { Text("e.g. Push day") }, singleLine = true,
+                name, { name = it.take(30) }, label = { Text("Name") }, placeholder = { Text("Push day") }, singleLine = true,
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done), modifier = Modifier.fillMaxWidth(),
             )
         },
@@ -292,7 +286,7 @@ private fun PlanEditor(d: AppData, snack: SnackbarHostState, id: String) {
         if (message.isNotEmpty()) snack.undoable(ctx, message)
     }
     if (p == null) {
-        ScreenScaffold("Workout", onBack = nav.pop) { item { Empty(Icons.Filled.FitnessCenter, "Workout deleted", "Go back to your plan.") } }
+        ScreenScaffold("Workout", onBack = nav.pop) { item { Empty(Icons.Filled.FitnessCenter, "Workout deleted") } }
         return
     }
     val c = MaterialTheme.colorScheme
@@ -315,7 +309,6 @@ private fun PlanEditor(d: AppData, snack: SnackbarHostState, id: String) {
                     GroupItem(it) {
                         Column(Modifier.weight(1f)) {
                             Text("Finisher", style = MaterialTheme.typography.titleMedium)
-                            Text("8 minutes, as many rounds as you can", style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant)
                             FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 FilterChip(selected = p.finisher == null, onClick = { change { x -> setPlanFinisher(x, id, null) } }, label = { Text("None") }, modifier = Modifier.heightIn(min = 40.dp))
                                 FINISHERS.keys.forEach { k -> FilterChip(selected = p.finisher == k, onClick = { change { x -> setPlanFinisher(x, id, k) } }, label = { Text("Finisher $k") }, modifier = Modifier.heightIn(min = 40.dp)) }
@@ -366,7 +359,7 @@ private fun PlanEditor(d: AppData, snack: SnackbarHostState, id: String) {
                 TextButton(onClick = { nav.push("library/add/$id") }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Add") }
             }
         }
-        if (p.lifts.isEmpty()) item { Empty(Icons.Filled.FitnessCenter, "No exercises yet", "Add some from the exercise library.") }
+        if (p.lifts.isEmpty()) item { Empty(Icons.Filled.FitnessCenter, "No exercises yet") }
         val all = p.lifts
         blocks(all).forEach { block ->
             item(key = "b-" + block.first().id) {
@@ -377,7 +370,7 @@ private fun PlanEditor(d: AppData, snack: SnackbarHostState, id: String) {
                         AnimBox(l.anim?.let { anims[it] }, Modifier.size(52.dp), background = c.surfaceContainerHighest, interactive = false)
                         Column(Modifier.weight(1f).padding(start = 12.dp)) {
                             Text(l.name, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            Text("${l.sets} × ${l.reps} · ${l.rest} s rest", style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant)
+                            Facts("${l.sets} × ${l.reps}", "${l.rest} s rest")
                         }
                         Box {
                             IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, contentDescription = "More for ${l.name}") }
@@ -398,7 +391,7 @@ private fun PlanEditor(d: AppData, snack: SnackbarHostState, id: String) {
                     FitCard(border = BorderStroke(2.dp, c.primary), padding = 12.dp) {
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 4.dp, bottom = 4.dp)) {
                             Icon(Icons.Filled.Link, contentDescription = null, tint = c.primary, modifier = Modifier.size(18.dp))
-                            Text("  ${blockName(block.size)}: one set of each, back to back, then rest", style = MaterialTheme.typography.labelLarge, color = c.primary)
+                            Text("  ${blockName(block.size)}", style = MaterialTheme.typography.labelLarge, color = c.primary)
                         }
                         block.forEach { l -> key(l.id) { inner(l) } }
                     }
@@ -408,15 +401,6 @@ private fun PlanEditor(d: AppData, snack: SnackbarHostState, id: String) {
             }
         }
         item { BigButton("Add exercise", { nav.push("library/add/$id") }, icon = Icons.Filled.Add, tonal = true, height = 52.dp) }
-        if (p.lifts.size >= 2 && p.lifts.none { it.group != null }) item {
-            Text(
-                "To make a superset, open an exercise's ⋮ menu and choose \"Superset with…\" the one below it.",
-                style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp),
-            )
-        }
-        if (p.lifts.isNotEmpty()) item {
-            Text(planSummary(p), style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp))
-        }
     }
     if (renaming) NameDialog("Rename workout", p.name, onDismiss = { renaming = false }) { name -> renaming = false; change { x -> renamePlan(x, id, name) } }
     editing?.let { l -> LiftEditDialog(l, onDismiss = { editing = null }) { sets, reps, rest -> editing = null; change { x -> editLift(x, id, l.id, sets, reps, rest) } } }
@@ -430,7 +414,7 @@ private fun PlanEditor(d: AppData, snack: SnackbarHostState, id: String) {
         AlertDialog(
             onDismissRequest = { deleting = false },
             title = { Text("Delete ${planName(p)}?") },
-            text = { Text("Its exercises and today's progress go; finished workouts stay in your history. Days it was planned on become rest days.") },
+            text = { Text("Finished workouts stay in your history.") },
             confirmButton = { TextButton(onClick = { deleting = false; nav.pop(); change("Deleted ${planName(p)}") { x -> deletePlan(x, id) } }) { Text("Delete") } },
             dismissButton = { TextButton(onClick = { deleting = false }) { Text("Cancel") } },
         )
@@ -504,7 +488,7 @@ fun LiftEditDialog(l: Lift, onDismiss: () -> Unit, onSave: (Int, String, Int) ->
                     Text("Sets", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                     Stepper("$sets", { sets = (sets - 1).coerceAtLeast(1) }, { sets = (sets + 1).coerceAtMost(20) }, "sets", minusEnabled = sets > 1)
                 }
-                OutlinedTextField(reps, { reps = it.take(14) }, label = { Text("Reps") }, supportingText = { Text("A number or a range, such as 10 or 8–12") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(reps, { reps = it.take(14) }, label = { Text("Reps") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("5", "6–8", "8–10", "8–12", "10–12", "12–15", "15–20").forEach { r -> FilterChip(selected = reps == r, onClick = { reps = r }, label = { Text(r) }) }
                 }

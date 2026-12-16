@@ -210,18 +210,14 @@ fun SetupScreen(d: AppData, startStep: Int = 0) {
                                 Icon(Icons.Filled.FitnessCenter, contentDescription = null, tint = c.onPrimaryContainer, modifier = Modifier.size(44.dp))
                             }
                             Text("Welcome to FitTrack", style = MaterialTheme.typography.displaySmall)
-                            Text(
-                                "Workouts with big, easy controls, and a food log that mostly works without AI. Let's set it up; it takes about a minute, and everything stays on this phone.",
-                                style = MaterialTheme.typography.bodyLarge, color = c.onSurfaceVariant,
-                            )
                             if (!fresh) {
                                 Text("You already have data in the app", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))
-                                Choice("Start fresh", "Delete all logs, workouts, weigh-ins and settings, then set up from scratch", Icons.Filled.DeleteForever, false) { wiping = true }
-                                Choice("Keep my data", "Walk through the setup with what's already there", Icons.Filled.Inventory2, false) { step = 1 }
+                                Choice("Start fresh", "Deletes all data", Icons.Filled.DeleteForever, false) { wiping = true }
+                                Choice("Keep my data", null, Icons.Filled.Inventory2, false) { step = 1 }
                             }
                         }
                         1 -> {
-                            Title("About you", "For your calorie target. Only on this phone.")
+                            Title("About you")
                             OutlinedTextField(name, { name = it.take(40) }, label = { Text("Your name") }, singleLine = true, keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words), modifier = Modifier.fillMaxWidth())
                             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                                 listOf("m" to "Male", "f" to "Female").forEachIndexed { i, (k, label) ->
@@ -234,7 +230,7 @@ fun SetupScreen(d: AppData, startStep: Int = 0) {
                             }
                         }
                         2 -> {
-                            Title("Your goal", "We'll work out a daily calorie and protein target.")
+                            Title("Your goal")
                             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                 OutlinedTextField(weight, { weight = decimal(it, 5) }, label = { Text("Weight now, kg") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f))
                                 OutlinedTextField(goal, { goal = decimal(it, 5) }, label = { Text("Goal, kg") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f))
@@ -243,7 +239,7 @@ fun SetupScreen(d: AppData, startStep: Int = 0) {
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 PACES.forEach { r -> FilterChip(selected = rate == r, onClick = { rate = r }, label = { Text("${dec2(r)} kg a week") }, modifier = Modifier.heightIn(min = 44.dp)) }
                             }
-                            Text("How active you are outside workouts", style = MaterialTheme.typography.titleSmall)
+                            Text("Activity outside workouts", style = MaterialTheme.typography.titleSmall)
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 ACTIVITY.forEach { (v, label) -> FilterChip(selected = act == v, onClick = { act = v }, label = { Text(label) }, modifier = Modifier.heightIn(min = 44.dp)) }
                             }
@@ -252,25 +248,25 @@ fun SetupScreen(d: AppData, startStep: Int = 0) {
                                 FitCard(color = c.primaryContainer) {
                                     Text("Your daily target", style = MaterialTheme.typography.labelLarge, color = c.onPrimaryContainer)
                                     Text("${fmt(pl.kcal)} kcal", style = MaterialTheme.typography.displaySmall, color = c.onPrimaryContainer)
-                                    Text("Protein ${pl.prot} g · Carbs ${pl.carb} g · Fat ${pl.fat} g", style = MaterialTheme.typography.bodyMedium, color = c.onPrimaryContainer)
+                                    Stats(listOf("${pl.prot} g" to "protein", "${pl.carb} g" to "carbs", "${pl.fat} g" to "fat"), Modifier.padding(top = 8.dp), color = c.onPrimaryContainer, soft = c.onPrimaryContainer)
                                 }
                             }
                         }
                         3 -> {
-                            Title("Your training", "Pick a plan. You can rename, change or delete any workout later in Plan.")
-                            if (hasPlans) Choice("Keep my workouts", plansOf(d.workout).joinToString(", ") { planName(it) }, Icons.Filled.Inventory2, program == "keep") { program = "keep" }
+                            Title("Your training")
+                            if (hasPlans) Choice("Keep my workouts", null, Icons.Filled.Inventory2, program == "keep") { program = "keep" }
                             Text("What can you train with?", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 4.dp))
                             KitChips(kit, { kit = it })
                             PROGRAMS.filter { it.kit == kit }.forEach { pr -> ProgramCard(pr, program == pr.key) { program = pr.key; days = pr.days } }
-                            Choice("I'll build my own", "Start with no workouts", Icons.Filled.Add, program == "empty") { program = "empty" }
+                            Choice("I'll build my own", null, Icons.Filled.Add, program == "empty") { program = "empty" }
                             if (program != "empty" && program != "keep") {
                                 Text("Training days", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
                                 DayChips(days, { days = it }, enabled = !rotate)
-                                SwitchRow("Every day instead", "No rest days: the workouts take turns daily", rotate) { rotate = it }
+                                SwitchRow("Every day instead", rotate) { rotate = it }
                             }
                         }
                         4 -> {
-                            Title("Daily habits", "Reminders stay quiet if you've already done the thing.")
+                            Title("Daily habits")
                             FitCard {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Column(Modifier.weight(1f)) {
@@ -280,13 +276,13 @@ fun SetupScreen(d: AppData, startStep: Int = 0) {
                                     Stepper("$water", { water = (water - 1).coerceAtLeast(1) }, { water = (water + 1).coerceAtMost(20) }, "glasses", minusEnabled = water > 1)
                                 }
                             }
-                            SwitchRow("Meal reminders", "Breakfast, lunch and dinner", remindMeals) { remindMeals = it }
-                            SwitchRow("Workout reminder", "In the evening on training days", remindWorkout) { remindWorkout = it }
-                            SwitchRow("Water reminders", "Every few hours while you're behind", remindWater) { remindWater = it }
-                            SwitchRow("Monday weigh-in", "A nudge to step on the scale", remindWeigh) { remindWeigh = it }
+                            SwitchRow("Meal reminders", remindMeals) { remindMeals = it }
+                            SwitchRow("Workout reminder", remindWorkout) { remindWorkout = it }
+                            SwitchRow("Water reminders", remindWater) { remindWater = it }
+                            SwitchRow("Monday weigh-in", remindWeigh) { remindWeigh = it }
                         }
                         5 -> {
-                            Title("Look and sound", "Change any of this later in Settings.")
+                            Title("Look and sound")
                             Text("Colours", style = MaterialTheme.typography.titleSmall)
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 THEMES.forEach { t -> FilterChip(selected = theme == t.key, onClick = { theme = t.key }, label = { Text(t.name) }, modifier = Modifier.heightIn(min = 44.dp)) }
@@ -294,27 +290,26 @@ fun SetupScreen(d: AppData, startStep: Int = 0) {
                             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                                 MODES.forEachIndexed { i, (k, label) -> SegmentedButton(selected = mode == k, onClick = { mode = k }, shape = SegmentedButtonDefaults.itemShape(i, MODES.size), modifier = Modifier.heightIn(min = 52.dp)) { Text(label) } }
                             }
-                            SwitchRow("Sounds", "Clicks, 3-2-1 beeps and a chime for each set", sounds) { sounds = it; Sounds.on = it; if (it) Sounds.click() }
-                            SwitchRow("Clock ticking", "A soft tick each second while a timer runs", ticks) { ticks = it; Sounds.ticks = it; Sounds.tick() }
-                            SwitchRow("Keep screen on", "While a set, rest or finisher timer runs", screenOn) { screenOn = it }
+                            SwitchRow("Sounds", sounds) { sounds = it; Sounds.on = it; if (it) Sounds.click() }
+                            SwitchRow("Clock ticking", ticks) { ticks = it; Sounds.ticks = it; Sounds.tick() }
+                            SwitchRow("Keep screen on", screenOn) { screenOn = it }
                         }
                         6 -> {
-                            Title("AI help (optional)", "Gemini estimates calories from a photo or a description, and gives coach tips. The food list and barcodes work without it.")
+                            Title("Gemini key (optional)")
                             OutlinedTextField(
                                 key, { key = it.trim() }, label = { Text("Gemini API key") }, singleLine = true,
                                 visualTransformation = if (showKey) VisualTransformation.None else PasswordVisualTransformation(),
                                 trailingIcon = { IconButton(onClick = { showKey = !showKey }) { Icon(if (showKey) Icons.Filled.VisibilityOff else Icons.Filled.Visibility, contentDescription = if (showKey) "Hide key" else "Show key") } },
-                                supportingText = { Text(if (key.isNotBlank()) "Kept only on this phone, sent only to Google" else "Free from aistudio.google.com/apikey. You can add it later in Settings.") },
                                 modifier = Modifier.fillMaxWidth(),
                             )
                             if (key.isNotBlank()) TextButton(onClick = { key = "" }) { Text("Remove the key") }
                         }
                         else -> {
-                            Title("You're set", "Three things to know:")
-                            Tip(Icons.Filled.Home, "Today", "Calories left, today's workout and quick buttons to log food, an activity or your weight.")
-                            Tip(Icons.Filled.PlayArrow, "Workout", "Up next has big buttons and the timers. Tap ▶ on any exercise to do it now, in any order. Change swaps today's workout.")
-                            Tip(Icons.Filled.Restaurant, "Food", "Type, say, photograph or scan what you ate. Star a food to keep it in Favourites.")
-                            if (key.isNotBlank()) Tip(Icons.Filled.AutoAwesome, "AI", "Photo estimates are on. Settings → AI assistant has a speed choice.")
+                            Spacer(Modifier.height(32.dp))
+                            Box(Modifier.size(88.dp).background(c.primaryContainer, CircleShape), contentAlignment = Alignment.Center) {
+                                Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = c.onPrimaryContainer, modifier = Modifier.size(44.dp))
+                            }
+                            Text("You're set", style = MaterialTheme.typography.displaySmall)
                         }
                     }
                 }
@@ -337,7 +332,7 @@ fun SetupScreen(d: AppData, startStep: Int = 0) {
         AlertDialog(
             onDismissRequest = { wiping = false },
             title = { Text("Delete everything?") },
-            text = { Text("All food logs, workouts, weigh-ins and settings on this phone are deleted, and this can't be undone. Backup files in your backup folder aren't touched. Your Gemini key stays; you can remove it in a later step.") },
+            text = { Text("This can't be undone.") },
             confirmButton = {
                 TextButton(onClick = {
                     wiping = false
@@ -357,23 +352,20 @@ fun SetupScreen(d: AppData, startStep: Int = 0) {
 }
 
 @Composable
-private fun Title(title: String, sub: String) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(title, style = MaterialTheme.typography.headlineMedium)
-        Text(sub, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
+private fun Title(title: String) {
+    Text(title, style = MaterialTheme.typography.headlineMedium)
 }
 
 /** A big card to choose; the chosen one is outlined. */
 @Composable
-private fun Choice(title: String, sub: String, icon: ImageVector, selected: Boolean, onClick: () -> Unit) {
+private fun Choice(title: String, sub: String?, icon: ImageVector, selected: Boolean, onClick: () -> Unit) {
     val c = MaterialTheme.colorScheme
     FitCard(onClick = onClick, color = if (selected) c.primaryContainer else c.surfaceContainer, border = if (selected) BorderStroke(2.dp, c.primary) else null, padding = 16.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (selected) IconBadge(icon, tint = c.onPrimary, background = c.primary) else IconBadge(icon)
             Column(Modifier.weight(1f).padding(start = 14.dp)) {
                 Text(title, style = MaterialTheme.typography.titleMedium, color = if (selected) c.onPrimaryContainer else c.onSurface)
-                Text(sub, style = MaterialTheme.typography.bodyMedium, color = if (selected) c.onPrimaryContainer else c.onSurfaceVariant)
+                if (sub != null) Text(sub, style = MaterialTheme.typography.bodyMedium, color = if (selected) c.onPrimaryContainer else c.onSurfaceVariant)
             }
             if (selected) Icon(Icons.Filled.CheckCircle, contentDescription = "Chosen", tint = c.onPrimaryContainer)
         }
@@ -381,20 +373,7 @@ private fun Choice(title: String, sub: String, icon: ImageVector, selected: Bool
 }
 
 @Composable
-private fun SwitchRow(title: String, sub: String, on: Boolean, onChange: (Boolean) -> Unit) {
-    Group { row { SwitchItem(it, title, sub, on, onChange = onChange) } }
+private fun SwitchRow(title: String, on: Boolean, onChange: (Boolean) -> Unit) {
+    Group { row { SwitchItem(it, title, null, on, onChange = onChange) } }
 }
 
-@Composable
-private fun Tip(icon: ImageVector, title: String, text: String) {
-    FitCard(padding = 16.dp) {
-        Row(verticalAlignment = Alignment.Top) {
-            IconBadge(icon)
-            Column(Modifier.weight(1f).padding(start = 14.dp)) {
-                Text(title, style = MaterialTheme.typography.titleMedium)
-                Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-    }
-    Spacer(Modifier.width(0.dp))
-}

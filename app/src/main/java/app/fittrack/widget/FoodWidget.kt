@@ -65,7 +65,7 @@ private fun FoodBody(context: Context, d: AppData) {
     Column(cardModifier.clickable(add)) {
         WLabel("Calories today")
         WTitle("${fmt(abs(left))} ${if (left < 0) "kcal over" else "kcal left"}", 24)
-        if (roomy) WDetail("${fmt(t.kcal)} of ${fmt(tg)} · Protein ${t.p}/${pl.prot} g")
+        if (roomy) WDetail("${fmt(t.kcal)} of ${fmt(tg)} kcal")
         LinearProgressIndicator(
             progress = if (tg > 0) (t.kcal.toFloat() / tg).coerceIn(0f, 1f) else 0f,
             modifier = GlanceModifier.fillMaxWidth().height(8.dp).padding(top = 4.dp),

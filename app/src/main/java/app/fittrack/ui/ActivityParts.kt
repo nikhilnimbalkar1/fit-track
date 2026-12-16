@@ -51,7 +51,7 @@ fun ActivityCard(acts: List<Activity>, onOpen: (Activity) -> Unit, onAdd: () -> 
             row { shape ->
                 ListRow(
                     shape, a.name,
-                    listOfNotNull(WORKOUT_TYPES[a.type]?.name, if (a.min > 0) "${a.min} min" else null, timeOf(a.t).ifEmpty { null }).joinToString(" · "),
+                    if (a.min > 0) "${a.min} min" else null,
                     icon = activityIcon(a.type),
                     iconTint = MaterialTheme.colorScheme.onTertiaryContainer, iconBg = MaterialTheme.colorScheme.tertiaryContainer,
                     onClick = { onOpen(a) },
@@ -61,7 +61,7 @@ fun ActivityCard(acts: List<Activity>, onOpen: (Activity) -> Unit, onAdd: () -> 
         }
         row { shape ->
             ListRow(
-                shape, "Log activity", if (acts.isEmpty()) "Walks, runs, sports" else null, icon = Icons.Filled.Add,
+                shape, "Log activity", null, icon = Icons.Filled.Add,
                 iconTint = MaterialTheme.colorScheme.onPrimary, iconBg = MaterialTheme.colorScheme.primary, onClick = onAdd,
             )
         }
@@ -77,11 +77,11 @@ fun ActivityDialog(a: Activity, onDismiss: () -> Unit, onAgain: () -> Unit, onDe
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("${fmt(a.kcal)} kcal burned", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                Text(listOfNotNull(WORKOUT_TYPES[a.type]?.name, if (a.min > 0) "${a.min} min" else null, INTENSITY_NAMES[a.intensity], timeOf(a.t).ifEmpty { null }).joinToString(" · "))
+                Stats(listOfNotNull(if (a.min > 0) "${a.min}" to "min" else null, INTENSITY_NAMES[a.intensity]?.let { it to "effort" }, timeOf(a.t).ifEmpty { null }?.let { it to "time" }))
                 a.ex.forEach { x ->
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text(x.n, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        Text(listOfNotNull(if (x.sets != null && x.reps != null) "${x.sets} × ${x.reps}" else x.sets?.let { "$it sets" }, x.kg?.let { "${kg1(it)} kg" }).joinToString(" · ").ifEmpty { "–" })
+                        Facts(if (x.sets != null && x.reps != null) "${x.sets} × ${x.reps}" else x.sets?.let { "$it sets" } ?: "–", x.kg?.let { "${kg1(it)} kg" })
                     }
                 }
             }

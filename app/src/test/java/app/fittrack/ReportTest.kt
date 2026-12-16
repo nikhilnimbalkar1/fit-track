@@ -78,7 +78,7 @@ class ReportTest {
         assertEquals(92.0, r.trendStart!!, 1e-9)
         assertTrue(r.trendChange!! < 0)
         assertEquals("6 glasses over 4 days", 1.5, r.waterAvg, 1e-9)
-        assertTrue(reportLine(r).startsWith("2,150 kcal a day · 1 workout"))
+        assertTrue(reportLine(r).startsWith("2,150 kcal a day, 1 workout"))
         assertTrue(nextWeekTips(r).size in 1..2)
     }
 

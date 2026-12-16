@@ -105,21 +105,19 @@ fun ReportScreen(d: AppData, start0: String?) {
                             Text(if (v > 0) fmt(v) else "–", textAlign = TextAlign.End, modifier = Modifier.width(60.dp))
                         }
                     }
-                    if (r.daysLogged > 0) {
-                        Text("Logged ${r.daysLogged} of ${days.count { it <= today }} days · on or under target on ${r.onTarget}", style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
-                        Text("Protein ${r.avgProtein} g a day of ${r.proteinTarget} g", style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
-                    }
-                    if (r.waterAvg > 0) Text("Water ${dec2(Math.round(r.waterAvg * 10) / 10.0)} glasses a day of ${r.waterGoal}", style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
+                    if (r.daysLogged > 0) Stats(listOfNotNull(
+                        "${r.daysLogged}/${days.count { it <= today }}" to "logged",
+                        "${r.onTarget}" to "on target",
+                        "${r.avgProtein} g" to "protein",
+                        if (r.waterAvg > 0) dec2(Math.round(r.waterAvg * 10) / 10.0) to "glasses" else null,
+                    ), Modifier.padding(top = 8.dp))
                 }
             }
             FitCard {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("Training", style = MaterialTheme.typography.titleMedium)
-                    Text("${r.workouts} workouts · ${r.minutes} min · ${fmt(r.burned)} kcal burned")
-                    if (r.workSec > 0) Text("${mmss(r.workSec)} of timed sets", style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant)
-                    if (r.records.isEmpty()) {
-                        Text("No new bests this week.", style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
-                    } else {
+                    Stats(listOfNotNull("${r.workouts}" to "workouts", "${r.minutes}" to "min", fmt(r.burned) to "kcal", if (r.workSec > 0) mmss(r.workSec) to "timed" else null))
+                    run {
                         r.records.forEach { name ->
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Icon(Icons.Filled.EmojiEvents, contentDescription = null, tint = c.tertiary, modifier = Modifier.size(18.dp))

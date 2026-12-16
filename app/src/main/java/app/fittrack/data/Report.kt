@@ -78,4 +78,4 @@ fun reportLine(r: WeekReport): String = listOfNotNull(
     "${r.workouts} workout" + if (r.workouts == 1) "" else "s",
     r.trendChange?.let { (if (it > 0) "+" else if (it < 0) "−" else "±") + kg1(kotlin.math.abs(it)) + " kg trend" },
     if (r.records.isNotEmpty()) "${r.records.size} new best" + if (r.records.size == 1) "" else "s" else null,
-).joinToString(" · ")
+).joinToString(", ")

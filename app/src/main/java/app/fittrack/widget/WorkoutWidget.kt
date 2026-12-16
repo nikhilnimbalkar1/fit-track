@@ -123,22 +123,22 @@ private fun WorkoutBody(context: Context, d: AppData) {
         if (letter == null) {
             val s = w.sessions.lastOrNull { it.day == today }
             WLabel(if (app.fittrack.data.letters(w).isEmpty()) "No workouts yet" else if (isRestDay(w, today, today)) "Rest day" else (s?.let { planName(w, it.letter) } ?: "Workout") + " done ✓")
-            WTitle(nextLine(w, today) ?: "Tap to plan your workouts")
-            if (roomy && s != null) WDetail("${s.minutes} min · ${s.sets} sets")
+            WTitle(nextLine(w, today) ?: "Plan your workouts")
+            if (roomy && s != null) WDetail("${s.minutes} min")
             return@Column
         }
         val n = nextUp(w, letter, today)
         val rest = w.restEnd?.takeIf { it > System.currentTimeMillis() }
         val held = progressOf(w, letter).hold != null && n != Next.Done
-        WLabel(if (rest != null) "Rest until " + DateTimeFormatter.ofPattern("h:mm").format(Instant.ofEpochMilli(rest).atZone(ZoneId.systemDefault())) else if (held) "Done ✓ · Up next" else "Today · " + planName(w, letter))
+        WLabel(if (rest != null) "Rest until " + DateTimeFormatter.ofPattern("h:mm").format(Instant.ofEpochMilli(rest).atZone(ZoneId.systemDefault())) else if (held) "Up next" else "Today · " + planName(w, letter))
         when (n) {
-            is Next.WarmUp -> { WTitle(n.warm.name); if (roomy) WDetail("Warm-up · ${n.warm.amount}") }
+            is Next.WarmUp -> { WTitle(n.warm.name); if (roomy) WDetail(n.warm.amount) }
             is Next.Lifting -> {
                 WTitle(n.lift.name)
-                WDetail("Set ${n.setNo} of ${n.lift.sets} · ${n.lift.reps}" + (n.lift.load ?: n.lift.kg).let { if (it > 0) " · ${kg1(it)} kg" else "" })
+                WDetail("Set ${n.setNo} of ${n.lift.sets}")
             }
-            is Next.Fin -> { WTitle("Finisher"); if (roomy) WDetail("${n.finisher.minutes} min, as many rounds as you can") }
-            Next.Done -> { WTitle("All sets done"); if (roomy) WDetail("Finish to log it") }
+            is Next.Fin -> { WTitle("Finisher"); if (roomy) WDetail("${n.finisher.minutes} min") }
+            Next.Done -> WTitle("All sets done")
         }
         Spacer(GlanceModifier.defaultWeight())
         Row(GlanceModifier.fillMaxWidth()) {

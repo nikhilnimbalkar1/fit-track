@@ -21,7 +21,7 @@ Headings use Plus Jakarta Sans (SIL Open Font License, see `licenses/`).
 
 **Workouts**
 - **Ready-made plans** (Plan → Ready-made plans, or in the setup), each with its workouts and suggested training days:
-  - Dumbbells and a bench: Classic A/B, Beginner (2 days), Full body A/B/C (3 days), Upper/Lower (4 days), Push/Pull/Legs (3 days, or ×2 over 6 days), One muscle group a day (Chest, Back, Shoulders, Arms, Legs), and Chest & back / Shoulders & arms / Legs & core with opposite muscles as supersets.
+  - Dumbbells and a bench: Classic A/B, Beginner (2 days), Full body A/B/C (3 days), Upper/Lower (4 days), Push/Pull/Legs (3 days, or ×2 over 6 days), One muscle group a day (Chest, Back, Shoulders, Arms, Legs), and Paired supersets (chest & back, shoulders & arms, legs & core).
   - Bodyweight, no equipment: Bodyweight full body A/B, Bodyweight upper / lower / core, and HIIT circuits (rounds of 40-second moves).
   - Core: Core strength, with front (planks, dead bugs), sides (side planks, twists, oblique crunches) and abs (crunches, leg raises, V-ups) workouts.
   - Every dumbbell workout ends with a two-move core superset. Any single workout can also be added to your own plan from New workout.
@@ -70,7 +70,7 @@ Requirements: JDK 17+ and the Android SDK (platform 35, build-tools 35).
 
 ```
 ./gradlew assembleRelease      # app/build/outputs/apk/release/app-release.apk
-./gradlew testDebugUnitTest    # 111 tests, including screen renders into app/build/shots
+./gradlew testDebugUnitTest    # 132 tests, including screen renders into app/build/shots
 ```
 
 To sign a release that installs over an existing copy, put the original `fittrack.jks` in `app/` and its password in `~/.gradle/gradle.properties` as `fittrack.keyPassword=…` (or the `FITTRACK_KEY_PASSWORD` environment variable). Neither is in git. Without them, the release is signed with the debug key, which can't update an app signed with the original key.
@@ -82,6 +82,12 @@ To sign a release that installs over an existing copy, put the original `fittrac
 - `app/src/main/res/raw/*.wav`: the UI sounds, written by `tools/sounds.py`.
 - `app/src/main/assets/anims.json`: motions from `tools/anims.py` and `tools/moves.py`; `tools/library.py` matches every exercise to a motion and its equipment and writes `anims.json` and the `a` field of `exercises.json`. `tools/solid.py` is the reference renderer (`tools/review.py` draws every exercise for checking); `tools/export_geometry.py` writes the joints the unit tests compare against.
 - Barcode data comes from [Open Food Facts](https://world.openfoodfacts.org) (Open Database License).
+
+## Tests
+
+- `ScreensTest` draws every screen, sheet and dialog with sample data into `app/build/shots`, writes each screen's text next to it, and fails if any text joins facts with " · " or runs to a sentence of explanation (only the how-to steps, coach and report tips and a plan's exercise lists may be long).
+- `FlowsTest` taps through the main flows on real screens with the real store: finishing an exercise pauses until the next is started, a timed move logs itself when its countdown ends, and a ready-made plan replaces the workouts.
+- The other tests cover the plan and program logic, food parsing, reports, Gemini retries and the animation geometry.
 
 ## Code map
 

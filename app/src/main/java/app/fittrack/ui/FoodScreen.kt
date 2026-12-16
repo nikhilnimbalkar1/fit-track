@@ -141,7 +141,7 @@ fun FoodScreen(d: AppData, snack: SnackbarHostState, request: String?, onRequest
     fun logFood(name: String, kcal: Int, p: Int?, c: Int?, f: Int?, items: List<app.fittrack.data.FoodItem>, src: String) {
         val meal = if (day == today) mealNow() else "snack"
         val food = Food(newId(), name, kcal, p, c, f, meal, System.currentTimeMillis(), items, src)
-        save("$name · ${fmt(kcal)} kcal") { it.withDay(day) { l -> l.copy(food = l.food + food) } }
+        save("Added $name") { it.withDay(day) { l -> l.copy(food = l.food + food) } }
     }
 
     ScreenScaffold(
@@ -168,10 +168,7 @@ fun FoodScreen(d: AppData, snack: SnackbarHostState, request: String?, onRequest
         if (!pl.setup) {
             item {
                 FitCard(onClick = openGoals, color = MaterialTheme.colorScheme.secondaryContainer, padding = 16.dp) {
-                    Text(
-                        "Add your sex and age in your profile for an accurate daily target. Until then it assumes a 30-year-old man.",
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
+                    Text("Add your age and sex", style = MaterialTheme.typography.titleSmall)
                 }
             }
         }
@@ -186,7 +183,7 @@ fun FoodScreen(d: AppData, snack: SnackbarHostState, request: String?, onRequest
                     quick, d.meals, editQuick, d.regulars.isNotEmpty() || d.meals.isNotEmpty(), onToggleEdit = { editQuick = !editQuick },
                     onMeal = { m ->
                         if (editQuick) save("Removed ${m.name}") { it.copy(meals = it.meals.filter { x -> x.id != m.id }) }
-                        else save("${m.name} · ${fmt(m.parts.sumOf { it.kcal })} kcal") { logMeal(it, day, m, if (day == today) mealNow() else "snack") }
+                        else save("Added ${m.name}") { logMeal(it, day, m, if (day == today) mealNow() else "snack") }
                     },
                 ) { q ->
                     if (editQuick) {
@@ -214,9 +211,8 @@ fun FoodScreen(d: AppData, snack: SnackbarHostState, request: String?, onRequest
             title = { Text("Save as a meal") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(foods.joinToString(", ") { it.name } + " · ${fmt(foods.sumOf { it.kcal })} kcal", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(foods.joinToString(", ") { it.name }, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     OutlinedTextField(name, { name = it.take(30) }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    Text("Log it again in one tap from Favourites.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             },
             confirmButton = {
@@ -237,7 +233,7 @@ fun FoodScreen(d: AppData, snack: SnackbarHostState, request: String?, onRequest
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("${fmt(e.kcal)} kcal", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                    Text(listOfNotNull(e.p?.let { "P $it g" }, e.c?.let { "C $it g" }, e.f?.let { "F $it g" }, MEAL_NAMES[e.meal], timeOf(e.t).ifEmpty { null }).joinToString(" · "))
+                    Stats(listOfNotNull(e.p?.let { "$it g" to "protein" }, e.c?.let { "$it g" to "carbs" }, e.f?.let { "$it g" to "fat" }))
                     if (e.items.size > 1) e.items.forEach { i ->
                         Row(Modifier.fillMaxWidth()) {
                             Column(Modifier.weight(1f)) {
@@ -308,7 +304,7 @@ private fun Hero(t: Totals, tg: Int, pl: Plan, acts: List<Activity>) {
                 Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Filled.LocalFireDepartment, contentDescription = null, tint = c.onPrimaryContainer, modifier = Modifier.size(18.dp))
                     Text(
-                        " ${fmt(burned)} kcal burned" + (if (minutes > 0) " · $minutes min" else "") + (if (tg > pl.kcal) " · +${fmt(tg - pl.kcal)} to target" else ""),
+                        " ${fmt(burned)} kcal burned",
                         style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = c.onPrimaryContainer,
                     )
                 }
@@ -328,7 +324,7 @@ private fun QuickAdd(quick: List<Quick>, meals: List<SavedMeal>, edit: Boolean, 
             items(meals, key = { "m" + it.id }) { m ->
                 AssistChip(
                     onClick = { onMeal(m) },
-                    label = { Text("${m.name} · ${fmt(m.parts.sumOf { it.kcal })}", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    label = { ChipLabel(m.name, fmt(m.parts.sumOf { it.kcal })) },
                     leadingIcon = { Icon(Icons.Filled.Bookmark, contentDescription = null, modifier = Modifier.size(16.dp)) },
                     trailingIcon = { Icon(if (edit) Icons.Filled.Close else Icons.Filled.Add, contentDescription = if (edit) "Remove" else "Add", modifier = Modifier.size(18.dp)) },
                     modifier = Modifier.widthIn(max = 260.dp),
@@ -337,13 +333,22 @@ private fun QuickAdd(quick: List<Quick>, meals: List<SavedMeal>, edit: Boolean, 
             items(quick.filter { !edit || it.regularId != null }) { q ->
                 AssistChip(
                     onClick = { onTap(q) },
-                    label = { Text("${q.name} · ${fmt(q.kcal)}", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    label = { ChipLabel(q.name, fmt(q.kcal)) },
                     leadingIcon = if (q.regularId != null) ({ Icon(Icons.Filled.Star, contentDescription = null, modifier = Modifier.size(16.dp)) }) else null,
                     trailingIcon = { Icon(if (edit) Icons.Filled.Close else Icons.Filled.Add, contentDescription = if (edit) "Remove" else "Add", modifier = Modifier.size(18.dp)) },
                     modifier = Modifier.widthIn(max = 260.dp),
                 )
             }
         }
+    }
+}
+
+/** A chip's name with its calories set apart in a softer colour. */
+@Composable
+fun ChipLabel(name: String, kcal: String) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+        Text("  $kcal", color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
     }
 }
 
@@ -358,7 +363,7 @@ private fun MealCard(meal: String, list: List<Food>, d: AppData, onAdd: () -> Un
             IconBadge(MEAL_ICONS.getValue(meal))
             Column(Modifier.weight(1f).padding(start = 12.dp)) {
                 Text(name, style = MaterialTheme.typography.titleMedium)
-                Text(if (list.isEmpty()) "Nothing yet" else "${fmt(list.sumOf { it.kcal })} kcal · P ${list.sumOf { it.p ?: 0 }} g", style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant)
+                if (list.isNotEmpty()) Text("${fmt(list.sumOf { it.kcal })} kcal", style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant)
             }
             if (onSave != null) IconButton(onClick = onSave) { Icon(Icons.Filled.BookmarkAdd, contentDescription = "Save $name as a meal", tint = c.onSurfaceVariant) }
             FilledTonalIconButton(onClick = onAdd) { Icon(Icons.Filled.Add, contentDescription = "Add to $name") }

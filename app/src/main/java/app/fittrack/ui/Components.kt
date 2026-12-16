@@ -285,7 +285,7 @@ fun StatTile(label: String, value: String, modifier: Modifier = Modifier, note: 
     }
 }
 
-/** A pill-shaped label for small facts like "Week 2 · Foundation". */
+/** A pill-shaped label for one small fact, like "Deload week". */
 @Composable
 fun Pill(text: String, color: Color = MaterialTheme.colorScheme.secondaryContainer, content: Color = MaterialTheme.colorScheme.onSecondaryContainer, icon: ImageVector? = null) {
     Row(Modifier.clip(CircleShape).background(color).padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -297,12 +297,35 @@ fun Pill(text: String, color: Color = MaterialTheme.colorScheme.secondaryContain
     }
 }
 
-/** A centred empty state: icon, line and hint. */
+/** A centred empty state: an icon and one line. */
 @Composable
-fun Empty(icon: ImageVector, title: String, hint: String) {
+fun Empty(icon: ImageVector, title: String) {
     Column(Modifier.fillMaxWidth().padding(vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         IconBadge(icon, size = 56.dp)
         Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 12.dp), textAlign = TextAlign.Center)
-        Text(hint, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+    }
+}
+
+/** A few numbers side by side, each with a small label under it: in place of "51 min · 23 sets · 5 rounds". */
+@Composable
+fun Stats(items: List<Pair<String, String>>, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.onSurface, soft: Color = MaterialTheme.colorScheme.onSurfaceVariant) {
+    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        items.forEach { (value, label) ->
+            Column(Modifier.weight(1f)) {
+                Text(value, style = MaterialTheme.typography.titleLarge, color = color, maxLines = 1)
+                Text(label, style = MaterialTheme.typography.labelMedium, color = soft, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        // Fewer than three short numbers keep the width of three, so they line up across cards; long ones get the room.
+        if (items.all { it.first.length <= 6 }) repeat((3 - items.size).coerceAtLeast(0)) { Spacer(Modifier.weight(1f)) }
+    }
+}
+
+/** Two short facts on one line with space between them, in place of "4 × 8–10 · 12 kg". */
+@Composable
+fun Facts(first: String, second: String?, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.onSurfaceVariant, style: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.bodyMedium) {
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(first, style = style, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+        if (!second.isNullOrEmpty()) Text(second, style = style.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold), color = color, maxLines = 1)
     }
 }

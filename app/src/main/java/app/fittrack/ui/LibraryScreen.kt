@@ -130,7 +130,7 @@ fun LibraryScreen(d: AppData, snack: SnackbarHostState, mode: List<String>) {
         item {
             OutlinedTextField(
                 query, { query = it.take(40) },
-                placeholder = { Text("Search 870+ exercises") },
+                placeholder = { Text("Search") },
                 leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                 trailingIcon = if (query.isNotEmpty()) ({ IconButton(onClick = { query = "" }) { Icon(Icons.Filled.Close, contentDescription = "Clear") } }) else null,
                 singleLine = true, shape = CircleShape,
@@ -154,12 +154,12 @@ fun LibraryScreen(d: AppData, snack: SnackbarHostState, mode: List<String>) {
         }
         item {
             Text(
-                "${list.size} exercise" + (if (list.size == 1) "" else "s") + if (gear == "Your gear") " for dumbbells, a bench and bodyweight" else "",
+                "${list.size} exercise" + (if (list.size == 1) "" else "s"),
                 style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant,
                 modifier = Modifier.padding(start = 4.dp, top = 8.dp, bottom = 10.dp),
             )
         }
-        if (list.isEmpty()) item { Empty(Icons.Filled.Search, "No exercises found", "Try another word or fewer filters.") }
+        if (list.isEmpty()) item { Empty(Icons.Filled.Search, "No exercises found") }
         itemsIndexed(list, key = { _, e -> e.id }) { i, e ->
             Row(
                 Modifier.fillMaxWidth().clip(groupShape(i, list.size)).background(c.surfaceContainer)
@@ -178,7 +178,7 @@ fun LibraryScreen(d: AppData, snack: SnackbarHostState, mode: List<String>) {
                 Column(Modifier.weight(1f)) {
                     Text(e.n, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Text(
-                        listOfNotNull(e.pm.firstOrNull()?.let(::cap), gearName(e.eq), cap(e.lvl).ifEmpty { null }).joinToString(" · "),
+                        e.pm.firstOrNull()?.let(::cap).orEmpty(),
                         style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                 }
@@ -222,7 +222,7 @@ fun ExerciseScreen(d: AppData, snack: SnackbarHostState, id: String, mode: List<
             return@ScreenScaffold
         }
         if (e == null) {
-            item { Empty(Icons.Filled.Search, "Not in the list", "This exercise isn't in the exercise list.") }
+            item { Empty(Icons.Filled.Search, "Not in the list") }
             return@ScreenScaffold
         }
         val a = e.a?.let { anims[it] }
@@ -261,12 +261,6 @@ fun ExerciseScreen(d: AppData, snack: SnackbarHostState, id: String, mode: List<
                     }
                 }
             }
-        }
-        item {
-            Text(
-                (if (a != null) "Tap the animation to pause it. " else "") + "Exercise text from the free exercise database (public domain). Animations are drawn for this app.",
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp),
-            )
         }
     }
 

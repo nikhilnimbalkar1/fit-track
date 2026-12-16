@@ -310,18 +310,18 @@ val KNOWN_LIFTS: Map<String, Lift> by lazy { (BASE.values.flatten() + TEMPLATES.
 data class Program(val key: String, val name: String, val about: String, val templates: List<String>, val kit: String = "db", val days: List<Int> = listOf(1, 3, 5), val level: String = "")
 
 val PROGRAMS = listOf(
-    Program("ab", "Classic A / B", "Two full-body workouts with supersets, core and an 8-minute finisher", emptyList(), level = "All levels"),
-    Program("beginner", "Beginner", "Two simple full-body workouts to learn the moves", listOf("beg_a", "beg_b"), days = listOf(1, 4), level = "New to lifting"),
-    Program("full", "Full body A / B / C", "Three different full-body workouts", listOf("full", "full_b", "full_c"), level = "All levels"),
-    Program("ul", "Upper / Lower", "Upper body, then legs, each twice a week", listOf("upper", "lower", "upper_b", "lower_b"), days = listOf(1, 2, 4, 5), level = "Intermediate"),
-    Program("ppl", "Push / Pull / Legs", "Chest, shoulders and triceps; back and biceps; legs", listOf("push", "pull", "legs"), level = "All levels"),
-    Program("ppl6", "Push / Pull / Legs × 2", "The same three workouts, each twice a week", listOf("push", "pull", "legs"), days = (1..6).toList(), level = "Advanced"),
+    Program("ab", "Classic A / B", "2 full-body workouts with a finisher", emptyList(), level = "All levels"),
+    Program("beginner", "Beginner", "2 simple full-body workouts", listOf("beg_a", "beg_b"), days = listOf(1, 4), level = "New to lifting"),
+    Program("full", "Full body A / B / C", "3 full-body workouts", listOf("full", "full_b", "full_c"), level = "All levels"),
+    Program("ul", "Upper / Lower", "Upper and lower body, twice each", listOf("upper", "lower", "upper_b", "lower_b"), days = listOf(1, 2, 4, 5), level = "Intermediate"),
+    Program("ppl", "Push / Pull / Legs", "Push, pull and leg days", listOf("push", "pull", "legs"), level = "All levels"),
+    Program("ppl6", "Push / Pull / Legs × 2", "Push, pull and legs, twice each", listOf("push", "pull", "legs"), days = (1..6).toList(), level = "Advanced"),
     Program("split", "One muscle group a day", "Chest, back, shoulders, arms, legs", listOf("chest", "back", "shoulders", "arms", "legs"), days = (1..5).toList(), level = "Intermediate"),
-    Program("pairs", "Chest & back · Shoulders & arms · Legs", "Opposite muscles paired as supersets", listOf("chestback", "shoulderarms", "legscore"), level = "Intermediate"),
-    Program("bw", "Bodyweight full body", "Two full-body workouts with no equipment", listOf("bw_a", "bw_b"), kit = "bw", level = "Beginner"),
-    Program("bwulc", "Bodyweight upper / lower / core", "Push-ups and dips, legs, then a core day", listOf("bw_up", "bw_low", "core_all"), kit = "bw", level = "All levels"),
-    Program("hiit", "HIIT circuits", "Rounds of 40-second moves, about 25 minutes each", listOf("hiit_a", "hiit_b", "hiit_c"), kit = "bw", level = "Fit already"),
-    Program("core", "Core strength", "Three short core workouts: front, sides and abs", listOf("core_front", "core_sides", "core_abs"), kit = "core", level = "All levels"),
+    Program("pairs", "Paired supersets", "Chest & back, shoulders & arms, legs", listOf("chestback", "shoulderarms", "legscore"), level = "Intermediate"),
+    Program("bw", "Bodyweight full body", "2 full-body workouts", listOf("bw_a", "bw_b"), kit = "bw", level = "Beginner"),
+    Program("bwulc", "Bodyweight upper / lower / core", "Upper, lower and core days", listOf("bw_up", "bw_low", "core_all"), kit = "bw", level = "All levels"),
+    Program("hiit", "HIIT circuits", "40-second moves in rounds", listOf("hiit_a", "hiit_b", "hiit_c"), kit = "bw", level = "Fit already"),
+    Program("core", "Core strength", "Front, sides and abs", listOf("core_front", "core_sides", "core_abs"), kit = "core", level = "All levels"),
     Program("empty", "I'll build my own", "Start with no workouts", emptyList(), kit = "", days = emptyList()),
 )
 

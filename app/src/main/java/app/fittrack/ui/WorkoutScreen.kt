@@ -170,7 +170,7 @@ private fun clock(ms: Long): String {
 }
 
 /** "12 × 10" — kg × reps; bodyweight sets show reps only. */
-fun setText(s: SetLog) = if (s.kg > 0) "${kg1(s.kg)} × ${s.reps}" else "${s.reps} reps"
+fun setText(s: SetLog) = if (s.kg > 0) "${kg1(s.kg)} kg × ${s.reps}" else "${s.reps} reps"
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -255,7 +255,6 @@ fun WorkoutScreen(d: AppData, snack: SnackbarHostState, request: String? = null,
                 FitCard {
                     Icon(Icons.Filled.FitnessCenter, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(40.dp))
                     Text("No workouts yet", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(top = 8.dp))
-                    Text("Make your own, or start from a ready-made one, and choose your training days.", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
                     BigButton("Pick a ready-made plan", { nav.push("plan"); nav.push("programs") }, Modifier.padding(top = 16.dp), icon = Icons.Filled.FitnessCenter, height = 56.dp)
                     BigButton("Make my own", { nav.push("plan") }, Modifier.padding(top = 8.dp), icon = Icons.Filled.EditCalendar, tonal = true, height = 56.dp)
                 }
@@ -296,12 +295,15 @@ fun WorkoutScreen(d: AppData, snack: SnackbarHostState, request: String? = null,
                         Sounds.done()
                         val after = tick(w, letter, today, log)
                         val label = nextLabel(nextUp(after, letter, today))
-                        // Mid-exercise the rest starts by itself; after the last set the workout waits for the person.
-                        if (next is Next.Lifting && progressOf(after, letter).hold == null) {
+                        // Mid-exercise the rest starts by itself; after the last set the workout waits for the person,
+                        // and a rest still counting down from an earlier set ends.
+                        val held = progressOf(after, letter).hold != null
+                        if (next is Next.Lifting && !held) {
                             val rest = restAfter(p, next)
                             if (rest > 0) startRest(rest, label)
                         }
-                        changeW { tick(it, letter, today, log) }
+                        if (held && w.restEnd != null) Timers.cancel(ctx, Timers.REST)
+                        changeW { tick(it, letter, today, log).let { x -> if (held) x.copy(restEnd = null) else x } }
                     },
                     onResume = {
                         Timers.cancel(ctx, Timers.REST)
@@ -345,12 +347,12 @@ fun WorkoutScreen(d: AppData, snack: SnackbarHostState, request: String? = null,
                 }
             }
             item { Header("Exercises", action = "Add", onAction = { addFor = letter }) }
-            if (lifts.isEmpty()) item { Empty(Icons.Filled.FitnessCenter, "No exercises yet", "Add some from the exercise library.") }
+            if (lifts.isEmpty()) item { Empty(Icons.Filled.FitnessCenter, "No exercises yet") }
             blocks(lifts).forEach { block ->
                 if (block.size > 1) {
                     item(key = "g-" + block.first().id) {
                         Text(
-                            "${blockName(block.size)}: one set of each in turn, then rest",
+                            blockName(block.size),
                             style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.padding(start = 4.dp, top = 4.dp),
                         )
@@ -365,11 +367,12 @@ fun WorkoutScreen(d: AppData, snack: SnackbarHostState, request: String? = null,
                         else -> MoveState.Todo
                     }
                     MoveRow(
-                        lift.name, liftMeta(lift, done), lift.anim?.let { anims[it] }, state,
+                        lift.name, liftMeta(lift), lift.anim?.let { anims[it] }, state,
                         progress = if (done > 0 && state != MoveState.Done) done / lift.sets.toFloat() else null,
                         onClick = { opened = lift.id },
                         onAction = { doNow(letter, lift.id) },
                         actionLabel = "Do ${lift.name} now",
+                        weight = liftWeight(lift),
                     )
                 }
             }
@@ -382,11 +385,12 @@ fun WorkoutScreen(d: AppData, snack: SnackbarHostState, request: String? = null,
                         else -> MoveState.Todo
                     }
                     MoveRow(
-                        "Finisher", "${fin.minutes} min · ${fin.parts.size} moves" + if (p.rounds > 0) " · ${p.rounds} rounds" else "",
+                        "Finisher", "${fin.minutes} min",
                         fin.parts.firstOrNull()?.anim?.let { anims[it] }, state,
                         onClick = { if (p.fin) changeW { setFinisherDone(it, letter, false, today) } else doNow(letter, "fin") },
                         onAction = { doNow(letter, "fin") },
                         actionLabel = "Do the finisher now",
+                        weight = if (p.rounds > 0) "${p.rounds} rounds" else null,
                     )
                 }
             }
@@ -444,7 +448,7 @@ fun WorkoutScreen(d: AppData, snack: SnackbarHostState, request: String? = null,
             onAgain = {
                 actDetail = null
                 val copy = a.copy(id = newId(), t = System.currentTimeMillis(), src = "again")
-                change("${a.name} · ${fmt(a.kcal)} kcal burned") { it.withDay(today) { l -> l.copy(act = l.act + copy) } }
+                change("${a.name} logged") { it.withDay(today) { l -> l.copy(act = l.act + copy) } }
             },
             onDelete = {
                 actDetail = null
@@ -471,7 +475,7 @@ fun WorkoutScreen(d: AppData, snack: SnackbarHostState, request: String? = null,
         val l = letter ?: return@let
         val cur = progressOf(w, l).logs[lift.id]?.getOrNull(k - 1) ?: defaultSet(w, l, lift, k)
         SetDialog(
-            title = "${lift.name} · set $k", start = cur, step = w.step,
+            title = "Set $k", start = cur, step = w.step,
             onDismiss = { editing = null },
             onSave = { s -> editing = null; changeW { editSet(it, l, lift, k, s, today) } },
             onUntick = { editing = null; changeW { untickFrom(it, l, lift, k, today) } },
@@ -484,14 +488,14 @@ fun WorkoutScreen(d: AppData, snack: SnackbarHostState, request: String? = null,
         AlertDialog(
             onDismissRequest = { confirmFinish = null },
             title = { Text("Finish $name?") },
-            text = { Text("It's saved and added to today's calories as a workout." + (then?.let { " Next: $it." } ?: "")) },
+            text = then?.let { { Text("Next: $it") } },
             confirmButton = {
                 TextButton(onClick = {
                     confirmFinish = null
                     val records = newRecords(w.sessions, liftLogs(w, l, today))
                     Timers.cancel(ctx, Timers.REST)
                     Timers.cancel(ctx, Timers.FINISHER)
-                    change("$name done" + if (records.isNotEmpty()) " · New best: " + records.joinToString(", ") else "") { finishWorkout(it, l, today) }
+                    change(if (records.isNotEmpty()) "New best: " + records.joinToString(", ") else "$name done") { finishWorkout(it, l, today) }
                 }) { Text("Finish") }
             },
             dismissButton = { TextButton(onClick = { confirmFinish = null }) { Text("Not yet") } },
@@ -499,12 +503,15 @@ fun WorkoutScreen(d: AppData, snack: SnackbarHostState, request: String? = null,
     }
 }
 
-/** "4 × 6–10 · 10 kg · 2 of 4 done". */
-fun liftMeta(l: Lift, done: Int): String {
-    val kg = (l.load ?: l.kg).takeIf { it > 0 }?.let { " · ${kg1(it)} kg" } ?: ""
-    val progress = if (done in 1 until l.sets) " · $done of ${l.sets} done" else ""
-    return "${l.sets} × ${l.reps}$kg$progress"
-}
+/** "4 × 6–10"; the weight goes beside it (see [liftWeight]) and the sets done show as a bar. */
+fun liftMeta(l: Lift): String = "${l.sets} × ${l.reps}"
+
+/** "10 kg", or nothing for a bodyweight move. */
+fun liftWeight(l: Lift): String? = (l.load ?: l.kg).takeIf { it > 0 }?.let { "${kg1(it)} kg" }
+
+/** A finished workout's minutes, sets and finisher rounds, for [Stats]. */
+fun sessionStats(s: Session): List<Pair<String, String>> =
+    listOfNotNull("${s.minutes}" to "min", "${s.sets}" to "sets", if (s.rounds > 0) "${s.rounds}" to "rounds" else null)
 
 @Composable
 fun AnimBox(anim: Anim?, modifier: Modifier = Modifier, still: Float? = null, background: Color = MaterialTheme.colorScheme.surfaceContainerLowest, interactive: Boolean = true, lit: Set<String>? = null) {
@@ -619,11 +626,11 @@ private fun UpNext(
             Text("NEXT", style = MaterialTheme.typography.titleSmall, color = on)
         }
         val (title, sub, note) = when (next) {
-            is Next.WarmUp -> Triple(next.warm.name, "Warm-up · ${next.warm.amount}", "")
+            is Next.WarmUp -> Triple(next.warm.name, next.warm.amount, "")
             is Next.Lifting -> Triple(
                 next.lift.name,
-                "Set ${next.setNo} of ${next.lift.sets} · ${next.lift.reps}" + if (next.lift.reps.any { it.isLetter() }) "" else " reps",
-                next.partner?.let { "Then ${it.name}, no rest between" }.orEmpty(),
+                "Set ${next.setNo} of ${next.lift.sets}",
+                next.partner?.let { "Then ${it.name}" }.orEmpty(),
             )
             is Next.Fin -> Triple("Finisher", "${next.finisher.minutes} min, as many rounds as you can", "")
             Next.Done -> Triple("All done", "Finish the workout to log it.", "")
@@ -655,7 +662,13 @@ private fun UpNext(
                 // Timed moves count seconds in fives; bodyweight moves have no weight to step.
                 val timed = isTimed(next.lift.reps)
                 val by = if (timed) 5 else 1
-                if (!countdown) BigStepper(if (timed) "Seconds" else "Reps", "${l.reps}", { log = l.copy(reps = (l.reps - by).coerceAtLeast(1)) }, { log = l.copy(reps = (l.reps + by).coerceAtMost(if (timed) 600 else 99)) }, minusEnabled = l.reps > 1)
+                if (!countdown) BigStepper(
+                    if (timed) "Seconds" else "Reps", "${l.reps}",
+                    onMinus = { log = l.copy(reps = (l.reps - by).coerceAtLeast(1)) },
+                    onPlus = { log = l.copy(reps = (l.reps + by).coerceAtMost(if (timed) 600 else 99)) },
+                    minusEnabled = l.reps > 1,
+                    hint = Regex("\\s*(s|sec|secs|seconds)\\b").replace(next.lift.reps, ""),
+                )
                 if (!isBodyweight(next.lift) || l.kg > 0) BigStepper("kg", kg1(l.kg), { log = l.copy(kg = roundKg((l.kg - w.step).coerceAtLeast(0.0))) }, { log = l.copy(kg = roundKg(l.kg + w.step)) }, minusEnabled = l.kg > 0)
             }
         }
@@ -709,10 +722,10 @@ private fun UpNext(
             when {
                 next == Next.Done -> BigButton("Finish workout", onFinish, icon = Icons.Filled.Check)
                 next is Next.Lifting && countdown -> BigButton(
-                    if (readying) "Get ready…" else "Done early · $elapsed s", { onDone(log?.copy(reps = elapsed, sec = elapsed)) },
+                    if (readying) "Get ready" else "Done at $elapsed s", { onDone(log?.copy(reps = elapsed, sec = elapsed)) },
                     icon = Icons.Filled.Check, enabled = !readying,
                 )
-                next is Next.Lifting && timing -> BigButton("Done · log set", { onDone(log) }, icon = Icons.Filled.Check)
+                next is Next.Lifting && timing -> BigButton("Log set", { onDone(log) }, icon = Icons.Filled.Check)
                 next is Next.Lifting && timedMove -> BigButton("Start ${log?.reps ?: 30} s", { onStartTimed(log?.reps ?: 30) }, icon = Icons.Filled.Timer)
                 next is Next.Lifting && timeSets -> BigButton("Start set", onStartSet, icon = Icons.Filled.PlayArrow)
                 next is Next.Lifting -> BigButton("Log set", { onDone(log) }, icon = Icons.Filled.Check)
@@ -756,9 +769,10 @@ fun dayBadge(w: WorkoutState, day: String, today: String): String? = when {
 @Composable
 private fun SessionRow(shape: Shape, w: WorkoutState, s: Session, today: String, onClick: () -> Unit) {
     ListRow(
-        shape, planName(w, s.letter) + " · " + Day.label(s.day, today), "${s.sets} sets · ${s.minutes} min" + if (s.rounds > 0) " · ${s.rounds} finisher rounds" else "",
+        shape, planName(w, s.letter), Day.label(s.day, today),
         icon = Icons.Filled.CheckCircle, iconTint = MaterialTheme.colorScheme.onPrimaryContainer, iconBg = MaterialTheme.colorScheme.primaryContainer,
         onClick = onClick,
+        trailing = { Text("${s.minutes} min", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) },
     )
 }
 
@@ -793,13 +807,11 @@ private fun SessionDialog(s: Session, today: String, onDismiss: () -> Unit) {
         title = { Text(Day.label(s.day, today)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("${s.minutes} min · ${s.sets} sets" + (if (s.rounds > 0) " · ${s.rounds} finisher rounds" else "") + (s.week?.let { " · week $it" } ?: ""))
-                workSeconds(s).takeIf { it > 0 }?.let { Text("${mmss(it)} of timed sets", fontWeight = FontWeight.SemiBold) }
-                if (s.lifts.isEmpty()) Text("Reps and weights are logged from version 1.1 on.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Stats(sessionStats(s))
                 s.lifts.forEach { l ->
                     Column {
                         Text(l.name, fontWeight = FontWeight.SemiBold)
-                        Text(l.sets.joinToString("  ·  ") { setText(it) + (it.sec?.let { t -> " in " + mmss(t) } ?: "") }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(l.sets.joinToString(", ") { setText(it) }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
@@ -830,10 +842,9 @@ private fun AddExerciseDialog(w: WorkoutState, start: String, onDismiss: () -> U
                 }
                 AssistChip(
                     onClick = { onLibrary(letter) },
-                    label = { Text("Pick from the exercise library") },
+                    label = { Text("Exercise library") },
                     leadingIcon = { Icon(Icons.AutoMirrored.Filled.MenuBook, contentDescription = null, modifier = Modifier.size(18.dp)) },
                 )
-                Text("Or type your own", style = MaterialTheme.typography.labelLarge)
                 OutlinedTextField(name, { name = it.take(40) }, label = { Text("Exercise") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(sets, { sets = digits(it, 2) }, label = { Text("Sets") }, singleLine = true, modifier = Modifier.weight(1f), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))

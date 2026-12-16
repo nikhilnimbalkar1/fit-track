@@ -56,6 +56,7 @@ import app.fittrack.ui.ReportScreen
 import app.fittrack.ui.SettingsScreen
 import app.fittrack.ui.WorkoutScreen
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import androidx.compose.foundation.layout.padding
@@ -142,7 +143,33 @@ class ScreensTest {
         view.draw(Canvas(bmp))
         val out = File("build/shots").apply { mkdirs() }
         File(out, "$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        val texts = visibleTexts()
+        File(out, "$name.txt").writeText(texts.joinToString("\n"))
+        checkCopy(name, texts)
     }
+
+    /**
+     * The app's text rules, on every screen: no "a · b · c" strings, and no sentences of explanation. Only screens
+     * whose job is to show written content (how-to steps, the coach's and the report's tips, a plan's exercise lists)
+     * may have long lines.
+     */
+    private fun checkCopy(name: String, texts: List<String>) {
+        val dotted = texts.filter { " · " in it }
+        assertTrue("$name has dotted text: $dotted", dotted.isEmpty())
+        val prose = setOf("18-exercise", "19-report", "20-coach", "44-program-details")
+        // What the person or Gemini wrote is content, not the app's own words.
+        val written = sample().tips?.let { t -> setOf(t.headline) + t.tips.flatMap { listOf(it.title, it.text) } }.orEmpty()
+        if (name !in prose) {
+            val long = texts.filter { it.length > 48 && it !in written }
+            assertTrue("$name has long text: $long", long.isEmpty())
+        }
+    }
+
+    /** Every piece of text on screen (dialogs too), one per line, in layout order. */
+    private fun visibleTexts(): List<String> =
+        rule.onAllNodes(androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.Text), useUnmergedTree = true)
+            .fetchSemanticsNodes(atLeastOneRootRequired = false)
+            .flatMap { n -> n.config[androidx.compose.ui.semantics.SemanticsProperties.Text].map { it.text } }
 
     @Test fun app() {
         runBlocking { Store.update(rule.activity) { sample() } }
@@ -262,6 +289,15 @@ class ScreensTest {
     @Test fun planHome() = shot("46-plan-home", Settings(mode = "dark")) { app.fittrack.ui.PlanScreen(sample(), SnackbarHostState(), null) }
     @Test fun programsBodyweight() = shot("47-programs-bodyweight", Settings(theme = "berry")) {
         val d = sample(); app.fittrack.ui.SetupScreen(d.copy(setupDone = false), startStep = 3)
+    }
+
+    // Sheets and dialogs open in windows of their own: their pictures aren't taken, but their text is checked.
+    @Test fun foodSheet() = shot("50-food-sheet") { app.fittrack.ui.FoodSheet(sample(), today, "lunch", kotlinx.coroutines.MainScope(), SnackbarHostState()) {} }
+    @Test fun activitySheet() = shot("51-activity-sheet") { app.fittrack.ui.ActivitySheet(sample(), today, kotlinx.coroutines.MainScope(), SnackbarHostState()) {} }
+    @Test fun activityDialog() = shot("52-activity-dialog") { app.fittrack.ui.ActivityDialog(sample().days.getValue(today).act.first(), {}, {}, {}) }
+    @Test fun setDialog() = shot("54-set-dialog") { app.fittrack.ui.SetDialog("Set 2", SetLog(10, 12.0), 1.0, {}, {}, {}) }
+    @Test fun switcher() = shot("55-switcher") {
+        app.fittrack.ui.WorkoutSwitcher(app.fittrack.data.plansOf(planned().workout), "A", "B", {}, {}, {})
     }
 
     /** Every animation at three moments, drawn by the app's engine, to compare with the preview sheets. */

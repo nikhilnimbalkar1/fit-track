@@ -61,14 +61,8 @@ fun kitIcon(kit: String): ImageVector = when (kit) {
 
 fun programIcon(p: Program): ImageVector = if (p.key == "hiit") Icons.Filled.Bolt else kitIcon(p.kit)
 
-/** "3 days a week · Beginner". */
-fun programLine(p: Program): String = listOfNotNull(
-    p.days.size.takeIf { it > 0 }?.let { "$it day" + (if (it == 1) "" else "s") + " a week" },
-    p.level.ifEmpty { null },
-).joinToString(" · ")
-
-/** The names of a program's workouts, in order. */
-fun programWorkouts(p: Program): String = programPlans(p.key).joinToString(" · ") { planName(it) }
+/** "3 days a week". */
+fun programLine(p: Program): String = p.days.size.takeIf { it > 0 }?.let { "$it day" + (if (it == 1) "" else "s") + " a week" }.orEmpty()
 
 /** Dumbbells, Bodyweight, Core: which plans or workouts to show, as one row of segments. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -99,8 +93,6 @@ fun ProgramCard(p: Program, selected: Boolean, onClick: () -> Unit) {
                 val line = programLine(p)
                 if (line.isNotEmpty()) Text(line, style = MaterialTheme.typography.labelLarge, color = if (selected) c.onPrimaryContainer else c.primary, modifier = Modifier.padding(top = 2.dp))
                 Text(p.about, style = MaterialTheme.typography.bodyMedium, color = soft, modifier = Modifier.padding(top = 4.dp))
-                val names = programWorkouts(p)
-                if (names.isNotEmpty()) Text(names, style = MaterialTheme.typography.bodySmall, color = soft, modifier = Modifier.padding(top = 6.dp))
             }
             if (selected) Icon(Icons.Filled.CheckCircle, contentDescription = "Chosen", tint = c.onPrimaryContainer)
         }
@@ -131,12 +123,6 @@ fun ProgramsScreen(d: AppData, snack: SnackbarHostState) {
     var kit by rememberSaveable { mutableStateOf("db") }
     var picked by rememberSaveable { mutableStateOf<String?>(null) }
     ScreenScaffold("Ready-made plans", onBack = nav.pop) {
-        item {
-            Text(
-                "Each plan sets up its workouts and training days. You can change any of it afterwards.",
-                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp),
-            )
-        }
         item { KitChips(kit, { kit = it }) }
         PROGRAMS.filter { it.kit == kit }.forEach { p ->
             item(key = p.key) { ProgramCard(p, selected = false) { picked = p.key } }
@@ -171,7 +157,7 @@ fun ProgramDetails(p: Program, days: List<Int>, onDays: (List<Int>) -> Unit, cur
         DayChips(days, onDays)
         if (current > 0) {
             Text(
-                "This replaces your $current workout" + (if (current == 1) "" else "s") + ". Finished workouts and your history stay.",
+                "Replaces your $current workout" + (if (current == 1) "" else "s"),
                 style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant,
             )
         }

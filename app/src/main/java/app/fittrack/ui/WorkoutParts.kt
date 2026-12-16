@@ -89,7 +89,7 @@ enum class MoveState { Todo, Now, Done, Skipped }
 fun MoveRow(
     title: String, meta: String, anim: Anim?, state: MoveState,
     onClick: () -> Unit, onAction: () -> Unit, actionLabel: String,
-    progress: Float? = null,
+    progress: Float? = null, weight: String? = null,
 ) {
     val c = MaterialTheme.colorScheme
     FitCard(onClick = onClick, border = if (state == MoveState.Now) BorderStroke(2.dp, c.primary) else null, padding = 12.dp) {
@@ -101,7 +101,8 @@ fun MoveRow(
                     textDecoration = if (state == MoveState.Skipped) TextDecoration.LineThrough else null,
                     color = if (state == MoveState.Done || state == MoveState.Skipped) c.onSurfaceVariant else c.onSurface,
                 )
-                Text(if (state == MoveState.Skipped) "Skipped" else meta, style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (state == MoveState.Skipped) Text("Skipped", style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant)
+                else Facts(meta, weight)
                 if (progress != null) {
                     LinearProgressIndicator(
                         progress = { progress }, strokeCap = StrokeCap.Round, gapSize = 0.dp, drawStopIndicator = {},
@@ -143,7 +144,7 @@ fun WarmupCard(moves: List<Warm>, p: Progress, anims: Map<String, Anim>, current
             }
             Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
                 Text("Warm-up", style = MaterialTheme.typography.titleMedium)
-                Text(if (all) "Done · ${moves.size} moves" else "${moves.size} moves" + if (done > 0) " · $done done" else "", style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant)
+                Text(if (all) "Done" else if (done > 0) "$done of ${moves.size}" else "${moves.size} moves", style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant)
             }
             Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
                 Icon(if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, contentDescription = null, tint = c.onSurfaceVariant)
@@ -168,7 +169,7 @@ fun WarmupCard(moves: List<Warm>, p: Progress, anims: Map<String, Anim>, current
                         )
                         Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
                             Text(wu.name, style = MaterialTheme.typography.titleMedium, color = if (on) c.onSurfaceVariant else c.onSurface)
-                            Text(wu.amount + if (wu.id in p.skipped) " · skipped" else "", style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant)
+                            Text(if (wu.id in p.skipped) "Skipped" else wu.amount, style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant)
                         }
                         Box(
                             Modifier.size(40.dp).clip(CircleShape).background(if (on) c.primary else c.surface)
@@ -209,13 +210,8 @@ fun WorkoutHeader(name: String, phase: Phase?, done: Int, total: Int, onChange: 
             )
             Text("$done / $total sets", style = MaterialTheme.typography.labelLarge, color = c.onSurfaceVariant, modifier = Modifier.padding(start = 12.dp))
         }
-        if (phase != null) {
-            Text(
-                "Week ${phase.week} · ${phase.name}" + if (phase.deload || phase.build || phase.strength) ". " + phase.note else "",
-                style = MaterialTheme.typography.bodyMedium, color = if (phase.deload) c.tertiary else c.onSurfaceVariant,
-                modifier = Modifier.padding(top = 6.dp),
-            )
-        }
+        // Only a lighter week is worth a word: the numbers already show every other change.
+        if (phase?.deload == true) Box(Modifier.padding(top = 10.dp)) { Pill("Deload week", c.tertiaryContainer, c.onTertiaryContainer) }
     }
 }
 
@@ -245,7 +241,7 @@ fun WorkoutSwitcher(plans: List<WorkoutPlan>, current: String?, planned: String?
             }
             TextButton(onClick = onPlan, modifier = Modifier.heightIn(min = 48.dp)) {
                 Icon(Icons.Filled.EditCalendar, contentDescription = null, modifier = Modifier.size(20.dp))
-                Text("  Edit workouts and schedule")
+                Text("  Edit plan")
             }
         }
     }
@@ -258,7 +254,7 @@ fun RestCard(next: String?, onChoose: () -> Unit) {
         Column(Modifier.fillMaxWidth()) {
             Icon(Icons.Filled.SelfImprovement, contentDescription = null, tint = on, modifier = Modifier.size(40.dp))
             Text("Rest day", style = MaterialTheme.typography.headlineMedium, color = on, modifier = Modifier.padding(top = 8.dp))
-            Text("Muscles grow while you recover." + (next?.let { " Next: $it." } ?: ""), style = MaterialTheme.typography.bodyLarge, color = on, modifier = Modifier.padding(top = 4.dp))
+            if (next != null) Text("Next: $next", style = MaterialTheme.typography.bodyLarge, color = on, modifier = Modifier.padding(top = 4.dp))
             BigButton("Train anyway", onChoose, Modifier.padding(top = 16.dp), icon = Icons.Filled.PlayArrow, tonal = true, height = 56.dp)
         }
     }
@@ -271,8 +267,8 @@ fun DoneCard(name: String?, s: Session?, next: String?, onChoose: () -> Unit) {
         Column(Modifier.fillMaxWidth()) {
             Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = on, modifier = Modifier.size(40.dp))
             Text(if (name != null) "$name done" else "Done for today", style = MaterialTheme.typography.headlineMedium, color = on, modifier = Modifier.padding(top = 8.dp))
-            if (s != null) Text("${s.minutes} min · ${s.sets} sets" + if (s.rounds > 0) " · ${s.rounds} rounds" else "", style = MaterialTheme.typography.bodyLarge, color = on, modifier = Modifier.padding(top = 4.dp))
-            if (next != null) Text("Next: $next", style = MaterialTheme.typography.bodyLarge, color = on)
+            if (s != null) Stats(sessionStats(s), Modifier.padding(top = 12.dp), color = on, soft = on)
+            if (next != null) Text("Next: $next", style = MaterialTheme.typography.bodyLarge, color = on, modifier = Modifier.padding(top = 12.dp))
             BigButton("Do another workout", onChoose, Modifier.padding(top = 16.dp), icon = Icons.Filled.Add, tonal = true, height = 56.dp)
         }
     }
@@ -294,8 +290,8 @@ fun ExerciseSheet(
                 AnimBox(anim, Modifier.size(112.dp), background = c.surfaceContainerHighest)
                 Column(Modifier.weight(1f).padding(start = 16.dp)) {
                     Text(lift.name, style = MaterialTheme.typography.headlineSmall)
-                    Text("${lift.sets} × ${lift.reps}" + if (lift.rest > 0) " · ${lift.rest} s rest" else "", style = MaterialTheme.typography.bodyLarge, color = c.onSurfaceVariant)
-                    if (onHowTo != null) TextButton(onClick = onHowTo, modifier = Modifier.heightIn(min = 48.dp)) { Icon(Icons.Filled.Info, contentDescription = null, modifier = Modifier.size(18.dp)); Text(" How to do it") }
+                    Facts("${lift.sets} × ${lift.reps}", if (lift.rest > 0) "${lift.rest} s rest" else null, style = MaterialTheme.typography.bodyLarge)
+                    if (onHowTo != null) TextButton(onClick = onHowTo, modifier = Modifier.heightIn(min = 48.dp)) { Icon(Icons.Filled.Info, contentDescription = null, modifier = Modifier.size(18.dp)); Text(" How to") }
                 }
             }
             if (!current && done < lift.sets) BigButton(if (skipped) "Unskip and do it now" else "Do this now", onDoNow, icon = Icons.Filled.PlayArrow)
@@ -348,8 +344,8 @@ fun ExerciseSheet(
             if (lift.load != null) Text("Deload week: use about ${kg1(lift.load)} kg", style = MaterialTheme.typography.bodyMedium, color = c.tertiary, fontWeight = FontWeight.SemiBold)
             if (lift.tip.isNotEmpty()) Text(lift.tip, style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant)
             Group {
-                row { ListRow(it, "Sets, reps and rest", "Saved to this workout", icon = Icons.Filled.Edit, onClick = onEdit) }
-                if (onUnswap != null) row { ListRow(it, "Put the plan's exercise back", if (swapped) "Swapped in for the plan's exercise" else null, icon = Icons.Filled.SwapHoriz, onClick = onUnswap) }
+                row { ListRow(it, "Sets, reps and rest", null, icon = Icons.Filled.Edit, onClick = onEdit) }
+                if (onUnswap != null) row { ListRow(it, "Put the plan's exercise back", null, icon = Icons.Filled.SwapHoriz, onClick = onUnswap) }
                 else if (onSwap != null) row { ListRow(it, "Swap for another exercise", null, icon = Icons.Filled.SwapHoriz, onClick = onSwap) }
                 if (extra > 0 && done < lift.sets) row { ListRow(it, "One set less today", null, icon = Icons.Filled.Remove, onClick = { onExtra(-1) }) }
                 row { ListRow(it, if (skipped) "Unskip" else "Skip today", null, icon = Icons.Filled.SkipNext, onClick = onSkip) }

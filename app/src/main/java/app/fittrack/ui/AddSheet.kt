@@ -236,7 +236,7 @@ private fun FoodPane(d: AppData, day: String, openCamera: Boolean, startMeal: St
                 val next = cur.withDay(day) { l -> l.copy(food = l.food + food) }
                 if (reg && !isRegular(cur, name)) next.copy(regulars = next.regulars + Regular(newId(), name, kcal, p, c, f)) else next
             }
-            snack.undoable(ctx, "$name · ${fmt(kcal)} kcal")
+            snack.undoable(ctx, "Added $name")
         }
         onClose()
     }
@@ -250,7 +250,7 @@ private fun FoodPane(d: AppData, day: String, openCamera: Boolean, startMeal: St
                 val ready = runCatching { Barcodes.ready(ctx) }.getOrDefault(true)
                 busy = false
                 if (!ready) {
-                    error = "The barcode scanner is still downloading in Google Play services. Try again in a minute."
+                    error = "Scanner still downloading. Try again soon."
                     return@launch
                 }
                 val code = Barcodes.scan(ctx) ?: return@launch
@@ -260,9 +260,9 @@ private fun FoodPane(d: AppData, day: String, openCamera: Boolean, startMeal: St
             } catch (x: CancellationException) {
                 throw x
             } catch (x: java.io.IOException) {
-                error = "Couldn't reach Open Food Facts. Check the connection and try again."
+                error = "Couldn't reach Open Food Facts"
             } catch (x: Exception) {
-                error = "The scanner didn't start. It needs Google Play services."
+                error = "Scanner needs Google Play services"
             } finally {
                 busy = false
             }
@@ -336,11 +336,11 @@ private fun FoodPane(d: AppData, day: String, openCamera: Boolean, startMeal: St
                     onClick = {
                         scope.launch {
                             Store.update(ctx, undoable = true) { logMeal(it, day, m, meal) }
-                            snack.undoable(ctx, "${m.name} · ${fmt(m.parts.sumOf { it.kcal })} kcal")
+                            snack.undoable(ctx, "Added ${m.name}")
                         }
                         onClose()
                     },
-                    label = { Text("${m.name} · ${fmt(m.parts.sumOf { it.kcal })}", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    label = { ChipLabel(m.name, fmt(m.parts.sumOf { it.kcal })) },
                     leadingIcon = { Icon(Icons.Filled.Bookmark, contentDescription = null, modifier = Modifier.size(16.dp)) },
                 )
             }
@@ -354,8 +354,7 @@ private fun FoodPane(d: AppData, day: String, openCamera: Boolean, startMeal: St
     if (notFound) {
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
             Column(Modifier.padding(12.dp)) {
-                Text("That barcode isn't on Open Food Facts yet.", fontWeight = FontWeight.SemiBold)
-                Text("Take a photo of the nutrition label and Gemini will read it.", style = MaterialTheme.typography.bodySmall)
+                Text("Barcode not found", fontWeight = FontWeight.SemiBold)
                 TextButton(onClick = {
                     notFound = false
                     text = "Packaged food: read the nutrition label and log one serving"
@@ -373,14 +372,14 @@ private fun FoodPane(d: AppData, day: String, openCamera: Boolean, startMeal: St
     OutlinedTextField(
         value = text, onValueChange = { text = it.take(400); error = null },
         label = { Text(if (photo != null) "Add details (optional)" else "What did you eat?") },
-        placeholder = { Text("e.g. 2 rotis, dal, a bowl of curd") },
+        placeholder = { Text("2 rotis, dal, a bowl of curd") },
         trailingIcon = {
             IconButton(onClick = {
                 val i = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
                     .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                     .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-IN")
                     .putExtra(RecognizerIntent.EXTRA_PROMPT, "What did you eat?")
-                try { voice.launch(i) } catch (x: ActivityNotFoundException) { error = "Voice typing isn't available on this phone." }
+                try { voice.launch(i) } catch (x: ActivityNotFoundException) { error = "Voice typing isn't available" }
             }) { Icon(Icons.Filled.Mic, contentDescription = "Say it") }
         },
         minLines = 2, modifier = Modifier.fillMaxWidth(),
@@ -389,14 +388,12 @@ private fun FoodPane(d: AppData, day: String, openCamera: Boolean, startMeal: St
         Text("From the food list", style = MaterialTheme.typography.labelLarge)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             suggestions.forEach { f ->
-                AssistChip(onClick = { picking = f }, label = { Text("${f.n} · ${f.k}", maxLines = 1, overflow = TextOverflow.Ellipsis) })
+                AssistChip(onClick = { picking = f }, label = { ChipLabel(f.n, "${f.k}") })
             }
         }
     }
     if (parsed != null && parsed.items.isNotEmpty() && parsed.unknown.isNotEmpty()) {
-        Text("Not in the food list: " + parsed.unknown.joinToString(", ") + ". Gemini will estimate it all.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    } else if (!allLocal) {
-        Text("Or log a number as is: \"Banana 105 kcal\" or \"250\".", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("Not in the food list: " + parsed.unknown.joinToString(", "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
     error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
     Button(onClick = { estimate() }, modifier = Modifier.fillMaxWidth().height(52.dp)) {
@@ -465,7 +462,7 @@ private fun PortionDialog(f: FoodRef, onDismiss: () -> Unit, onAdd: (Double) -> 
                     Stepper(if (byWeight) "${(f.g * m).roundToInt()} ${if (f.unit == "ml") "ml" else "g"}" else if (m == 0.5) "½" else dec2(m), { m = ((m - step) * 100).roundToInt() / 100.0 }, { m = ((m + step) * 100).roundToInt() / 100.0 }, "amount", minusEnabled = m > step + 1e-9)
                 }
                 Text("${fmt(kcal)} kcal", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                Text("P ${(f.p * m).roundToInt()} · C ${(f.cb * m).roundToInt()} · F ${(f.f * m).roundToInt()} g", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Stats(listOf("${(f.p * m).roundToInt()} g" to "protein", "${(f.cb * m).roundToInt()} g" to "carbs", "${(f.f * m).roundToInt()} g" to "fat"))
             }
         },
         confirmButton = { TextButton(onClick = { onAdd(m) }) { Text("Log it") } },
@@ -482,14 +479,14 @@ private fun PackagedDialog(p: Packaged, onDismiss: () -> Unit, onAdd: (Double) -
         title = { Text(p.name) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("Per 100 g: ${fmt(p.kcal100)} kcal · P ${p.p100.roundToInt()} · C ${p.c100.roundToInt()} · F ${p.f100.roundToInt()}" + (p.serving?.let { "\nServing on the pack: $it" } ?: ""), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("${fmt(p.kcal100)} kcal per 100 g", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Amount", modifier = Modifier.weight(1f))
                     Stepper("${grams.roundToInt()} g", { grams = (grams - 10).coerceAtLeast(5.0) }, { grams += 10 }, "grams", minusEnabled = grams > 10)
                 }
                 if (p.servingG != null) TextButton(onClick = { grams = p.servingG }) { Text("One serving (${p.servingG.roundToInt()} g)") }
                 Text("${fmt(p.kcal100 * k)} kcal", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                Text("From Open Food Facts. Check it against the pack.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Stats(listOf("${(p.p100 * k).roundToInt()} g" to "protein", "${(p.c100 * k).roundToInt()} g" to "carbs", "${(p.f100 * k).roundToInt()} g" to "fat"))
             }
         },
         confirmButton = { TextButton(onClick = { onAdd(grams) }) { Text("Log it") } },
@@ -533,11 +530,11 @@ private fun EstimateView(d: AppData, day: String, e: Estimate, onChange: (Estima
     val tt = e.totals()
     Row(verticalAlignment = Alignment.Bottom) {
         Text("${fmt(tt.kcal)} kcal", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-        Text("   P ${tt.p} · C ${tt.c} · F ${tt.f}", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 4.dp))
     }
+    Stats(listOf("${tt.p} g" to "protein", "${tt.c} g" to "carbs", "${tt.f} g" to "fat"))
     val left = target(d, day) - totals(dayLog(d, day).food).kcal - tt.kcal
     Text(
-        if (left < 0) "${fmt(-left)} kcal over after this" else "${fmt(left)} kcal left after this",
+        if (left < 0) "${fmt(-left)} kcal over" else "${fmt(left)} kcal left",
         color = if (left < 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
         fontWeight = FontWeight.SemiBold,
     )
@@ -585,7 +582,7 @@ private fun ActivityPane(d: AppData, day: String, scope: CoroutineScope, snack: 
     fun save(a: Activity) {
         scope.launch {
             Store.update(ctx, undoable = true) { it.withDay(day) { l -> l.copy(act = l.act + a) } }
-            snack.undoable(ctx, "${a.name} · ${fmt(a.kcal)} kcal burned")
+            snack.undoable(ctx, "${a.name} logged")
         }
         onClose()
     }
@@ -596,7 +593,7 @@ private fun ActivityPane(d: AppData, day: String, scope: CoroutineScope, snack: 
             recent.forEach { a ->
                 AssistChip(
                     onClick = { save(a.copy(id = newId(), t = System.currentTimeMillis(), src = "again")) },
-                    label = { Text(a.name + if (a.min > 0) " · ${a.min} min" else " · ${fmt(a.kcal)} kcal") },
+                    label = { ChipLabel(a.name, if (a.min > 0) "${a.min} min" else "${fmt(a.kcal)} kcal") },
                     trailingIcon = { Icon(Icons.Filled.Add, contentDescription = "Log again", modifier = Modifier.size(18.dp)) },
                 )
             }
@@ -605,7 +602,7 @@ private fun ActivityPane(d: AppData, day: String, scope: CoroutineScope, snack: 
     OutlinedTextField(
         value = describe, onValueChange = { describe = it.take(400) },
         label = { Text("Describe it (optional)") },
-        placeholder = { Text("e.g. 45 min gym: bench 3×10 at 20 kg, squats 4×8") },
+        placeholder = { Text("45 min gym: bench 3×10 at 20 kg, squats 4×8") },
         minLines = 2, modifier = Modifier.fillMaxWidth(),
     )
     OutlinedButton(
@@ -676,13 +673,7 @@ private fun ActivityPane(d: AppData, day: String, scope: CoroutineScope, snack: 
     }
     OutlinedButton(onClick = { ex += ExRow() }, modifier = Modifier.fillMaxWidth()) { Text("Add exercise") }
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text("kcal burned", fontWeight = FontWeight.SemiBold)
-            Text(
-                if (kcal.isNotBlank()) "Your number, or Gemini's" else if ((minutes.toIntOrNull() ?: 0) > 0) "Estimate from your weight, type and intensity" else "Add minutes for an estimate",
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
+        Text("kcal burned", fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
         OutlinedTextField(kcal, { kcal = digits(it, 4) }, placeholder = { Text(if (auto > 0) "$auto" else "") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.width(120.dp))
     }
     error?.let { Text(it, color = MaterialTheme.colorScheme.error) }

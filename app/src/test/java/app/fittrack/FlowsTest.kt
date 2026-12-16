@@ -1,0 +1,199 @@
+package app.fittrack
+
+import androidx.activity.ComponentActivity
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import app.fittrack.anim.Anims
+import app.fittrack.data.AppData
+import app.fittrack.data.Day
+import app.fittrack.data.ExerciseDb
+import app.fittrack.data.FoodDb
+import app.fittrack.data.Settings
+import app.fittrack.data.Store
+import app.fittrack.data.WorkoutState
+import app.fittrack.data.applyProgram
+import app.fittrack.data.focusOn
+import app.fittrack.data.liftsOf
+import app.fittrack.data.plansOf
+import app.fittrack.data.progressOf
+import app.fittrack.data.startTimedSet
+import app.fittrack.ui.FitTheme
+import app.fittrack.ui.ProgramsScreen
+import app.fittrack.ui.WorkoutScreen
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import android.os.Looper
+
+/**
+ * Taps through the main flows on real screens, with the real store underneath: what the person sees after each tap
+ * and what ends up saved.
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], qualifiers = "w384dp-h1500dp-xxhdpi")
+class FlowsTest {
+    @get:Rule
+    val rule = createAndroidComposeRule<ComponentActivity>()
+
+    private val today = Day.today()
+
+    @Before
+    fun preload() = runBlocking {
+        Anims.load(rule.activity)
+        ExerciseDb.load(rule.activity)
+        FoodDb.load(rule.activity)
+        Unit
+    }
+
+    private fun seed(d: AppData) = runBlocking { Store.update(rule.activity) { d } }
+
+    private fun saved(): AppData = Store.data.value!!
+
+    /** Shows [screen] with whatever the store holds, so every saved change shows up on screen as in the app. */
+    private fun show(screen: @Composable (AppData) -> Unit) {
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            val d by Store.data.collectAsState()
+            FitTheme(Settings()) { Surface(color = MaterialTheme.colorScheme.surface) { d?.let { screen(it) } } }
+        }
+        settle()
+    }
+
+    /** Lets saves finish and the screen catch up; the animations don't run on their own here. */
+    private fun settle() {
+        repeat(6) {
+            Thread.sleep(40)
+            shadowOf(Looper.getMainLooper()).idle()
+            rule.mainClock.advanceTimeByFrame()
+        }
+    }
+
+    private fun tap(text: String, substring: Boolean = false) {
+        rule.onNodeWithText(text, substring = substring).performScrollTo().performClick()
+        settle()
+    }
+
+    private fun waitFor(what: String, check: (AppData) -> Boolean) {
+        val until = System.currentTimeMillis() + 5_000
+        while (!check(saved())) {
+            assertTrue("Timed out waiting for $what", System.currentTimeMillis() < until)
+            settle()
+        }
+    }
+
+    private fun seen(text: String) = rule.onAllNodes(hasText(text), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+
+    @Test
+    fun anExerciseEndsThenTheNextWaitsForStart() {
+        val w = applyProgram(WorkoutState(), "beginner", null)
+        val first = liftsOf(w, "A", today).first()
+        val second = liftsOf(w, "A", today)[1]
+        seed(AppData(setupDone = true, workout = focusOn(w, "A", first.id, today), settings = Settings(timeSets = false, sounds = false)))
+        show { WorkoutScreen(it, SnackbarHostState()) }
+
+        // Sets in the middle of the exercise start a rest by themselves.
+        tap("Log set")
+        waitFor("set 1") { progressOf(it.workout, "A").sets[first.id] == 1 }
+        assertTrue("rest after set 1", saved().workout.restEnd != null)
+        tap("Skip rest")
+        waitFor("rest skipped") { it.workout.restEnd == null }
+        repeat(first.sets - 1) { k ->
+            tap("Log set")
+            waitFor("set ${k + 2}") { progressOf(it.workout, "A").sets[first.id] == k + 2 }
+            if (k < first.sets - 2) { tap("Skip rest"); waitFor("rest skipped") { it.workout.restEnd == null } }
+        }
+
+        // The last set: done, nothing running, the next one shown and waiting.
+        waitFor("pause") { progressOf(it.workout, "A").hold == first.id }
+        assertNull(saved().workout.restEnd)
+        assertNull(saved().workout.setStart)
+        assertTrue("shows the finished exercise", seen("DONE"))
+        assertTrue("offers the next one", seen("Start ${second.name}"))
+
+        // Rest first, then start: the pause ends and the next exercise is up.
+        tap("Rest 1:30 first", substring = true)
+        waitFor("rest first") { it.workout.restEnd != null && progressOf(it.workout, "A").hold == first.id }
+        tap("Start ${second.name}")
+        waitFor("next started") { progressOf(it.workout, "A").hold == null && it.workout.restEnd == null }
+        assertTrue(seen("UP NEXT"))
+        assertTrue(seen(second.name))
+    }
+
+    @Test
+    fun aTimedMoveLogsItselfWhenTheCountdownEnds() {
+        val w = applyProgram(WorkoutState(), "bw", null)
+        val plank = liftsOf(w, "A", today).first { it.name == "Forearm plank" }
+        // The countdown ended a moment ago, as if the phone had been in a pocket.
+        val started = startTimedSet(focusOn(w, "A", plank.id, today), 30, now = System.currentTimeMillis() - 40_000)
+        seed(AppData(setupDone = true, workout = started, settings = Settings(sounds = false)))
+        show { WorkoutScreen(it, SnackbarHostState()) }
+        waitFor("the plank to log itself") { progressOf(it.workout, "A").sets[plank.id] == 1 }
+        val log = progressOf(saved().workout, "A").logs.getValue(plank.id).single()
+        assertEquals(30, log.reps)
+        assertEquals(30, log.sec)
+        assertNull(saved().workout.setStart)
+    }
+
+    @Test
+    fun aTimedMoveCountsDownAfterGetReady() {
+        val w = applyProgram(WorkoutState(), "bw", null)
+        val plank = liftsOf(w, "A", today).first { it.name == "Forearm plank" }
+        seed(AppData(setupDone = true, workout = focusOn(w, "A", plank.id, today), settings = Settings(sounds = false)))
+        show { WorkoutScreen(it, SnackbarHostState()) }
+        assertTrue(seen("SECONDS"))
+        assertTrue("no weight for a plank", !seen("KG"))
+        tap("Start 30 s")
+        waitFor("countdown") { it.workout.setStart != null && it.workout.setEnd != null }
+        assertTrue(seen("GET READY"))
+        val d = saved().workout
+        assertEquals(30_000L, d.setEnd!! - d.setStart!!)
+        tap("Stop timer")
+        waitFor("stopped") { it.workout.setStart == null }
+        assertEquals(null, progressOf(saved().workout, "A").sets[plank.id])
+    }
+
+    @Test
+    fun aReadyMadePlanReplacesTheWorkouts() {
+        seed(AppData(setupDone = true))
+        show { ProgramsScreen(it, SnackbarHostState()) }
+        tap("Bodyweight")
+        tap("Bodyweight full body")
+        assertTrue("shows its workouts first", seen("Bodyweight A") && seen("Bodyweight B"))
+        rule.onAllNodesWithText("Use this plan")[0].performClick()
+        settle()
+        waitFor("the plan") { plansOf(it.workout).map { p -> p.name } == listOf("Bodyweight A", "Bodyweight B") }
+        assertEquals(mapOf(1 to "A", 3 to "B", 5 to "A"), saved().workout.schedule)
+    }
+
+    @Test
+    fun eachKindOfPlanIsListedUnderItsKit() {
+        seed(AppData(setupDone = true))
+        show { ProgramsScreen(it, SnackbarHostState()) }
+        assertTrue(seen("Push / Pull / Legs"))
+        tap("Core")
+        assertTrue(seen("Core strength"))
+        assertTrue(!seen("Push / Pull / Legs"))
+        tap("Bodyweight")
+        assertTrue(seen("HIIT circuits"))
+    }
+}

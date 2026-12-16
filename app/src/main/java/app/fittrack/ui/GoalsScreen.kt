@@ -80,7 +80,7 @@ fun GoalsScreen(d: AppData, snack: SnackbarHostState) {
                 nav.scope.launch {
                     val nd = Store.update(ctx, undoable = true) { it.copy(profile = draft) }
                     nav.pop()
-                    snack.undoable(ctx, "Saved · target ${fmt(plan(nd).kcal)} kcal")
+                    snack.undoable(ctx, "Saved")
                 }
             }, Modifier.padding(16.dp))
         },
@@ -89,11 +89,8 @@ fun GoalsScreen(d: AppData, snack: SnackbarHostState) {
             FitCard(color = MaterialTheme.colorScheme.primaryContainer) {
                 Text("Daily target", style = MaterialTheme.typography.labelLarge)
                 Text("${fmt(preview.kcal)} kcal", style = MaterialTheme.typography.displaySmall)
-                Text("Protein ${preview.prot} g · Carbs ${preview.carb} g · Fat ${preview.fat} g", style = MaterialTheme.typography.bodyMedium)
-                Text(
-                    "You burn about ${fmt(preview.tdee)} a day; minus ${fmt(preview.deficit)} for ${dec2(rate)} kg a week" + if (draft.ownKcal != null) ". Using your own target." else ".",
-                    style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp),
-                )
+                val on = MaterialTheme.colorScheme.onPrimaryContainer
+                Stats(listOf("${preview.prot} g" to "protein", "${preview.carb} g" to "carbs", "${preview.fat} g" to "fat"), Modifier.padding(top = 8.dp), color = on, soft = on)
             }
         }
         item { Header("You") }
@@ -136,7 +133,7 @@ fun GoalsScreen(d: AppData, snack: SnackbarHostState) {
         item {
             FitCard {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    OutlinedTextField(own, { own = digits(it, 4) }, label = { Text("Your own daily target, kcal") }, placeholder = { Text("Empty: use ${fmt(preview.calc)}") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(own, { own = digits(it, 4) }, label = { Text("Own target, kcal") }, placeholder = { Text(fmt(preview.calc)) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
                     Text("Calories burned in workouts", style = MaterialTheme.typography.labelLarge)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         EAT_BACK.forEach { (v, label) -> FilterChip(selected = eat == v, onClick = { eat = v }, label = { Text("$label to target") }) }

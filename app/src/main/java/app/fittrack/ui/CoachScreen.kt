@@ -74,10 +74,7 @@ fun CoachScreen(d: AppData) {
         }
         if (d.apiKey.isBlank()) {
             FitCard(color = MaterialTheme.colorScheme.secondaryContainer) {
-                Column {
-                    Text("Coach tips, food photos and estimates use Gemini with your own API key.")
-                    TextButton(onClick = openGoals) { Text("Add your key in Settings") }
-                }
+                TextButton(onClick = openGoals) { Text("Add a Gemini key") }
             }
         }
         if (tips != null) {
@@ -100,7 +97,6 @@ fun CoachScreen(d: AppData) {
             Column(Modifier.fillMaxWidth().padding(vertical = 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(56.dp))
                 Text(if (range == "day") "Tips for the rest of today" else "Your week in review", fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
-                Text("Based on your food, workouts and weight.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }

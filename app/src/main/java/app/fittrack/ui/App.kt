@@ -101,6 +101,7 @@ import app.fittrack.system.Reminders
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 
 private data class TabItem(val label: String, val on: ImageVector, val off: ImageVector)
 
@@ -143,7 +144,7 @@ class Nav(
 val LocalNav = compositionLocalOf { Nav({}, {}, {}, {}, {}, CoroutineScope(Dispatchers.Main)) }
 
 @Composable
-fun App(launches: MutableStateFlow<String?>) {
+fun App(launches: MutableStateFlow<String?>, source: StateFlow<AppData?> = Store.data) {
     val ctx = LocalContext.current
     LaunchedEffect(Unit) {
         val d = Store.load(ctx)
@@ -156,7 +157,7 @@ fun App(launches: MutableStateFlow<String?>) {
             app.fittrack.system.StepCounter.read(ctx)?.let { app.fittrack.system.StepCounter.record(ctx, it) }
         }
     }
-    val data by Store.data.collectAsStateWithLifecycle()
+    val data by source.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { Sounds.init(ctx) }
     LaunchedEffect(data?.settings?.sounds, data?.settings?.ticks) {
         data?.settings?.let { Sounds.on = it.sounds; Sounds.ticks = it.ticks }
@@ -215,12 +216,14 @@ fun App(launches: MutableStateFlow<String?>) {
             drawerState = drawer,
             gesturesEnabled = drawer.isOpen || routes.isEmpty(),
             drawerContent = {
-                data?.let { d ->
-                    AppDrawer(d, current = routes.lastOrNull()) { r ->
-                        appScope.launch { drawer.close() }
-                        val now = stack.split('|').filter { it.isNotEmpty() }
-                        if (now.lastOrNull() != r) nav.push(r)
-                    }
+                // The menu has its full width from the first frame, even before the data is read. An empty, zero-wide
+                // menu makes the drawer think "closed" is on screen, and it then shows open once the menu fills in.
+                val d = data
+                if (d == null) ModalDrawerSheet(Modifier.width(DRAWER_WIDTH)) {}
+                else AppDrawer(d, current = routes.lastOrNull()) { r ->
+                    appScope.launch { drawer.close() }
+                    val now = stack.split('|').filter { it.isNotEmpty() }
+                    if (now.lastOrNull() != r) nav.push(r)
                 }
             },
         ) {
@@ -296,9 +299,11 @@ private val DRAWER: List<Triple<String, String, ImageVector>?> = listOf(
     Triple("About", "settings/about", Icons.Filled.Info),
 )
 
+private val DRAWER_WIDTH = 300.dp
+
 @Composable
 fun AppDrawer(d: AppData, current: String?, onOpen: (String) -> Unit) {
-    ModalDrawerSheet(Modifier.width(300.dp)) {
+    ModalDrawerSheet(Modifier.width(DRAWER_WIDTH)) {
         Column(Modifier.fillMaxHeight().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp)) {
             Row(
                 Modifier.fillMaxWidth().statusBarsPadding().padding(top = 16.dp, bottom = 12.dp).clip(RoundedCornerShape(24.dp))

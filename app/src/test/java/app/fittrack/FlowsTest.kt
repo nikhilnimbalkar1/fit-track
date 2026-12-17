@@ -165,6 +165,22 @@ class FlowsTest {
     }
 
     @Test
+    fun theSideMenuStaysClosedWhenTheAppOpensBeforeItsDataIsRead() {
+        seed(AppData(setupDone = true, profile = Profile(name = "Sam Rao"), settings = Settings(sounds = false)))
+        // On a cold start the first frames come before the saved data is read.
+        val late = MutableStateFlow<AppData?>(null)
+        rule.mainClock.autoAdvance = false
+        rule.setContent { FitTheme(Settings()) { Surface(color = MaterialTheme.colorScheme.surface) { App(MutableStateFlow(null), late) } } }
+        settle()
+        late.value = saved()
+        repeat(60) { rule.mainClock.advanceTimeByFrame() }
+        settle()
+        rule.onNodeWithText("Exercise library").assertIsNotDisplayed()
+        rule.onNodeWithText("Backup and restore").assertIsNotDisplayed()
+        rule.onAllNodesWithContentDescription("Open menu").onFirst().assertIsDisplayed()
+    }
+
+    @Test
     fun theSideMenuOpensThePagesThatAreNotTabs() {
         seed(AppData(setupDone = true, profile = Profile(name = "Sam Rao"), settings = Settings(sounds = false)))
         show { App(MutableStateFlow(null)) }

@@ -20,6 +20,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 
 const val ACTION_ADD_FOOD = "app.fittrack.ADD_FOOD"
 const val ACTION_CAMERA = "app.fittrack.CAMERA"
+
+/** Followed by a meal key: opens Log food for that meal. */
+const val ACTION_ADD_MEAL = "app.fittrack.ADD_MEAL."
 const val ACTION_WORKOUT = "app.fittrack.WORKOUT"
 const val ACTION_WEIGH = "app.fittrack.WEIGH"
 const val ACTION_REPORT = "app.fittrack.REPORT"

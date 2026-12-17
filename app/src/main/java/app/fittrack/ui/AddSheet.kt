@@ -193,10 +193,11 @@ private fun FoodPane(d: AppData, day: String, openCamera: Boolean, startMeal: St
     var packaged by remember { mutableStateOf<Packaged?>(null) }
     var notFound by remember { mutableStateOf(false) }
     val foods by produceState<FoodSearch?>(null) { value = runCatching { FoodDb.load(ctx) }.getOrNull() }
-    val camUri = remember { Photos.cameraUri(ctx) }
+    // The camera writes to one fixed file, so its address is worked out when it's needed, not on every screen.
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
-        if (ok) local.launch { photo = withContext(Dispatchers.IO) { Photos.load(ctx, camUri) }; if (photo == null) error = "That photo couldn't be read." }
+        if (ok) local.launch { photo = withContext(Dispatchers.IO) { Photos.load(ctx, Photos.cameraUri(ctx)) }; if (photo == null) error = "That photo couldn't be read." }
     }
+    fun shoot() = runCatching { camera.launch(Photos.cameraUri(ctx)) }
     val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) local.launch { photo = withContext(Dispatchers.IO) { Photos.load(ctx, uri) }; if (photo == null) error = "That photo couldn't be read." }
     }
@@ -206,7 +207,7 @@ private fun FoodPane(d: AppData, day: String, openCamera: Boolean, startMeal: St
             error = null
         }
     }
-    LaunchedEffect(Unit) { if (openCamera) runCatching { camera.launch(camUri) } }
+    LaunchedEffect(Unit) { if (openCamera) shoot() }
 
     fun log(name: String, kcal: Int, p: Int?, c: Int?, f: Int?, items: List<FoodItem>, src: String, reg: Boolean) {
         val food = Food(newId(), name, kcal, p, c, f, meal, System.currentTimeMillis(), items, src)
@@ -326,7 +327,7 @@ private fun FoodPane(d: AppData, day: String, openCamera: Boolean, startMeal: St
         }
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        SourceButton("Camera", Icons.Filled.PhotoCamera, Modifier.weight(1f)) { runCatching { camera.launch(camUri) } }
+        SourceButton("Camera", Icons.Filled.PhotoCamera, Modifier.weight(1f)) { shoot() }
         SourceButton("Gallery", Icons.Filled.PhotoLibrary, Modifier.weight(1f)) { gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
         SourceButton("Barcode", Icons.Filled.QrCodeScanner, Modifier.weight(1f)) { scanBarcode() }
     }
@@ -337,7 +338,7 @@ private fun FoodPane(d: AppData, day: String, openCamera: Boolean, startMeal: St
                 TextButton(onClick = {
                     notFound = false
                     text = "Packaged food: read the nutrition label and log one serving"
-                    runCatching { camera.launch(camUri) }
+                    shoot()
                 }) { Text("Photo of the label") }
             }
         }

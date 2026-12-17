@@ -1,6 +1,6 @@
 # FitTrack
 
-A personal Android app for a dumbbell-and-bench workout plan and a calorie tracker, with two home-screen widgets. Everything is stored on the phone; nothing is sent anywhere except photos or text you explicitly ask Gemini to estimate (with your own API key) and barcodes looked up on Open Food Facts.
+A personal Android app for a dumbbell-and-bench workout plan and a calorie tracker, with home-screen widgets. Everything is stored on the phone; nothing is sent anywhere except photos or text you explicitly ask Gemini to estimate (with your own API key) and barcodes looked up on Open Food Facts.
 
 ## Download
 
@@ -70,7 +70,8 @@ The look is "Paper": a warm off-white page, Newsreader serif titles and Instrume
 - A weekly report with food, training, new bests, body trend and two plain tips for next week.
 
 **Everywhere**
-- Themes: wallpaper colours (Material You) or Ember, Ocean, Forest, Berry and Slate, in light, dark or pure black. The widgets follow the theme.
+- The Paper look in light, dark or pure black. The widgets follow it.
+- **Home-screen widgets**: *Food and water* shows calories left in a saffron tile, where Log food opens the camera and a tap anywhere else opens Log food, and water in a glass that fills as you drink, with + and − right on the widget. It fits 4×1 to 4×4; at 4×4 it adds today's meals, each with Add if nothing's logged yet. *Water* is the glass on its own, and *Next exercise* runs the workout.
 - Reminders: meals, workout, water, Monday weigh-in, Sunday report. Each one stays quiet if you've already done the thing.
 - Daily automatic backup to a folder you pick (keeps 14 days), plus manual export and restore. Backups never include the API key.
 
@@ -81,7 +82,7 @@ Requirements: JDK 17+ and the Android SDK (platform 35, build-tools 35).
 ```
 ./gradlew assembleRelease      # app/build/outputs/apk/release/app-release.apk
 tools/release.sh app/build/outputs/apk/release/app-release.apk notes.md   # the build and notes into dist/ for download
-./gradlew testDebugUnitTest    # 157 tests, including screen renders into app/build/shots
+./gradlew testDebugUnitTest    # 162 tests, including screen renders into app/build/shots
 ```
 
 To sign a release that installs over an existing copy, put the original `fittrack.jks` in `app/` and its password in `~/.gradle/gradle.properties` as `fittrack.keyPassword=…` (or the `FITTRACK_KEY_PASSWORD` environment variable). Neither is in git. Without them, the release is signed with the debug key, which can't update an app signed with the original key.

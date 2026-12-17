@@ -2,6 +2,8 @@
     <string name="app_name">FitTrack</string>
     <string name="workout_widget">Next exercise</string>
     <string name="workout_widget_desc">Today\'s workout and the next set to do</string>
-    <string name="food_widget">Calories left</string>
-    <string name="food_widget_desc">Calories and protein left today, with quick logging</string>
+    <string name="food_widget">Food and water</string>
+    <string name="food_widget_desc">Calories left and water today, with Log food opening the camera</string>
+    <string name="water_widget">Water</string>
+    <string name="water_widget_desc">Glasses of water today</string>
 </resources>

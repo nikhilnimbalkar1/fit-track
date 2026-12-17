@@ -154,6 +154,17 @@ class FlowsTest {
     }
 
     @Test
+    fun aMealOnTheFoodWidgetOpensLogFoodForThatMeal() {
+        seed(AppData(setupDone = true, profile = Profile(name = "Sam Rao"), settings = Settings(sounds = false)))
+        show { App(MutableStateFlow(ACTION_ADD_MEAL + "dinner")) }
+        repeat(60) { rule.mainClock.advanceTimeByFrame() }
+        settle()
+        assertTrue(seen("Log food"))
+        // The Food tab behind the sheet says Dinner too; the sheet's Dinner chip is the selected one.
+        assertEquals(1, rule.onAllNodes(hasText("Dinner") and androidx.compose.ui.test.isSelected()).fetchSemanticsNodes().size)
+    }
+
+    @Test
     fun theSideMenuOpensThePagesThatAreNotTabs() {
         seed(AppData(setupDone = true, profile = Profile(name = "Sam Rao"), settings = Settings(sounds = false)))
         show { App(MutableStateFlow(null)) }

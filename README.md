@@ -6,7 +6,7 @@ A personal Android app for a dumbbell-and-bench workout plan and a calorie track
 
 **[Download the newest APK](https://github.com/nikhilnimbalkar1/fit-track/raw/main/dist/FitTrack.apk)** (`dist/FitTrack.apk`, with its notes in `dist/notes.md`). It installs over the last version and keeps your data.
 
-To make a GitHub release of it: Actions tab, **Release**, **Run workflow**. That publishes the version in `app/build.gradle.kts` on the [Releases](https://github.com/nikhilnimbalkar1/fit-track/releases) page, and the newest release is also at [releases/latest/download/FitTrack.apk](https://github.com/nikhilnimbalkar1/fit-track/releases/latest/download/FitTrack.apk).
+Every push to main runs the CI (Actions tab, **CI**): all the tests, a release build and lint. When the push brings a new version, the CI also publishes it on the [Releases](https://github.com/nikhilnimbalkar1/fit-track/releases) page once the tests pass, and the newest release is always at [releases/latest/download/FitTrack.apk](https://github.com/nikhilnimbalkar1/fit-track/releases/latest/download/FitTrack.apk).
 
 ## Layout
 

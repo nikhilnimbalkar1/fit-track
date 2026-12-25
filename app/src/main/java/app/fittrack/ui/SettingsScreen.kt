@@ -1,6 +1,10 @@
 package app.fittrack.ui
 
 import androidx.compose.material.icons.filled.Explore
+import app.fittrack.system.Crashes
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.BugReport
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import android.Manifest
 import android.content.Intent
@@ -68,6 +72,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -118,6 +123,7 @@ fun SettingsScreen(d: AppData, snack: SnackbarHostState, section: String?) {
         "backup" -> BackupPage(d, snack)
         "ai" -> AiPage(d, snack)
         "about" -> AboutPage()
+        "exits" -> ExitsPage(snack)
         else -> SettingsHome(d)
     }
 }
@@ -601,7 +607,7 @@ private fun AboutPage() {
             Column(Modifier.fillMaxWidth().padding(vertical = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 IconBadge(Icons.Filled.FitnessCenter, size = 72.dp)
                 Text("FitTrack", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(top = 12.dp))
-                Text("Version 2.5.1", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Version 2.5.2", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         item {
@@ -616,7 +622,42 @@ private fun AboutPage() {
         item {
             Group {
                 row { ListRow(it, "Source code", null, icon = Icons.Filled.Code, trailing = link, onClick = { open("https://github.com/nikhilnimbalkar1/fit-track") }) }
+                row { ListRow(it, "App exits", null, icon = Icons.Filled.History, onClick = { nav.push("settings/exits") }) }
             }
+        }
+    }
+}
+
+/** The last times the app closed and why, with any error it recorded, to copy into a bug report. */
+@Composable
+private fun ExitsPage(snack: SnackbarHostState) {
+    val nav = LocalNav.current
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val exits = remember { Crashes.exits(ctx) }
+    val errors = remember { Crashes.errors(ctx).split(Regex("\n(?=\\d{1,2} \\w{3}, \\d{2}:\\d{2}  )")).filter { it.isNotBlank() } }
+    ScreenScaffold("App exits", onBack = nav.pop, edgeToEdgeBottom = true) {
+        item {
+            Group(title = "Recent exits") {
+                if (exits.isEmpty()) row { ListRow(it, "None recorded", null, icon = Icons.Filled.History) }
+                exits.forEach { e -> row { ListRow(it, e.reason, Crashes.stamp(e.time) + if (e.detail.isNotBlank()) "  ${Crashes.short(e.detail, 28)}" else "", icon = Icons.Filled.History) } }
+            }
+        }
+        if (errors.isNotEmpty()) item {
+            Group(title = "Errors") {
+                errors.take(5).forEach { e ->
+                    val lines = e.trim().lines()
+                    row { ListRow(it, Crashes.short(lines.first(), 40), lines.getOrNull(1)?.substringAfterLast('.')?.let { l -> Crashes.short(l, 40) }, icon = Icons.Filled.BugReport) }
+                }
+            }
+        }
+        item {
+            BigButton("Copy details", {
+                val v = runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull().orEmpty()
+                val cm = ctx.getSystemService(android.content.ClipboardManager::class.java)
+                cm?.setPrimaryClip(android.content.ClipData.newPlainText("FitTrack app exits", Crashes.report(ctx, v)))
+                scope.launch { snack.showSnackbar("Copied") }
+            }, Modifier.fillMaxWidth().padding(top = 8.dp), icon = Icons.Filled.ContentCopy, tonal = true, height = 56.dp)
         }
     }
 }

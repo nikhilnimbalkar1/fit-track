@@ -1,5 +1,7 @@
 package app.fittrack.widget
 
+import app.fittrack.system.Crashes
+
 import android.content.Context
 import android.content.Intent
 import android.os.Build
@@ -43,7 +45,7 @@ internal fun Themed(context: Context, d: AppData?, tab: Tab, content: @Composabl
 }
 
 object Widgets {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + Crashes.background)
 
     /** Redraws the home-screen widgets after any change. */
     fun refresh(context: Context) {

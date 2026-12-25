@@ -77,6 +77,7 @@ class ScreensTest {
 
     private val today = Day.today()
     private val now = System.currentTimeMillis()
+    private val ctx: android.content.Context get() = androidx.test.core.app.ApplicationProvider.getApplicationContext()
 
     @Before
     fun preload() = runBlocking {
@@ -230,6 +231,17 @@ class ScreensTest {
     @Test fun settingsFood() = shot("14-settings-food") { SettingsScreen(sample(), SnackbarHostState(), "food") }
     @Test fun settingsBackup() = shot("15-settings-backup") { SettingsScreen(sample(), SnackbarHostState(), "backup") }
     @Test fun settingsAbout() = shot("16-settings-about") { SettingsScreen(sample(), SnackbarHostState(), "about") }
+
+    @Test fun appExits(): Unit {
+        val am = org.robolectric.Shadows.shadowOf(ctx.getSystemService(android.app.ActivityManager::class.java))
+        listOf(android.app.ApplicationExitInfo.REASON_USER_REQUESTED to "remove task", android.app.ApplicationExitInfo.REASON_CRASH to "crash", android.app.ApplicationExitInfo.REASON_LOW_MEMORY to "")
+            .forEachIndexed { i, (r, why) ->
+                am.addApplicationExitInfo(org.robolectric.shadows.ShadowActivityManager.ApplicationExitInfoBuilder.newBuilder()
+                    .setProcessName(ctx.packageName).setReason(r).setTimestamp(now - i * 3_600_000L).setDescription(why).build())
+            }
+        app.fittrack.system.Crashes.record(ctx, IllegalStateException("Can't write to the backup folder"), "Error, kept running")
+        shot("69-app-exits") { SettingsScreen(sample(), SnackbarHostState(), "exits") }
+    }
     @Test fun library() = shot("17-library") { LibraryScreen(sample(), SnackbarHostState(), emptyList()) }
     @Test fun exercise() = shot("18-exercise") { ExerciseScreen(sample(), SnackbarHostState(), "Dumbbell_Bench_Press", listOf("swap", "bp", "Flat bench press")) }
     @Test fun report() = shot("19-report") { ReportScreen(sample(), weekStart(day(-7))) }

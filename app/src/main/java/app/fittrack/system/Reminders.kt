@@ -99,7 +99,7 @@ object Reminders {
         KINDS.forEach { schedule(app, it, d.settings) }
     }
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + Crashes.background)
 
     internal fun receive(context: Context, intent: Intent, done: () -> Unit) {
         val app = context.applicationContext
@@ -176,7 +176,7 @@ class ReminderReceiver : BroadcastReceiver() {
 
 /** After a restart or an app update, alarms have to be set again. */
 class BootReceiver : BroadcastReceiver() {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + Crashes.background)
 
     override fun onReceive(context: Context, intent: Intent) {
         val result = goAsync()

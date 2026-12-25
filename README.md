@@ -82,7 +82,7 @@ Requirements: JDK 17+ and the Android SDK (platform 35, build-tools 35).
 ```
 ./gradlew assembleRelease      # app/build/outputs/apk/release/app-release.apk
 tools/release.sh app/build/outputs/apk/release/app-release.apk notes.md   # the build and notes into dist/ for download
-./gradlew testDebugUnitTest    # 163 tests, including screen renders into app/build/shots
+./gradlew testDebugUnitTest    # 167 tests, including screen renders into app/build/shots
 ```
 
 To sign a release that installs over an existing copy, put the original `fittrack.jks` in `app/` and its password in `~/.gradle/gradle.properties` as `fittrack.keyPassword=…` (or the `FITTRACK_KEY_PASSWORD` environment variable). Neither is in git. Without them, the release is signed with the debug key, which can't update an app signed with the original key.

@@ -181,6 +181,26 @@ class FlowsTest {
     }
 
     @Test
+    fun theAppExitsPageOpensFromAboutAndCopiesItsDetails() {
+        seed(AppData(setupDone = true, profile = Profile(name = "Sam Rao"), settings = Settings(sounds = false)))
+        show { App(MutableStateFlow(null)) }
+        rule.onAllNodesWithContentDescription("Open menu").onFirst().performClick()
+        repeat(60) { rule.mainClock.advanceTimeByFrame() }
+        settle()
+        rule.onNodeWithText("About").performClick()
+        repeat(60) { rule.mainClock.advanceTimeByFrame() }
+        settle()
+        tap("App exits")
+        repeat(60) { rule.mainClock.advanceTimeByFrame() }
+        settle()
+        assertTrue(seen("Recent exits"))
+        tap("Copy details")
+        assertTrue(seen("Copied"))
+        val clip = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>().getSystemService(android.content.ClipboardManager::class.java).primaryClip
+        assertTrue(clip?.getItemAt(0)?.text.toString().startsWith("FitTrack"))
+    }
+
+    @Test
     fun theSideMenuOpensThePagesThatAreNotTabs() {
         seed(AppData(setupDone = true, profile = Profile(name = "Sam Rao"), settings = Settings(sounds = false)))
         show { App(MutableStateFlow(null)) }

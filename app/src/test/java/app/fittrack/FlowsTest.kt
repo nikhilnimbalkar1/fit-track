@@ -383,4 +383,110 @@ class FlowsTest {
         tap("Bodyweight")
         assertTrue(seen("HIIT circuits"))
     }
+
+    private fun press(label: String) {
+        bringUp(hasContentDescription(label))
+        rule.onAllNodesWithContentDescription(label).onFirst().performClick()
+        settle()
+    }
+
+    private fun frames() { repeat(60) { rule.mainClock.advanceTimeByFrame() }; settle() }
+
+    /** "Push day": bench 3 × 8–10 at 20 kg, then a plank. */
+    private fun pushDay() = WorkoutState(programOn = false, plans = listOf(app.fittrack.data.WorkoutPlan("A", "Push day", listOf(
+        app.fittrack.data.Lift("bp", "Bench press", 3, "8–10", 20.0, rest = 90),
+        app.fittrack.data.Lift("pl", "Plank", 2, "30 s", 0.0, rest = 60),
+    ), warmup = false)))
+
+    @Test
+    fun setsAreTickedInAnyOrderInTheListAndChangesAreSavedOnFinishing() {
+        seed(AppData(setupDone = true, workout = pushDay(), settings = Settings(timeSets = false, sounds = false)))
+        show { WorkoutScreen(it, SnackbarHostState()) }
+        tap("List")
+        waitFor("the list") { it.settings.workoutList }
+
+        // The third set first, then the open one with 2 kg more.
+        press("Mark set 3 of 3 done")
+        waitFor("set 3") { app.fittrack.data.doneRows(progressOf(it.workout, "A"), "bp") == listOf(2) }
+        assertTrue("a rest starts", saved().workout.restEnd != null)
+        press("Skip rest")
+        waitFor("rest skipped") { it.workout.restEnd == null }
+        press("More kg"); press("More kg")
+        tap("Done")
+        waitFor("set 1") { app.fittrack.data.logOf(progressOf(it.workout, "A"), "bp", 1)?.kg == 22.0 }
+        assertEquals(20.0, app.fittrack.data.logOf(progressOf(saved().workout, "A"), "bp", 3)!!.kg, 1e-9)
+
+        // Take the third one back, do the rest at 22 kg, and add a set.
+        press("Set 3 of 3 done")
+        waitFor("set 3 undone") { progressOf(it.workout, "A").sets["bp"] == 1 }
+        tap("Done")
+        waitFor("set 2") { progressOf(it.workout, "A").sets["bp"] == 2 }
+        tap("Set")
+        waitFor("a fourth set") { liftsOf(it.workout, "A", today).first().sets == 4 }
+        tap("Done")
+        waitFor("set 3 again") { progressOf(it.workout, "A").sets["bp"] == 3 }
+
+        tap("Finish")
+        frames()
+        assertTrue(seen("Save to Push day?"))
+        assertTrue(seen("20 kg to 22 kg"))
+        assertTrue(seen("3 sets to 4 sets"))
+        rule.onNodeWithText("Save changes").performClick()
+        waitFor("the finished workout") { it.workout.sessions.size == 1 }
+        val next = liftsOf(saved().workout, "A", Day.add(today, 1)).first()
+        assertEquals(22.0, next.kg, 1e-9)
+        assertEquals(4, next.sets)
+    }
+
+    @Test
+    fun aSetsTypeIsChangedFromItsBadge() {
+        seed(AppData(setupDone = true, workout = pushDay(), settings = Settings(timeSets = false, sounds = false, workoutList = true)))
+        show { WorkoutScreen(it, SnackbarHostState()) }
+        press("Set 1 of 3")
+        frames()
+        rule.onNodeWithText("Warm-up").performClick()
+        waitFor("a warm-up set") { app.fittrack.data.rowAt(liftsOf(it.workout, "A", today).first(), 1).type == app.fittrack.data.SetType.Warmup }
+        frames()
+        assertTrue(seen("W"))
+        assertTrue("the plan is untouched", plansOf(saved().workout).first().lifts.first().rows == null)
+    }
+
+    @Test
+    fun aTimedSetCountsDownInTheList() {
+        seed(AppData(setupDone = true, workout = pushDay(), settings = Settings(timeSets = false, sounds = false, workoutList = true)))
+        show { WorkoutScreen(it, SnackbarHostState()) }
+        tap("Plank")
+        waitFor("the plank is up") { progressOf(it.workout, "A").focus == "pl" }
+        tap("Start 30 s")
+        waitFor("countdown") { it.workout.setEnd != null }
+        assertTrue(seen("Get ready"))
+        tap("Stop")
+        waitFor("stopped") { it.workout.setStart == null }
+        // Started again and left alone: over by now, so it logs itself.
+        seed(saved().copy(workout = startTimedSet(saved().workout, 30, now = System.currentTimeMillis() - 40_000)))
+        waitFor("the plank to log itself") { progressOf(it.workout, "A").sets["pl"] == 1 }
+        assertEquals(30, app.fittrack.data.logOf(progressOf(saved().workout, "A"), "pl", 1)!!.sec)
+    }
+
+    @Test
+    fun setsGetTheirOwnTargetsInThePlan() {
+        seed(AppData(setupDone = true, workout = pushDay(), settings = Settings(sounds = false)))
+        show { app.fittrack.ui.PlanScreen(it, SnackbarHostState(), "A", "bp") }
+        press("Set 2 of 3, 20 kg. Change")
+        frames()
+        press("More kg")
+        rule.onNodeWithText("Save").performClick()
+        waitFor("set 2 at 21 kg") { d -> plansOf(d.workout).first().lifts.first().rows?.map { it.kg } == listOf(null, 21.0, null) }
+        frames()
+        press("Set 1 of 3, 8–10 reps. Change")
+        frames()
+        press("More to")
+        rule.onNodeWithText("Same for all sets").performClick()
+        waitFor("one target for all") { d -> plansOf(d.workout).first().lifts.first().let { it.rows == null && it.reps == "8–11" } }
+        frames()
+        tap("Add set")
+        waitFor("four sets") { d -> plansOf(d.workout).first().lifts.first().sets == 4 }
+        press("More rest")
+        waitFor("more rest") { d -> plansOf(d.workout).first().lifts.first().rest == 105 }
+    }
 }

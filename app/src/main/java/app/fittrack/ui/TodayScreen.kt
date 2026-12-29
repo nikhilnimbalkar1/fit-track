@@ -245,7 +245,7 @@ private fun WorkoutTodayCard(d: AppData, today: String, onOpen: () -> Unit) {
         val next = nextUp(w, letter, today)
         val (title, sub, anim) = when (next) {
             is Next.WarmUp -> Triple(next.warm.name, "Warm-up", next.warm.anim)
-            is Next.Lifting -> Triple(next.lift.name, "Set ${next.setNo} of ${next.lift.sets}", next.lift.anim)
+            is Next.Lifting -> Triple(next.lift.name, app.fittrack.data.setTitle(next.lift, next.setNo), next.lift.anim)
             is Next.Fin -> Triple("Finisher", "${next.finisher.minutes} min", next.finisher.parts.firstOrNull()?.anim)
             Next.Done -> Triple("All sets done", "", null)
         }

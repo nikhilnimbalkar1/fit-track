@@ -163,17 +163,15 @@ import app.fittrack.data.startSet
 import app.fittrack.data.mmss
 import app.fittrack.data.workSeconds
 import app.fittrack.data.tick
-import app.fittrack.data.tickSetsTo
 import app.fittrack.data.todayLetter
 import app.fittrack.data.toggleSkip
 import app.fittrack.data.toggleWarm
-import app.fittrack.data.untickFrom
 import app.fittrack.system.Timers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Locale
 
-private fun clock(ms: Long): String {
+internal fun clock(ms: Long): String {
     val s = ((ms + 999) / 1000).coerceAtLeast(0)
     return String.format(Locale.US, "%d:%02d", s / 60, s % 60)
 }
@@ -200,7 +198,8 @@ private fun WorkoutScreenIn(d: AppData, snack: SnackbarHostState, request: Strin
     var confirmFinish by remember { mutableStateOf<String?>(null) }
     var editing by remember { mutableStateOf<Pair<Lift, Int>?>(null) }
     var sessionDetail by remember { mutableStateOf<Session?>(null) }
-    var liftEdit by remember { mutableStateOf<Pair<String, Lift>?>(null) }
+    var typing by remember { mutableStateOf<Pair<Lift, Int>?>(null) }
+    val listMode = d.settings.workoutList
     var actDetail by remember { mutableStateOf<Activity?>(null) }
     var switching by remember { mutableStateOf(false) }
     var opened by remember { mutableStateOf<String?>(null) }
@@ -246,10 +245,41 @@ private fun WorkoutScreenIn(d: AppData, snack: SnackbarHostState, request: Strin
         Timers.start(ctx, Timers.SET, now + (GET_READY + secs) * 1000L, name, "Time's up", "$name: $secs seconds done")
         changeW { startTimedSet(first(it), secs, now) }
     }
+    /**
+     * Logs what's next once [aim] has chosen it, and starts the rest. Mid-exercise the rest starts by itself; after the
+     * last set the workout waits for the person, and a rest still counting down from an earlier set ends.
+     */
+    fun finish(l: String, log: SetLog?, aim: (WorkoutState) -> WorkoutState = { it }) {
+        Timers.cancel(ctx, Timers.SET)
+        Sounds.done()
+        val before = aim(w)
+        val n = nextUp(before, l, today)
+        val after = tick(before, l, today, log)
+        val held = progressOf(after, l).hold != null
+        if (n is Next.Lifting && !held) {
+            val rest = restAfter(progressOf(before, l), n)
+            if (rest > 0) startRest(rest, nextLabel(nextUp(after, l, today)))
+        }
+        if (held && w.restEnd != null) Timers.cancel(ctx, Timers.REST)
+        changeW { tick(aim(it), l, today, log).let { x -> if (held) x.copy(restEnd = null) else x } }
+    }
+    /** More rest keeps when it began, so the ring shrinks back instead of starting over. */
+    fun moreRest() {
+        w.restEnd?.let { e -> startRest(((e - System.currentTimeMillis()) / 1000 + 30).toInt().coerceAtLeast(30), w.restLabel, w.restStart?.takeIf { e > System.currentTimeMillis() }) }
+    }
     /** Makes [id] the move to do now and scrolls up to the "Up next" card. */
     fun doNow(l: String, id: String) {
         changeW { focusOn(it, l, id, today) }
         scope.launch { list.animateScrollToItem(0) }
+    }
+
+    // The list's current set and its reps and kg, kept here so its countdown can log them wherever the list is scrolled.
+    val cur = letter?.takeIf { listMode }?.let { nextLift(w, it, today) }
+    var draft by remember(cur) { mutableStateOf(cur?.let { defaultSet(w, letter!!, it.lift, it.setNo) }) }
+    var peek by remember(cur?.lift?.id) { mutableStateOf<String?>(null) }
+    val upNow = letter?.let { nextUp(w, it, today) }
+    if (listMode && letter != null && upNow != null && upNow !is Next.Fin) {
+        ListClock(w, upNow) { secs -> finish(letter, draft?.copy(reps = secs, sec = secs)) }
     }
 
     // Skipping, choosing another exercise or finishing during a timed move stops its alarm too.
@@ -261,6 +291,12 @@ private fun WorkoutScreenIn(d: AppData, snack: SnackbarHostState, request: Strin
         bandName ?: "Workout",
         listState = list,
         actions = {
+            if (listMode && letter != null && anyDone(progressOf(w, letter))) {
+                FilledTonalButton(
+                    onClick = { confirmFinish = letter }, modifier = Modifier.heightIn(min = 44.dp),
+                    colors = ButtonDefaults.filledTonalButtonColors(containerColor = MaterialTheme.colorScheme.surfaceContainer, contentColor = MaterialTheme.colorScheme.primary),
+                ) { Text("Finish") }
+            }
             IconButton(onClick = { nav.push("plan") }) { Icon(Icons.Filled.EditCalendar, contentDescription = "Plan your workouts") }
         },
         onMenu = nav.menu,
@@ -271,6 +307,16 @@ private fun WorkoutScreenIn(d: AppData, snack: SnackbarHostState, request: Strin
                 val bandLifts = liftsOf(w, letter, today)
                 val bandP = progressOf(w, letter)
                 WorkoutBandExtra(phaseOn(w, today), bandLifts.sumOf { minOf(setsDone(bandP, it), it.sets) }, bandLifts.sumOf { it.sets }, onChange = { switching = true })
+                ViewSwitch(listMode) { v -> scope.launch { Store.update(ctx) { it.copy(settings = it.settings.copy(workoutList = v)) } } }
+            }
+        } else null,
+        bottomBar = if (listMode && letter != null) {
+            {
+                val h = progressOf(w, letter).hold
+                RestBar(
+                    w, first = liftsOf(w, letter, today).firstOrNull { it.id == h }?.rest?.takeIf { cur != null } ?: 0,
+                    onMore = { moreRest() }, onSkip = { stopRest() }, onRest = { secs -> startRest(secs, nextLabel(nextUp(w, letter, today))) },
+                )
             }
         } else null,
     ) {
@@ -298,7 +344,7 @@ private fun WorkoutScreenIn(d: AppData, snack: SnackbarHostState, request: Strin
             val phase = phaseOn(w, today)
             val name = planName(w, letter)
             val held = p.hold?.takeIf { next != Next.Done }
-            item {
+            val upNext: @Composable () -> Unit = {
                 UpNext(
                     w, letter, next, anims, d.settings.timeSets, p, d.settings.sounds,
                     held = held?.let { heldName(lifts, it) },
@@ -309,27 +355,13 @@ private fun WorkoutScreenIn(d: AppData, snack: SnackbarHostState, request: Strin
                         scope.launch { Store.update(ctx) { it.copy(settings = it.settings.copy(sounds = v)) } }
                         scope.launch { snack.showSnackbar(if (v) "Sounds on" else "Sounds off") }
                     },
-                    onDone = { log ->
-                        Timers.cancel(ctx, Timers.SET)
-                        Sounds.done()
-                        val after = tick(w, letter, today, log)
-                        val label = nextLabel(nextUp(after, letter, today))
-                        // Mid-exercise the rest starts by itself; after the last set the workout waits for the person,
-                        // and a rest still counting down from an earlier set ends.
-                        val held = progressOf(after, letter).hold != null
-                        if (next is Next.Lifting && !held) {
-                            val rest = restAfter(p, next)
-                            if (rest > 0) startRest(rest, label)
-                        }
-                        if (held && w.restEnd != null) Timers.cancel(ctx, Timers.REST)
-                        changeW { tick(it, letter, today, log).let { x -> if (held) x.copy(restEnd = null) else x } }
-                    },
+                    onDone = { log -> finish(letter, log) },
                     onResume = {
                         Timers.cancel(ctx, Timers.REST)
                         val lift = (next as? Next.Lifting)?.lift
-                        if (lift != null && isTimed(lift.reps)) {
+                        if (lift != null && isTimed(repsAt(lift, (next as Next.Lifting).setNo))) {
                             // A timed move starts its get-ready countdown straight away.
-                            startTimed(defaultSet(w, letter, lift, (next as Next.Lifting).setNo).reps, lift.name) { resume(it, letter, today) }
+                            startTimed(defaultSet(w, letter, lift, next.setNo).reps, lift.name) { resume(it, letter, today) }
                         } else {
                             val timeIt = d.settings.timeSets && lift != null
                             if (timeIt) askNotifications()
@@ -341,8 +373,7 @@ private fun WorkoutScreenIn(d: AppData, snack: SnackbarHostState, request: Strin
                     onRestFirst = { secs -> startRest(secs, nextLabel(next)) },
                     onSkip = { changeW("Skipped") { skip(it, letter, today) } },
                     onFinish = { confirmFinish = letter },
-                    // More rest keeps when it began, so the ring shrinks back instead of starting over.
-                    onMoreRest = { w.restEnd?.let { e -> startRest(((e - System.currentTimeMillis()) / 1000 + 30).toInt().coerceAtLeast(30), w.restLabel, w.restStart?.takeIf { e > System.currentTimeMillis() }) } },
+                    onMoreRest = { moreRest() },
                     onStopRest = { stopRest() },
                     onHowTo = { id -> nav.push("ex/$id") },
                     onStartSet = { askNotifications(); Timers.cancel(ctx, Timers.REST); changeW { startSet(it) } },
@@ -357,6 +388,7 @@ private fun WorkoutScreenIn(d: AppData, snack: SnackbarHostState, request: Strin
                     onRounds = { n -> changeW { setRounds(it, letter, n, today) } },
                 )
             }
+            if (!listMode) item { upNext() }
             if (hasWarmup(w, letter)) {
                 item(key = "warm") {
                     WarmupCard(
@@ -379,6 +411,29 @@ private fun WorkoutScreenIn(d: AppData, snack: SnackbarHostState, request: Strin
                     }
                 }
                 items(block, key = { it.id }) { lift ->
+                    if (listMode) {
+                        SetListCard(
+                            w, letter, lift, p, anims, cur?.takeIf { it.lift.id == lift.id }?.setNo, open = lift.id == (peek ?: cur?.lift?.id), draft = draft,
+                            stopwatch = d.settings.timeSets, onDraft = { draft = it },
+                            onOpen = {
+                                if (cur?.lift?.id == lift.id) peek = null
+                                else if (setsDone(p, lift) >= lift.sets) peek = lift.id
+                                else { peek = null; scope.launch { Store.update(ctx) { it.copy(workout = focusSet(it.workout, letter, lift.id, firstOpen(progressOf(it.workout, letter), lift), today)) } } }
+                            },
+                            onFold = { peek = null },
+                            onMore = { opened = lift.id },
+                            onChoose = { k -> scope.launch { Store.update(ctx) { it.copy(workout = focusSet(it.workout, letter, lift.id, k, today)) } } },
+                            onTick = { k, log -> finish(letter, log) { x -> aim(x, letter, lift.id, k, today) } },
+                            onUntick = { k -> changeW { untickSet(it, letter, lift, k, today) } },
+                            onEdit = { k -> editing = lift to k },
+                            onType = { k -> typing = lift to k },
+                            onAdd = { changeW { addSetToday(it, letter, lift.id, today) } },
+                            onStartTimed = { k, secs -> startTimed(secs, lift.name) { x -> aim(x, letter, lift.id, k, today) } },
+                            onStartSet = { k -> askNotifications(); Timers.cancel(ctx, Timers.REST); changeW { startSet(aim(it, letter, lift.id, k, today)) } },
+                            onStopTimer = { Timers.cancel(ctx, Timers.SET); changeW { it.copy(setStart = null, setEnd = null) } },
+                        )
+                        return@items
+                    }
                     val done = setsDone(p, lift)
                     val state = when {
                         lift.id in p.skipped -> MoveState.Skipped
@@ -398,6 +453,7 @@ private fun WorkoutScreenIn(d: AppData, snack: SnackbarHostState, request: Strin
             }
             if (fin != null) {
                 item(key = "fin") {
+                    if (listMode && next is Next.Fin) { upNext(); return@item }
                     val state = when {
                         p.fin -> MoveState.Done
                         "fin" in p.skipped -> MoveState.Skipped
@@ -414,7 +470,7 @@ private fun WorkoutScreenIn(d: AppData, snack: SnackbarHostState, request: Strin
                     )
                 }
             }
-            if (anyDone(p) && next != Next.Done) {
+            if (anyDone(p) && (listMode || next != Next.Done)) {
                 item { BigButton("Finish workout", { confirmFinish = letter }, Modifier.padding(top = 8.dp), icon = Icons.Filled.Check, tonal = true, height = 56.dp) }
             }
         }
@@ -443,12 +499,13 @@ private fun WorkoutScreenIn(d: AppData, snack: SnackbarHostState, request: Strin
         val next = nextUp(w, l0, today)
         val base = baseIdOf(openLift.id)
         ExerciseSheet(
-            lift = openLift, anim = openLift.anim?.let { anims[it] }, logs = p.logs[openLift.id].orEmpty(), done = setsDone(p, openLift),
+            lift = openLift, anim = openLift.anim?.let { anims[it] }, p = p, done = setsDone(p, openLift),
             skipped = openLift.id in p.skipped, current = next is Next.Lifting && next.lift.id == openLift.id,
-            suggest = w.suggest[openLift.id], swapped = openLift.id != base, step = w.step, extra = p.extra[openLift.id] ?: 0,
+            suggest = w.suggest[openLift.id], swapped = openLift.id != base, step = w.step,
             onDismiss = { opened = null },
             onDoNow = { opened = null; doNow(l0, openLift.id) },
-            onSet = { k -> if (k <= setsDone(p, openLift)) editing = openLift to k else changeW { tickSetsTo(it, l0, openLift, k, today) } },
+            onSet = { k -> if (setIsDone(p, openLift.id, k)) editing = openLift to k else changeW { editSet(it, l0, openLift, k, defaultSet(it, l0, openLift, k), today) } },
+            onType = { k -> typing = openLift to k },
             onKg = { kg -> changeW { setKg(it, openLift.id, kg) } },
             onSkip = { changeW { toggleSkip(it, l0, openLift.id, today) } },
             onUseSuggestion = { changeW("${openLift.name}: ${kg1(w.suggest[openLift.id] ?: openLift.kg)} kg from now on") { applySuggestion(it, openLift.id) } },
@@ -457,8 +514,8 @@ private fun WorkoutScreenIn(d: AppData, snack: SnackbarHostState, request: Strin
             onSwap = if (BASE.values.any { ls -> ls.any { it.id == base } }) ({ opened = null; nav.push("library/swap/$base/${seg(openLift.name)}") }) else null,
             onUnswap = if (openLift.id != base) ({ changeW("Back to the plan's exercise") { swapLift(it, base, null) } }) else null,
             onDelete = { opened = null; changeW("Removed ${openLift.name} from ${planName(w, l0)}") { removeCustom(it, l0, openLift.id) } },
-            onEdit = { liftEdit = l0 to (planOf(w, l0)?.lifts?.firstOrNull { it.id == openLift.id } ?: openLift) },
-            onExtra = { by -> changeW { extraSet(it, l0, openLift.id, by, today) } },
+            onEdit = { opened = null; nav.push("plan/$l0/${seg(openLift.id)}") },
+            onExtra = { changeW { addSetToday(it, l0, openLift.id, today) } },
         )
     }
     actDetail?.let { a ->
@@ -475,11 +532,13 @@ private fun WorkoutScreenIn(d: AppData, snack: SnackbarHostState, request: Strin
             },
         )
     }
-    liftEdit?.let { (l, lift) ->
-        LiftEditDialog(lift, onDismiss = { liftEdit = null }) { sets, reps, rest ->
-            liftEdit = null
-            changeW("${lift.name}: $sets × $reps saved to ${planName(w, l)}") { editLift(it, l, lift.id, sets, reps, rest) }
-        }
+    typing?.let { (lift, k) ->
+        val l = letter ?: return@let
+        SetTypeSheet(
+            lift, k, onDismiss = { typing = null },
+            onPick = { t -> typing = null; changeW { setTypeToday(it, l, lift.id, k, t, today) } },
+            onRemove = if (lift.sets > 1) ({ typing = null; changeW("Set removed") { removeSetToday(it, l, lift.id, k, today) } }) else null,
+        )
     }
     addFor?.let { start ->
         AddExerciseDialog(
@@ -492,30 +551,36 @@ private fun WorkoutScreenIn(d: AppData, snack: SnackbarHostState, request: Strin
     }
     editing?.let { (lift, k) ->
         val l = letter ?: return@let
-        val cur = progressOf(w, l).logs[lift.id]?.getOrNull(k - 1) ?: defaultSet(w, l, lift, k)
+        val log = logOf(progressOf(w, l), lift.id, k) ?: defaultSet(w, l, lift, k)
         SetDialog(
-            title = "Set $k", start = cur, step = w.step,
+            title = setTitle(lift, k), start = log, step = w.step,
             onDismiss = { editing = null },
             onSave = { s -> editing = null; changeW { editSet(it, l, lift, k, s, today) } },
-            onUntick = { editing = null; changeW { untickFrom(it, l, lift, k, today) } },
+            onUntick = { editing = null; changeW { untickSet(it, l, lift, k, today) } },
         )
     }
     sessionDetail?.let { s -> SessionDialog(s, today) { sessionDetail = null } }
     confirmFinish?.let { l ->
         val name = planName(w, l)
+        val changes = remember(w, l) { planChanges(w, l, today) }
+        fun finishNow(keep: Set<String>) {
+            confirmFinish = null
+            val records = newRecords(w.sessions, liftLogs(w, l, today))
+            Timers.cancel(ctx, Timers.REST)
+            Timers.cancel(ctx, Timers.FINISHER)
+            change(if (records.isNotEmpty()) "New best: " + records.joinToString(", ") else "$name done") { finishKeeping(it, l, today, keep) }
+        }
+        if (changes.isNotEmpty()) {
+            FinishSheet(name, changes, anims, onDismiss = { confirmFinish = null }, onSave = { finishNow(it) }, onToday = { finishNow(emptySet()) })
+            return@let
+        }
         val then = remember(w, l) { nextLine(finishWorkout(d, l, today).workout, today) }
         AlertDialog(
             onDismissRequest = { confirmFinish = null },
             title = { Text("Finish $name?") },
             text = then?.let { { Text("Next: $it") } },
             confirmButton = {
-                TextButton(onClick = {
-                    confirmFinish = null
-                    val records = newRecords(w.sessions, liftLogs(w, l, today))
-                    Timers.cancel(ctx, Timers.REST)
-                    Timers.cancel(ctx, Timers.FINISHER)
-                    change(if (records.isNotEmpty()) "New best: " + records.joinToString(", ") else "$name done") { finishWorkout(it, l, today) }
-                }) { Text("Finish") }
+                TextButton(onClick = { finishNow(emptySet()) }) { Text("Finish") }
             },
             dismissButton = { TextButton(onClick = { confirmFinish = null }) { Text("Not yet") } },
         )
@@ -523,7 +588,7 @@ private fun WorkoutScreenIn(d: AppData, snack: SnackbarHostState, request: Strin
 }
 
 /** "4 × 6–10"; the weight goes beside it (see [liftWeight]) and the sets done show as a bar. */
-fun liftMeta(l: Lift): String = "${l.sets} × ${l.reps}"
+fun liftMeta(l: Lift): String = if (l.rows == null) "${l.sets} × ${l.reps}" else "${l.sets} sets"
 
 /** "10 kg", or nothing for a bodyweight move. */
 fun liftWeight(l: Lift): String? = (l.load ?: l.kg).takeIf { it > 0 }?.let { "${kg1(it)} kg" }
@@ -550,50 +615,21 @@ private fun UpNext(
     onDone: (SetLog?) -> Unit, onSkip: () -> Unit, onFinish: () -> Unit, onMoreRest: () -> Unit, onStopRest: () -> Unit, onHowTo: (String) -> Unit,
     onStartSet: () -> Unit, onCancelSet: () -> Unit, onStartFinisher: (Finisher) -> Unit, onStopFinisher: () -> Unit, onRounds: (Int) -> Unit,
 ) {
-    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var log by remember(next) { mutableStateOf((next as? Next.Lifting)?.let { defaultSet(w, letter, it.lift, it.setNo) }) }
+    val time = rememberClock(w, next) { secs -> onDone(log?.copy(reps = secs, sec = secs)) }
+    val now = time.now
     val restEnd = w.restEnd ?: 0L
-    val setStart = w.setStart
     val finEnd = w.finisherEnd ?: 0L
-    LaunchedEffect(restEnd, setStart, finEnd) {
-        while (System.currentTimeMillis() < maxOf(restEnd, finEnd) || setStart != null) {
-            now = System.currentTimeMillis()
-            delay(100)
-        }
-        now = System.currentTimeMillis()
-    }
-    val resting = restEnd > now
-    val timing = setStart != null && next is Next.Lifting
-    // A timed move's countdown: GET_READY seconds to get set, then the time counting down to zero.
+    val setStart = w.setStart
     val setEnd = w.setEnd
-    val countdown = timing && setEnd != null
-    val readying = countdown && now < setStart!!
-    val readyLeft = if (readying) ((setStart!! - now + 999) / 1000).toInt() else 0
-    val holdLeft = if (countdown && !readying) ((setEnd!! - now + 999) / 1000).toInt().coerceAtLeast(0) else 0
-    val elapsed = if (countdown && !readying) ((now - setStart!!) / 1000).toInt().coerceAtLeast(1) else 0
-    val timedMove = next is Next.Lifting && isTimed(next.lift.reps)
-    // One sound per second of whichever clock is running: ticks, then 3-2-1 beeps and a rising "go" when a countdown ends.
-    val restLeft = if (resting) ((restEnd - now + 999) / 1000).toInt() else 0
-    LaunchedEffect(restLeft) { if (restLeft in 1..3) Sounds.beep() else if (restLeft > 3) Sounds.tick() }
-    val setSec = if (timing) ((now - setStart!!) / 1000).toInt() else 0
-    LaunchedEffect(setSec) { if (setSec > 0 && !countdown) Sounds.tick() }
-    LaunchedEffect(readyLeft) { if (readyLeft in 1..3) Sounds.beep() }
-    var wasReadying by remember { mutableStateOf(readying) }
-    LaunchedEffect(readying) {
-        if (wasReadying && !readying && countdown) Sounds.go()
-        wasReadying = readying
-    }
-    LaunchedEffect(holdLeft) { if (countdown && !readying) { if (holdLeft in 1..3) Sounds.beep() else if (holdLeft > 3) Sounds.tick() } }
-    // When the countdown reaches zero the set logs itself with its full time.
-    val ended = countdown && now >= setEnd!!
-
-    val finLeft = if (finEnd > now) ((finEnd - now + 999) / 1000).toInt() else 0
-    LaunchedEffect(finLeft) { if (finLeft in 1..3) Sounds.beep() else if (finLeft > 3) Sounds.tick() }
-    var wasCounting by remember { mutableStateOf(resting || finLeft > 0) }
-    val counting = resting || finLeft > 0
-    LaunchedEffect(counting) {
-        if (wasCounting && !counting && ((restEnd in 1..now) || (finEnd in 1..now))) Sounds.go()
-        wasCounting = counting
-    }
+    val resting = time.resting
+    val timing = time.timing
+    val countdown = time.countdown
+    val readying = time.readying
+    val readyLeft = time.readyLeft
+    val elapsed = time.elapsed
+    val restLeft = time.restLeft
+    val timedMove = next is Next.Lifting && isTimed(repsAt(next.lift, next.setNo))
     val on = MaterialTheme.colorScheme.onSurface
     val anim = when (next) {
         is Next.WarmUp -> next.warm.anim
@@ -605,13 +641,6 @@ private fun UpNext(
         is Next.WarmUp -> next.warm.ex
         is Next.Lifting -> next.lift.ex
         else -> null
-    }
-    var log by remember(next) { mutableStateOf((next as? Next.Lifting)?.let { defaultSet(w, letter, it.lift, it.setNo) }) }
-    LaunchedEffect(setEnd, ended) {
-        if (ended) {
-            val secs = ((setEnd!! - setStart!!) / 1000).toInt()
-            onDone(log?.copy(reps = secs, sec = secs))
-        }
     }
     val quiet = ButtonDefaults.textButtonColors(contentColor = on)
     // A lift gets the ring: one arc per set around the move, with whichever clock is running beside it.
@@ -643,15 +672,16 @@ private fun UpNext(
                 else -> null
             }
             Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                SetRing(lift.sets, done = setNo - 1, current = setNo, fill = fill, inner = inner, anim = anim, filling = countdown && !readying, faint = helpersOf(exId))
+                SetRing(lift.sets, done = setNo - 1, doneSets = (1..lift.sets).filter { setIsDone(p, lift.id, it) }.toSet(), current = setNo, fill = fill, inner = inner, anim = anim, filling = countdown && !readying, faint = helpersOf(exId))
                 Spacer(Modifier.width(16.dp))
                 Column(Modifier.weight(1f)) {
                     val big = MaterialTheme.typography.displayMedium.copy(fontFeatureSettings = "tnum")
-                    val of = "Set $setNo of ${lift.sets}"
+                    val of = setTitle(lift, setNo)
+                    val plainSet = rowAt(lift, setNo).type == SetType.Normal
                     when {
                         resting -> {
                             Text(clock(restEnd - now), style = big, color = on, maxLines = 1)
-                            Text("Set $setNo next", style = MaterialTheme.typography.titleMedium, color = on)
+                            Text(if (plainSet) "Set ${setBadge(lift, setNo)} next" else "$of next", style = MaterialTheme.typography.titleMedium, color = on)
                         }
                         readying -> {
                             Text("$readyLeft", style = big, color = on)
@@ -666,11 +696,11 @@ private fun UpNext(
                             Text(of, style = MaterialTheme.typography.titleMedium, color = on)
                         }
                         else -> {
-                            Text("SET", style = MaterialTheme.typography.labelLarge, color = on)
-                            Text("$setNo", style = MaterialTheme.typography.displayLarge.copy(fontSize = 64.sp, lineHeight = 66.sp, fontWeight = FontWeight.Bold), color = on)
-                            Text("of ${lift.sets}", style = MaterialTheme.typography.titleMedium, color = on)
+                            Text(if (plainSet) "SET" else of.uppercase(), style = MaterialTheme.typography.labelLarge, color = on)
+                            Text(setBadge(lift, setNo), style = MaterialTheme.typography.displayLarge.copy(fontSize = 64.sp, lineHeight = 66.sp, fontWeight = FontWeight.Bold), color = on)
+                            if (plainSet) Text("of ${rowsOf(lift).count { it.type == SetType.Normal }}", style = MaterialTheme.typography.titleMedium, color = on)
                             lastSet(w, letter, lift, setNo)?.let { s ->
-                                Text("Last " + if (isTimed(lift.reps)) "${s.reps} s" else setText(s), style = MaterialTheme.typography.bodyMedium, color = on, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
+                                Text("Last " + if (timedMove) "${s.reps} s" else setText(s), style = MaterialTheme.typography.bodyMedium, color = on, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
                             }
                         }
                     }
@@ -711,7 +741,7 @@ private fun UpNext(
             is Next.WarmUp -> Triple(next.warm.name, next.warm.amount, "")
             is Next.Lifting -> Triple(
                 next.lift.name,
-                "Set ${next.setNo} of ${next.lift.sets}",
+                setTitle(next.lift, next.setNo),
                 next.partner?.let { "Then ${it.name}" }.orEmpty(),
             )
             is Next.Fin -> Triple("Finisher", "${next.finisher.minutes} min, as many rounds as you can", "")
@@ -742,14 +772,14 @@ private fun UpNext(
         if (next is Next.Lifting && l != null && held == null) {
             Column(Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 // Timed moves count seconds in fives; bodyweight moves have no weight to step.
-                val timed = isTimed(next.lift.reps)
+                val timed = isTimed(repsAt(next.lift, next.setNo))
                 val by = if (timed) 5 else 1
                 if (!countdown) BigStepper(
                     if (timed) "Seconds" else "Reps", "${l.reps}",
                     onMinus = { log = l.copy(reps = (l.reps - by).coerceAtLeast(1)) },
                     onPlus = { log = l.copy(reps = (l.reps + by).coerceAtMost(if (timed) 600 else 99)) },
                     minusEnabled = l.reps > 1,
-                    hint = Regex("\\s*(s|sec|secs|seconds)\\b").replace(next.lift.reps, ""),
+                    hint = Regex("\\s*(s|sec|secs|seconds)\\b").replace(repsAt(next.lift, next.setNo), ""),
                 )
                 if (!isBodyweight(next.lift) || l.kg > 0) BigStepper("kg", kg1(l.kg), { log = l.copy(kg = roundKg((l.kg - w.step).coerceAtLeast(0.0))) }, { log = l.copy(kg = roundKg(l.kg + w.step)) }, minusEnabled = l.kg > 0)
             }
@@ -838,7 +868,7 @@ private fun UpNext(
  * ring inside that empties as a rest or a get-ready counts down.
  */
 @Composable
-fun SetRing(sets: Int, done: Int, current: Int, fill: Float, inner: Float?, anim: Anim?, size: Dp = 156.dp, filling: Boolean = false, faint: Set<String> = emptySet()) {
+fun SetRing(sets: Int, done: Int, current: Int, fill: Float, inner: Float?, anim: Anim?, size: Dp = 156.dp, filling: Boolean = false, faint: Set<String> = emptySet(), doneSets: Set<Int> = (1..done).toSet()) {
     val on = MaterialTheme.colorScheme.onSurface
     val accent = MaterialTheme.colorScheme.primary
     Box(Modifier.size(size).semantics { contentDescription = "Set $current of $sets" }, contentAlignment = Alignment.Center) {
@@ -860,7 +890,7 @@ fun SetRing(sets: Int, done: Int, current: Int, fill: Float, inner: Float?, anim
                 val start = -90f + (i - 1) * each + gap / 2
                 val sweep = each - gap
                 when {
-                    i <= done -> arc(on, start, sweep, thin)
+                    i in doneSets -> arc(on, start, sweep, thin)
                     i == current -> {
                         arc(on.copy(alpha = 0.22f), start, sweep, thick)
                         if (fill > 0f) {
@@ -945,7 +975,7 @@ private fun SessionDialog(s: Session, today: String, onDismiss: () -> Unit) {
                 s.lifts.forEach { l ->
                     Column {
                         Text(l.name, fontWeight = FontWeight.SemiBold)
-                        Text(l.sets.joinToString(", ") { setText(it) }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(l.sets.joinToString(", ") { listOf(it.type.letter, setText(it)).filter { t -> t.isNotEmpty() }.joinToString(" ") }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }

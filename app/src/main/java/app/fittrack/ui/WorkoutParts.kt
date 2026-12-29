@@ -6,6 +6,12 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import app.fittrack.data.logOf
+import app.fittrack.data.setBadge
+import app.fittrack.data.setIsDone
+import app.fittrack.data.setTitle
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -273,13 +279,13 @@ fun DoneCard(name: String?, s: Session?, next: String?, onChoose: () -> Unit) {
 }
 
 /** Everything about one exercise, one tap away: do it now, its sets, weight, and changes to the plan. */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun ExerciseSheet(
-    lift: Lift, anim: Anim?, logs: List<SetLog>, done: Int, skipped: Boolean, current: Boolean, suggest: Double?, swapped: Boolean, step: Double, extra: Int,
+    lift: Lift, anim: Anim?, p: Progress, done: Int, skipped: Boolean, current: Boolean, suggest: Double?, swapped: Boolean, step: Double,
     onDismiss: () -> Unit, onDoNow: () -> Unit,
     onSet: (Int) -> Unit, onKg: (Double) -> Unit, onSkip: () -> Unit, onUseSuggestion: () -> Unit, onDismissSuggestion: () -> Unit,
-    onHowTo: (() -> Unit)?, onSwap: (() -> Unit)?, onUnswap: (() -> Unit)?, onDelete: () -> Unit, onEdit: () -> Unit, onExtra: (Int) -> Unit,
+    onHowTo: (() -> Unit)?, onSwap: (() -> Unit)?, onUnswap: (() -> Unit)?, onDelete: () -> Unit, onEdit: () -> Unit, onExtra: () -> Unit, onType: (Int) -> Unit,
 ) {
     val c = MaterialTheme.colorScheme
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
@@ -288,7 +294,7 @@ fun ExerciseSheet(
                 AnimBox(anim, Modifier.size(112.dp), background = c.surfaceContainerHighest)
                 Column(Modifier.weight(1f).padding(start = 16.dp)) {
                     Text(lift.name, style = MaterialTheme.typography.headlineSmall)
-                    Facts("${lift.sets} × ${lift.reps}", if (lift.rest > 0) "${lift.rest} s rest" else null, style = MaterialTheme.typography.bodyLarge)
+                    Facts(liftMeta(lift), if (lift.rest > 0) "${lift.rest} s rest" else null, style = MaterialTheme.typography.bodyLarge)
                     if (onHowTo != null) TextButton(onClick = onHowTo, modifier = Modifier.heightIn(min = 48.dp)) { Icon(Icons.Filled.Info, contentDescription = null, modifier = Modifier.size(18.dp)); Text(" How to") }
                 }
             }
@@ -305,12 +311,12 @@ fun ExerciseSheet(
                 Text("Sets", style = MaterialTheme.typography.titleSmall, color = c.onSurfaceVariant, modifier = Modifier.padding(bottom = 8.dp))
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     for (k in 1..lift.sets) {
-                        val on = k <= done
-                        val s = logs.getOrNull(k - 1)
+                        val on = setIsDone(p, lift.id, k)
+                        val s = logOf(p, lift.id, k)
                         Box(
                             Modifier.heightIn(min = 56.dp).widthIn(min = 56.dp).clip(RoundedCornerShape(28.dp)).background(if (on) c.primary else c.surfaceContainerHighest)
-                                .clickable { Sounds.click(); onSet(k) }
-                                .semantics { contentDescription = "Set $k, " + if (on) "done" + (s?.let { ", " + setText(it) } ?: "") + ". Edit" else "not done. Mark done" }
+                                .combinedClickable(onLongClickLabel = "Change set type", onLongClick = { onType(k) }) { Sounds.click(); onSet(k) }
+                                .semantics { contentDescription = "${setTitle(lift, k)}, " + if (on) "done" + (s?.let { ", " + setText(it) } ?: "") + ". Edit" else "not done. Mark done" }
                                 .padding(horizontal = 12.dp),
                             contentAlignment = Alignment.Center,
                         ) {
@@ -320,14 +326,14 @@ fun ExerciseSheet(
                                     if (s.sec != null) Text(mmss(s.sec), style = MaterialTheme.typography.labelSmall, color = c.onPrimary)
                                 }
                                 on -> Icon(Icons.Filled.Check, contentDescription = null, tint = c.onPrimary, modifier = Modifier.size(20.dp))
-                                else -> Text("$k", style = MaterialTheme.typography.titleMedium, color = c.onSurfaceVariant)
+                                else -> Text(setBadge(lift, k), style = MaterialTheme.typography.titleMedium, color = c.onSurfaceVariant)
                             }
                         }
                     }
                     if (lift.sets < 20) {
                         Box(
                             Modifier.heightIn(min = 56.dp).widthIn(min = 56.dp).clip(RoundedCornerShape(28.dp)).border(1.5.dp, c.outline, RoundedCornerShape(28.dp))
-                                .clickable(onClickLabel = "Add a set today") { onExtra(1) }.padding(horizontal = 14.dp),
+                                .clickable(onClickLabel = "Add a set today") { onExtra() }.padding(horizontal = 14.dp),
                             contentAlignment = Alignment.Center,
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -345,7 +351,6 @@ fun ExerciseSheet(
                 row { ListRow(it, "Sets, reps and rest", null, icon = Icons.Filled.Edit, onClick = onEdit) }
                 if (onUnswap != null) row { ListRow(it, "Put the plan's exercise back", null, icon = Icons.Filled.SwapHoriz, onClick = onUnswap) }
                 else if (onSwap != null) row { ListRow(it, "Swap for another exercise", null, icon = Icons.Filled.SwapHoriz, onClick = onSwap) }
-                if (extra > 0 && done < lift.sets) row { ListRow(it, "One set less today", null, icon = Icons.Filled.Remove, onClick = { onExtra(-1) }) }
                 row { ListRow(it, if (skipped) "Unskip" else "Skip today", null, icon = Icons.Filled.SkipNext, onClick = onSkip) }
                 row { ListRow(it, "Remove from this workout", null, icon = Icons.Filled.Delete, onClick = onDelete) }
             }

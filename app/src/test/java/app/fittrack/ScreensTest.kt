@@ -341,6 +341,37 @@ class ScreensTest {
         app.fittrack.ui.WorkoutSwitcher(app.fittrack.data.plansOf(planned().workout), "A", "B", {}, {}, {})
     }
 
+    /** A workout with typed sets, some done out of order, as the list shows it. */
+    private fun typed(): AppData {
+        val W = app.fittrack.data.SetSpec(app.fittrack.data.SetType.Warmup, "12")
+        val N = app.fittrack.data.SetSpec()
+        val D = app.fittrack.data.SetSpec(app.fittrack.data.SetType.Drop, "12–15")
+        val d = sample()
+        var w = app.fittrack.data.editRows(d.workout.copy(programOn = false), "A", "bp", listOf(W, N, N, N, D))
+        w = w.copy(progress = mapOf("A" to Progress(warm = setOf("wu1", "wu2", "wu3", "wu4", "wu5"), sets = mapOf("gs" to 4), logs = mapOf("gs" to List(4) { SetLog(10, 12.0) }), startedAt = now)))
+        w = app.fittrack.data.tickSet(w, "A", "bp", 1, today, SetLog(12, 6.0))
+        w = app.fittrack.data.tickSet(w, "A", "bp", 2, today, SetLog(10, 12.0))
+        w = app.fittrack.data.tickSet(w, "A", "bp", 4, today, SetLog(9, 12.0))
+        w = app.fittrack.data.addSetToday(w, "A", "row", today)
+        return d.copy(workout = w, settings = Settings(workoutList = true))
+    }
+    @Test fun workoutList() = shot("70-workout-list") { WorkoutScreen(typed(), SnackbarHostState()) }
+    @Test fun workoutListDark() = shot("71-workout-list-dark", Settings(mode = "dark")) {
+        val d = typed()
+        WorkoutScreen(d.copy(workout = d.workout.copy(restEnd = now + 75_000, restStart = now - 15_000)), SnackbarHostState())
+    }
+    private fun bench() = app.fittrack.data.liftsOf(typed().workout, "A", today).first { it.id == "bp" }
+    @Test fun setType() = shot("72-set-type") { app.fittrack.ui.Domain(app.fittrack.ui.Tab.Workout) { app.fittrack.ui.SetTypeContent(bench(), 3, {}, {}) } }
+    @Test fun setTypeDark() = shot("73-set-type-dark", Settings(mode = "dark")) { app.fittrack.ui.Domain(app.fittrack.ui.Tab.Workout) { app.fittrack.ui.SetTypeContent(bench(), 5, {}, {}) } }
+    @Composable private fun Finish() = app.fittrack.ui.Domain(app.fittrack.ui.Tab.Workout) {
+        app.fittrack.ui.FinishContent("Push day", app.fittrack.data.planChanges(typed().workout, "A", today), app.fittrack.anim.rememberAnims(), {}, {})
+    }
+    @Test fun finishSave() = shot("74-finish-save") { Finish() }
+    @Test fun finishSaveDark() = shot("75-finish-save-dark", Settings(mode = "dark")) { Finish() }
+    @Test fun setEditor() = shot("76-plan-sets") { app.fittrack.ui.PlanScreen(typed(), SnackbarHostState(), "A", "bp") }
+    @Test fun setEditorDark() = shot("77-plan-sets-dark", Settings(mode = "dark")) { app.fittrack.ui.PlanScreen(typed(), SnackbarHostState(), "A", "bp") }
+    @Test fun targetDialog() = shot("78-set-target") { app.fittrack.ui.TargetDialog(bench(), 5, 1.0, {}) { _, _, _ -> } }
+
     /** Every animation at three moments, drawn by the app's engine, to compare with the preview sheets. */
     @Test
     fun animationSheet() {

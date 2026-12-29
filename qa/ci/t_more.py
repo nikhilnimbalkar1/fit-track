@@ -128,12 +128,12 @@ def muscles():
         for _ in range(3):
             ws = words()
             for i, w in enumerate(ws[:-1]):
-                if w in PARTS: got.setdefault(w, ws[i + 1])
+                if w in PARTS and re.match(r"^[0-9½]+$", ws[i + 1]): got.setdefault(w, ws[i + 1])
             up(400); time.sleep(0.5)
         return down, got
     log("by hand", hand)
     a, g = read(); note("H3-muscles", any(v not in ("0", "") for v in g.values()), f"FitTrack just started, last week's muscles: {a}; {g}; by hand {hand}")
-    menu("Plan"); tap("Workout A", scroll=True, exact=False); time.sleep(1); tap("Add", scroll=True, exact=False); time.sleep(2.5); shot("muscles-list-opened"); log("the exercise list:", " | ".join(words())[:200]); home(); launch(2, fresh=False)
+    top(); menu("Plan"); tap("Workout A", scroll=True, exact=False); time.sleep(1); tap("Add", scroll=True, exact=False); time.sleep(2.5); shot("muscles-list-opened"); log("the exercise list:", " | ".join(words())[:200]); home(); launch(2, fresh=False)
     for _ in range(4):
         if which_tab() != "?": break
         back(); time.sleep(0.8)

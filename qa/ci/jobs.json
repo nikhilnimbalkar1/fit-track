@@ -1,6 +1,4 @@
 [
- {"name": "way round, left by Home, Android 15", "api": 35, "script": "t_allow", "args": "home"},
- {"name": "way round, left by Back, Android 15", "api": 35, "script": "t_allow", "args": "back"},
- {"name": "way round, left by Home, Android 16", "api": 36, "script": "t_allow", "args": "home"},
- {"name": "way round, left by Back, Android 16", "api": 36, "script": "t_allow", "args": "back"}
+ {"name": "muscles 2", "api": 35, "script": "t_more", "args": "H3m"},
+ {"name": "goals 6", "api": 35, "script": "t_more", "args": "I1"}
 ]

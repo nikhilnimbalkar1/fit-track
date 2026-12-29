@@ -60,6 +60,7 @@ import org.junit.Assert.assertTrue
 import app.fittrack.data.Dishes
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
 import org.junit.Before
 import org.junit.Rule
 import androidx.compose.foundation.layout.padding

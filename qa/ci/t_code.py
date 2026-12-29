@@ -14,7 +14,7 @@ def W():
 
 def names():
     """The old workouts on the Workout page, and what the plan calls them now."""
-    tab("Workout"); time.sleep(1); before = recent("old-plan"); log("before the change", before); top(); time.sleep(0.5)
+    tab("Workout"); time.sleep(1); before = recent("old-plan"); log("before the change", before); tab("Today"); time.sleep(0.8)
     menu("Plan"); time.sleep(1); tap("Ready-made plans", scroll=True); time.sleep(1); tap("Upper / Lower", scroll=True); time.sleep(1); tap("Use this plan"); time.sleep(5)
     back(); tab("Workout"); time.sleep(1); after = recent("new-plan"); note("C1-names", before == after, f"old workouts before the new plan: {before}; after it: {after}; saved letters {[s['letter'] for s in W()['sessions'][-3:]]}")
 

@@ -95,7 +95,7 @@ fun LiftEditor(d: AppData, letter: String, liftId: String) {
                         Cell(if (kg > 0) kg1(kg) else "–", "${setTitle(lift, k)}, ${kg1(kg)} kg. Change") { target = k }
                         Cell(repsAt(lift, k), "${setTitle(lift, k)}, ${repsAt(lift, k)} reps. Change") { target = k }
                         IconButton(onClick = { save(rows.filterIndexed { x, _ -> x != i }) }, enabled = rows.size > 1) {
-                            Icon(Icons.Filled.Delete, contentDescription = "Remove ${setTitle(lift, k).replaceFirstChar { it.lowercase() }}")
+                            Icon(Icons.Filled.Delete, contentDescription = "Remove ${setTitle(lift, k).replaceFirstChar { it.lowercase() }}", tint = c.onSurfaceVariant)
                         }
                     }
                 }

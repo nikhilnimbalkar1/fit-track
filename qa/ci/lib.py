@@ -257,6 +257,7 @@ def fields():
 
 def fill(i, value):
     """Puts a value into the i-th text field, the way a keyboard's paste would."""
+    if i: keyboard_away()  # the keyboard of the field before often covers this one
     e = d(className="android.widget.EditText", instance=i)
     if not e.exists(timeout=2):
         # The keyboard of the field before covers this one, or it's further down.

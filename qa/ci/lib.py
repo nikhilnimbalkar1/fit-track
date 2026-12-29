@@ -191,6 +191,8 @@ def tap(text, exact=True, wait=6, scroll=False, pkg=None, long=False, quiet=Fals
         if f:
             b = f[0]
             x, y = (b[0] + b[2]) // 2, (b[1] + b[3]) // 2
+            if scroll and y > 1990 and swipes < 14 and text not in ("Today", "Workout", "Food", "Progress") and find("Progress", pkg=PKG) and find("Food", pkg=PKG):
+                up(450); swipes = 14; end = time.time() + 1.5; continue  # its middle is under the four tabs
             if not quiet:
                 log(f"tap '{text}' at {x},{y}")
             if long:

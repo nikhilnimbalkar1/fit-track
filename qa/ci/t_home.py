@@ -50,7 +50,7 @@ def c5():
 
 def c6():
     for name, rows in (("none", []), ("one", [(0, 82)]), ("one a month ago", [(30, 82)]), ("two", [(7, 82), (0, 81)]), ("many", [(i, 82 - (40 - i) * .1) for i in range(40, -1, -1)])):
-        d = fix.base(T); d["weights"] = [{"day": fix.add(T, -a), "kg": round(k, 1)} for a, k in rows]; write_data(d); launch(2.5, fresh=True); up(500); ws = words(); i = next((k for k, x in enumerate(ws) if x.strip() == "Weight"), 0); note("C6", None, f"weigh-ins {name}: the tile says {ws[i:i + 5]}"); shot("weight-tile-" + name.replace(" ", "-"))
+        d = fix.base(T); d["weights"] = [{"day": fix.add(T, -a), "kg": round(k, 1)} for a, k in rows]; write_data(d); launch(2.5, fresh=True); up(900); ws = words(); i = next((k for k, x in enumerate(ws) if x.strip() == "Weight"), 0); note("C6", None, f"weigh-ins {name}: the tile says {ws[i:i + 5]}"); shot("weight-tile-" + name.replace(" ", "-"))
 
 
 def c8():

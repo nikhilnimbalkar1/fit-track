@@ -26,11 +26,11 @@ def wait_for(word, limit=240):
     return None, notifications()
 
 
-def due(id, day, hhmm, word, data_=None, want=True, tap_to=None, limit=200, **settings):
+def due(id, day, hhmm, word, data_=None, want=True, tap_to=None, limit=200, since="00:30:00", **settings):
     """Puts the clock 40 s before the time and waits for the notification."""
     d = data_ or fix.base(day, **{**ALL, **settings}); d["settings"].update({**ALL, **settings})
     hh, mm = int(hhmm[:2]), int(hhmm[3:]); t = hh * 60 + mm - 1
-    set_date(f"{day} 00:30:00"); write_data(d); sh("cmd notification cancel_all 2>/dev/null; service call notification 1 >/dev/null"); launch(3, fresh=True); home()
+    set_date(f"{day} {since}"); write_data(d); sh("cmd notification cancel_all 2>/dev/null; service call notification 1 >/dev/null"); launch(3, fresh=True); home()
     set_date(f"{day} {t // 60:02d}:{t % 60:02d}:20"); time.sleep(2); a = [x for x in alarms() if hhmm in x]
     s, n = wait_for(word, limit if want else 75)
     if want: note(id, s is not None, f"{word} at {hhmm}: " + (f"came {max(0, s - 38)} s after its time" if s is not None else f"didn't come in {limit} s") + f"; {n}; alarm {a}")
@@ -54,10 +54,18 @@ def k1g(): due("K1-report", SUN, "20:00", "Your week", data_=fix.month(SUN, with
 def k2():
     d = fix.month(TUE, 5, with_today=True); due("K2-lunch-logged", TUE, "13:30", "lunch", data_=d, want=False)
     d = fix.base(TUE); due("K2-rest-day", TUE, "18:00", "Workout", data_=d, want=False)
-    d = fix.month(MON, 5, with_today=True); due("K2-workout-done", MON, "18:00", "Workout", data_=d, want=False)
+    d = fix.month(MON, 5, with_today=True); d["workout"].update(due=TUE, letter="B"); due("K2-workout-done", MON, "18:00", "Workout", data_=d, want=False)
     d = fix.base(TUE); d["days"] = {TUE: {"food": [], "act": [], "water": 8}}; due("K2-water-full", TUE, "12:00", "Water", data_=d, want=False)
     d = fix.base(MON); due("K2-weighed", MON, "07:30", "Weigh", data_=d, want=False)
     d = fix.base(TUE); d["days"] = {TUE: {"food": [{"id": 5, "name": "Big brunch", "kcal": 800, "p": 20, "c": 90, "f": 30, "meal": "breakfast", "t": fix.ms(TUE, 12)}], "act": [], "water": 0}}; due("K2-brunch", TUE, "13:30", "lunch", data_=d)
+
+
+def single():
+    """One reminder alone in the list: what a tap on it opens."""
+    for word, day, hhmm, on, to in (("lunch", TUE, "13:30", "remindMeals", "What did you eat"), ("Water", TUE, "12:00", "remindWater", "What did you eat"), ("Workout A", MON, "18:00", "remindWorkout", "Start")):
+        only = {k: k == on for k in ("remindMeals", "remindWater", "remindWorkout", "remindWeigh", "remindReport")}
+        for i in range(200, 212): sh(f"service call notification 1 s16 {PKG} >/dev/null")
+        due("K1-alone-" + word.split()[0].lower(), day, hhmm, word, tap_to=to, since=f"{int(hhmm[:2]) - 1}:59:30", **only); log("the tab in front:", which_tab())
 
 
 def k_water():
@@ -90,5 +98,5 @@ def k3doze():
 
 def parts():
     install("2.6", clean=True)
-    for id, fn in (("K1a", k1a), ("K1b", k1b), ("K1c", k1c), ("K1d", k1d), ("K1e", k1e), ("K1f", k1f), ("K1g", k1g), ("K2", k2), ("K1w", k_water), ("K3z", k3zone), ("K3d", k3doze), ("K3r", k3reboot)):
+    for id, fn in (("K1a", k1a), ("K1b", k1b), ("K1c", k1c), ("K1d", k1d), ("K1e", k1e), ("K1f", k1f), ("K1g", k1g), ("K2", k2), ("K1s", single), ("K1w", k_water), ("K3z", k3zone), ("K3d", k3doze), ("K3r", k3reboot)):
         part(id, fn)

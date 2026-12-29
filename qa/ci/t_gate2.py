@@ -1,4 +1,4 @@
-"""The app gate with both permissions given: does it come over every chosen app every time, and do its rules hold? args: apps | rules | squats"""
+"""The app gate with both permissions given: does it come over every chosen app every time, and do its rules hold? args: apps | rules | squats | late"""
 import re, time
 import lib, fix
 from lib import *
@@ -51,7 +51,17 @@ def apps():
     a = begin(); names = list(a); tally = {n: [] for n in names}; bad = 0
     for r, gap in enumerate((1.5, 4, 8, 2.5)):
         for n in (names if r % 2 == 0 else names[::-1]):
-            home(); time.sleep(gap); sh("logcat -c"); t0 = sh("date +%s.%N | cut -c1-14"); open_app(a[n]); g = gated(); tally[n].append(g)
+            home(); time.sleep(gap); sh("logcat -c"); t0 = sh("date +%s.%N | cut -c1-14"); open_app(a[n]); g = gated()
+            if g is not None:
+                # Up isn't enough: a second screen of the app itself may come over it.
+                time.sleep(2.5); f = front(); tally[n].append(f"{g} s" if "GateActivity" in f else f"{g} s, THEN COVERED")
+                if "GateActivity" not in f:
+                    bad += 1; log(f"the gate over {n} (round {r + 1}) came after {g} s and is gone 2.5 s later; in front: {f}")
+                    if bad <= 6:
+                        shot(f"covered-{n}-{r + 1}")
+                        for e in events(): log("   ", e)
+                continue
+            tally[n].append("NEVER CAME")
             if g is None:
                 bad += 1; log(f"no gate over {n} (round {r + 1}, {gap} s after Home); in front: {front()}; opened at {t0}, now {sh('date +%T.%N | cut -c1-12')}")
                 if bad <= 6:
@@ -59,7 +69,7 @@ def apps():
                     for e in events(): log("   ", e)
                     for l in sh("logcat -d | grep -E 'app.fittrack|GateActivity|Background activity' | grep -v chatty | tail -12").splitlines(): log("   log:", l[:260])
                     time.sleep(6); log("    6 s later in front:", front())
-    for n, gs in tally.items(): note("P1-every-" + n, all(g is not None for g in gs), f"gate over {n}, opened 4 times: {['%s s' % g if g is not None else 'NEVER CAME' for g in gs]}")
+    for n, gs in tally.items(): note("P1-every-" + n, not any("CAME" in g or "COVERED" in g for g in gs), f"gate over {n}, opened 4 times: {gs}")
     # From one gated app straight into another, from Recents, and by a link.
     ns = names[:2]
     if len(ns) == 2:
@@ -116,7 +126,49 @@ def squats():
     home(); sh("date $(date -d @$(( $(date +%s) + 3660 )) +%m%d%H%M%Y.%S)"); time.sleep(2); open_app(o); g = gated(8); note("S-hour", g is not None, f"an hour later: gate after {g} s")
 
 
+MANIFEST = """<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="qa.splash" android:versionCode="1" android:versionName="1">
+<uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
+<application android:label="Slow start"><activity android:name=".First" android:exported="true"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity>
+<activity android:name=".Second" android:exported="false"/></application></manifest>"""
+JAVA = """package qa.splash;
+import android.app.Activity; import android.content.Intent; import android.os.*; import android.widget.TextView;
+public class %s extends Activity { @Override protected void onCreate(Bundle b) { super.onCreate(b); TextView t = new TextView(this); t.setText("%s"); t.setTextSize(40); t.setPadding(60, 400, 60, 60); setContentView(t); %s } }"""
+
+
+def slow_app():
+    """A small app of our own whose start screen lasts as long as we say, and then opens its main screen, as many apps do."""
+    import glob, os, subprocess, tempfile, zipfile
+    sdk = os.environ.get("ANDROID_HOME") or os.environ["ANDROID_SDK_ROOT"]; bt = sorted(glob.glob(sdk + "/build-tools/*"))[-1]; jar = sorted(glob.glob(sdk + "/platforms/android-3*/android.jar"))[-1]
+    w = tempfile.mkdtemp(); run = lambda *a: subprocess.run(a, cwd=w, check=True, capture_output=True, text=True)
+    open(w + "/AndroidManifest.xml", "w").write(MANIFEST)
+    open(w + "/First.java", "w").write(JAVA % ("First", "Start screen", "new Handler(Looper.getMainLooper()).postDelayed(() -> { startActivity(new Intent(this, Second.class)); finish(); }, getIntent().getIntExtra(\"ms\", 1000));"))
+    open(w + "/Second.java", "w").write(JAVA % ("Second", "The app itself, open and in use", ""))
+    try:
+        run("javac", "--release", "11", "-cp", jar, "-d", "out", "First.java", "Second.java")
+        run(bt + "/d8", "--lib", jar, "--min-api", "26", "--output", ".", *[os.path.relpath(x, w) for x in glob.glob(w + "/out/qa/splash/*.class")])
+        run(bt + "/aapt2", "link", "-o", "a.apk", "-I", jar, "--manifest", "AndroidManifest.xml")
+        with zipfile.ZipFile(w + "/a.apk", "a") as z: z.write(w + "/classes.dex", "classes.dex")
+        run(bt + "/zipalign", "-f", "4", "a.apk", "b.apk")
+        run("keytool", "-genkeypair", "-keystore", "k.jks", "-storepass", "android", "-keypass", "android", "-alias", "a", "-dname", "CN=QA", "-keyalg", "RSA", "-validity", "100")
+        run(bt + "/apksigner", "sign", "--ks", "k.jks", "--ks-pass", "pass:android", "b.apk")
+    except subprocess.CalledProcessError as e:
+        log("couldn't build:", e.cmd[0], e.stderr[-1500:], e.stdout[-800:]); raise
+    log("test app", adb("install", "-r", w + "/b.apk"))
+
+
+def late():
+    """An app that opens a second screen of its own a moment after it starts."""
+    slow_app(); begin(change=lambda d: d["settings"].update(gateApps=["qa.splash"]))
+    for ms in (0, 200, 400, 700, 1000, 1500, 2500, 4000):
+        out = []
+        for r in range(4):
+            sh("am force-stop qa.splash"); home(); time.sleep(2.5); sh(f"am start -n qa.splash/.First --ei ms {ms}"); g = gated(6); time.sleep(ms / 1000 + 2.5); f = front(); kept = "GateActivity" in f
+            out.append("never came" if g is None else f"{g} s, stayed" if kept else f"{g} s, then covered")
+            if not kept and r == 0: shot(f"covered-{ms}"); [log("   ", e) for e in events(8)]; time.sleep(10); log("    10 s later in front:", front())
+        note(f"P1-second-screen-{ms}", all("stayed" in o for o in out), f"an app that opens its main screen {ms} ms after its start screen: gate {out}")
+
+
 def main(what="apps"):
     install("2.6", clean=True)
-    {"apps": apps, "rules": rules, "squats": squats}[what]()
+    {"apps": apps, "rules": rules, "squats": squats, "late": late}[what]()
     crashes("in " + what)

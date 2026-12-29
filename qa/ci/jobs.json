@@ -1,8 +1,8 @@
 [
- {"name": "start", "api": 35, "script": "t_start", "args": ""},
- {"name": "lock screen 2", "api": 35, "script": "t_lock", "args": "L1 L2"},
- {"name": "settings 4", "api": 35, "script": "t_settings", "args": "J3 J4 J7"},
- {"name": "report", "api": 35, "script": "t_more", "args": "H5"},
- {"name": "reminders 5", "api": 35, "script": "t_alarms", "args": "K1w"},
- {"name": "looks 5", "api": 35, "script": "t_looks", "args": "half"}
+ {"name": "gate over 11 apps, stays, Android 15", "api": 35, "script": "t_gate2", "args": "apps"},
+ {"name": "gate over 11 apps, stays, Android 16", "api": 36, "script": "t_gate2", "args": "apps"},
+ {"name": "gate and second screens, Android 15", "api": 35, "script": "t_gate2", "args": "late"},
+ {"name": "gate and second screens, Android 16", "api": 36, "script": "t_gate2", "args": "late"},
+ {"name": "home 2b", "api": 35, "script": "t_home", "args": "C5 C6"},
+ {"name": "reminders 6", "api": 35, "script": "t_alarms", "args": "K1s K2"}
 ]

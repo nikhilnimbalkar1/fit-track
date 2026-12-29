@@ -133,7 +133,7 @@ def muscles():
         return down, got
     log("by hand", hand)
     a, g = read(); note("H3-muscles", any(v not in ("0", "") for v in g.values()), f"FitTrack just started, last week's muscles: {a}; {g}; by hand {hand}")
-    top(); menu("Plan"); tap("Workout A", scroll=True, exact=False); time.sleep(1); tap("Add", scroll=True, exact=False); time.sleep(2.5); shot("muscles-list-opened"); log("the exercise list:", " | ".join(words())[:200]); home(); launch(2, fresh=False)
+    top(); menu("Exercise library"); time.sleep(3); shot("muscles-list-opened"); log("the exercise list:", " | ".join(words())[:200])
     for _ in range(4):
         if which_tab() != "?": break
         back(); time.sleep(0.8)

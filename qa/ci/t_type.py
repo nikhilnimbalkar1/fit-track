@@ -48,6 +48,17 @@ def quick():
     x, y = (b[0][0] + b[0][2]) // 2, (b[0][1] + b[0][3]) // 2; sh("; ".join([f"input tap {x} {y}"] * 10)); time.sleep(1.5); w = data()["days"][T]["water"]; note("C5-fast", w == 10, f"ten quick taps on + from 0: {w}"); shot("water-quick")
 
 
+def deep():
+    """Such reps on the first exercise, so that the ring and the list both have to draw it, and a set of it is done."""
+    for v in ("12345678901", "99999999999999", "0", "abc", "10,12", "5-3"):
+        d = fix.base(T); a = d["workout"]["plans"][0]; a["warmup"] = False; a["lifts"][0]["reps"] = v; a["lifts"][0]["group"] = None; write_data(d); launch(3, fresh=True); tab("Workout"); time.sleep(1.5)
+        bad = crashes(f"ring with reps {v}"); shot("deep-ring-" + re.sub(r"\W", "_", v)); ring = " | ".join(words())[60:330]
+        if bad:
+            note("F5-deep", False, f"reps {v!r} on the exercise that is next: Workout closes FitTrack"); launch(3, fresh=True); again = crashes("started again"); note("F5-deep-again", not again, f"started again: {'closes again' if again else which_tab()}"); continue
+        may_tap("Log without timing", wait=2, scroll=True); time.sleep(1); l = (data()["workout"]["progress"].get("A") or {}).get("logs"); tab("Workout"); top(); tap("List"); time.sleep(1); bad = crashes(f"list with reps {v}"); shot("deep-list-" + re.sub(r"\W", "_", v))
+        note("F5-deep", not bad, f"reps {v!r} on the exercise that is next: ring {ring}; a set logged as {l}; list {'closes FitTrack' if bad else 'fine'}")
+
+
 def parts():
     install("2.6", clean=True); set_date(T + " 10:00:00")
-    for id, fn, st in (("F5", reps, None), ("D13", undo, None), ("C5", quick, lambda: fix.base(T))): part(id, fn, start=st)
+    for id, fn, st in (("F5", reps, None), ("D13", undo, None), ("C5", quick, lambda: fix.base(T)), ("F5d", deep, None)): part(id, fn, start=st)

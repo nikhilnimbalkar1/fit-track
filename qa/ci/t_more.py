@@ -167,7 +167,7 @@ def i1():
     before = data()["profile"]
     fill(0, "A" * 60); fill(1, "10"); fill(2, "1000"); keyboard_away(); time.sleep(0.5); shot("goals-wrong"); dump("wrong values"); tap("Save"); time.sleep(1.2); m = [w for w in words() if "aved" in w]; p = data()["profile"]
     note("I1-top", not m, f"age 10 and height 1000: the app says {m}, kept age {p['age']} and height {p['heightCm']}, name of {len(p['name'])} letters"); shot("goals-saved")
-    goals(); n = len(texts()); up(700); fs = texts(); log("fields further down", fs)
+    [back() or time.sleep(0.7) for _ in range(3) if which_tab() == "?"]; goals(); n = len(texts()); up(700); fs = texts(); log("fields further down", fs)
     for i in range(len(fs)):
         if fs[i] in ("82", "75", "82.0", "75.0"): fill(i, "500" if fs[i].startswith("82") else "10")
     keyboard_away(); up(); fs = texts(); fill(len(fs) - 1, "500"); keyboard_away(); time.sleep(0.4); shot("goals-wrong-2"); dump("start 500, goal 10, own target 500"); tap("Save"); time.sleep(1.2); m = [w for w in words() if "aved" in w]; p = data()["profile"]

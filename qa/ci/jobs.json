@@ -1,6 +1,6 @@
 [
- {"name": "home 3b", "api": 35, "script": "t_home", "args": "E6"},
- {"name": "gate allowed by hand Android 15", "api": 35, "script": "t_gate", "args": "files"},
- {"name": "gate allowed by hand Android 16", "api": 36, "script": "t_gate", "args": "files"},
- {"name": "strength page", "api": 35, "script": "t_more", "args": "H3"}
+ {"name": "keyboard", "api": 35, "script": "t_keys", "args": ""},
+ {"name": "activity 3", "api": 35, "script": "t_more", "args": "G1 G2"},
+ {"name": "gate at midnight", "api": 35, "script": "t_gate2", "args": "midnight"},
+ {"name": "gate in use", "api": 35, "script": "t_gate2", "args": "inuse"}
 ]

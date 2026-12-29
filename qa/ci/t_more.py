@@ -26,7 +26,9 @@ def g1():
     for _ in range(3): may_tap("More Minutes", wait=0.6, quiet=True) or may_tap("More minutes", wait=0.6, quiet=True)
     dump("90 and three times more"); shot("activity-105")
     tap("Edit", scroll=True); time.sleep(0.5); fill(0, "99999"); time.sleep(0.4); shot("own-kcal"); keyboard_away(); tap("Done", scroll=True); time.sleep(0.4); dump("own kcal"); tap("Reset"); time.sleep(0.3)
-    tap("Edit", scroll=True); fill(0, "0"); keyboard_away(); tap("Done", scroll=True); time.sleep(0.4); dump("own kcal 0")
+    tap("Edit", scroll=True); time.sleep(0.8)
+    for _ in range(5): sh("input keyevent KEYCODE_DEL")  # the field has the cursor but is behind the keyboard
+    typed("0"); keyboard_away(); tap("Done", scroll=True); time.sleep(0.4); dump("own kcal 0")
     b = next(t for t, c, b, n in items(PKG) if t.startswith("Log ") and "activity" not in t); tap(b); time.sleep(1.2); shot("logged-walk"); note("G1", len(acts()) == 1, f"'{b}' logs {acts()}, Undo offered: {snack()}")
     activity(); tap("Yesterday"); time.sleep(0.4); may_tap("Run", wait=1); b = next(t for t, c, b, n in items(PKG) if t.startswith("Log ") and "activity" not in t); tap(b); time.sleep(1.2)
     note("G1-yesterday", len(acts("2027-01-03")) == 1, f"'{b}' on Yesterday: {acts('2027-01-03')}")
@@ -36,12 +38,17 @@ def g1():
     may_tap("Undo", wait=2); time.sleep(0.8); note("G1-undo", len(acts()) == 2, f"Undo: {len(acts())}")
 
 
+def row(i):
+    """One exercise; the keyboard goes away after each field, because it covers the next one."""
+    for k, v in enumerate(("Bench press", "3", "10", "40")): fill(i + k, v); keyboard_away(); time.sleep(0.4)
+
+
 def g2():
     activity(); tap("Gym"); time.sleep(0.6); up(); dump("Gym"); shot("gym")
     tap("Add exercise", exact=False, scroll=True); time.sleep(0.5); up(400); fs = texts(); log("fields", fs)
-    i = len(fs) - 4; fill(i, "Bench press"); fill(i + 1, "3"); fill(i + 2, "10"); fill(i + 3, "40"); keyboard_away(); shot("gym-row"); dump("one exercise")
+    row(len(fs) - 4); shot("gym-row"); dump("one exercise")
     rotate(); shot("gym-rotated"); rotate(False); time.sleep(0.6); up(); up(); t = texts(); shot("gym-after-rotation"); note("G2-rotate", "Bench press" in t, f"after turning the phone and back the fields hold {t}")
-    if "Bench press" not in t: tap("Add exercise", exact=False, scroll=True); time.sleep(0.5); up(400); i = len(texts()) - 4; fill(i, "Bench press"); fill(i + 1, "3"); fill(i + 2, "10"); fill(i + 3, "40"); keyboard_away()
+    if "Bench press" not in t: tap("Add exercise", exact=False, scroll=True); time.sleep(0.5); up(400); row(len(texts()) - 4)
     tap("Add exercise", exact=False, scroll=True); time.sleep(0.6); b = next(t for t, c, b, n in items(PKG) if t.startswith("Log ") and "activity" not in t); tap(b); time.sleep(1.2)
     a = (data()["days"].get(T) or {}).get("act", [{}])[-1]; note("G2", None, f"gym logged with one full and one empty exercise: {a}")
     activity(); tap("Describe it", scroll=True); time.sleep(0.6); up(500); fill(len(texts()) - 1, "45 min gym: bench 3x10 at 20 kg"); keyboard_away(); tap("Fill in", exact=False, scroll=True); time.sleep(1.5); shot("describe"); dump("Describe it without a key"); note("G2-describe", see("key"), "Describe it without a Gemini key: " + " | ".join(w for w in words() if "key" in w.lower()))

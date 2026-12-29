@@ -1,4 +1,4 @@
-"""The app gate with both permissions given: does it come over every chosen app every time, and do its rules hold? args: apps | rules | squats | late"""
+"""The app gate with both permissions given: does it come over every chosen app every time, and do its rules hold? args: apps | rules | squats | late | midnight | inuse"""
 import re, time
 import lib, fix
 from lib import *
@@ -99,6 +99,7 @@ def rules():
     time.sleep(30); adb("root"); time.sleep(3); adb("wait-for-device"); sh("input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard"); settle(60); connect(); calm()
     log("after the restart: service", sh(f"dumpsys activity services {PKG} | grep -c GateService"), notifications()); set_date(MON + " 15:00:00"); home(); time.sleep(4); open_app(c); g = gated(12); shot("gate-after-restart"); note("R-reboot", g is not None, f"after the phone restarted, FitTrack not opened: gate over {name} after {g} s")
     home(); install("2.6"); time.sleep(8); open_app(other); g = gated(12); note("R-update", g is not None, f"after an update, FitTrack not opened: gate after {g} s; service {sh(f'dumpsys activity services {PKG} | grep -c GateService')}")
+    sh("cmd alarm set-timezone Asia/Kolkata")  # the emulator goes back to UTC when it restarts
     # When it should stay away.
     def done(d): d["workout"]["sessions"] = [{"day": MON, "letter": "A", "minutes": 40, "sets": 20, "rounds": 3, "t": fix.ms(MON, 9), "lifts": [], "week": 1}]
     begin(change=done); home(); time.sleep(3); open_app(c); g = gated(6); note("R-done", g is None, f"today's workout done: {'no gate' if g is None else 'gate after %s s' % g}; notifications {notifications()}")
@@ -106,6 +107,36 @@ def rules():
     begin(day="2027-01-10", hh="23:59:20"); home(); time.sleep(55); open_app(c); g = gated(10); note("R-midnight", g is not None, f"Sunday 23:59 to Monday 00:00, the app left alone: gate after {g} s at {sh('date +%H:%M')}")
     # One permission taken away again.
     begin(); sh(f"cmd appops set {PKG} SYSTEM_ALERT_WINDOW ignore"); time.sleep(3); home(); open_app(c); g = gated(6); launch(2.5); note("R-taken", None, f"Display over other apps taken away: gate {g}; Today says {' | '.join(words())[:160]}; notifications {notifications()}"); shot("permission-gone")
+
+
+def midnight():
+    """From a rest day into a workout day and on into a rest day, FitTrack left alone."""
+    a = begin(day="2027-01-10", hh="23:58:40"); c, o = a["Settings"], a["Clock"]
+    home(); time.sleep(3); open_app(c); log("Sunday 23:59: gate after", gated(5)); home()
+    def after(day, tries):
+        while sh("date +%F") != day: time.sleep(1)
+        out = []
+        for wait in tries:
+            time.sleep(wait); at = sh("date +%H:%M:%S"); open_app(c); g = gated(8); out.append(f"{at} " + (f"gate after {g} s" if g is not None else "no gate")); back(); home()
+            if g is None: open_app(o); g = gated(8); out.append(f"{at} the other app " + (f"gate after {g} s" if g is not None else "no gate")); home()
+        return out
+    out = after("2027-01-11", (2, 10, 30, 60)); note("R-midnight", "gate after" in out[0] or "gate after" in " ".join(out[:3]), f"Sunday into Monday, a workout day, FitTrack left alone: {out}")
+    if "gate after" not in " ".join(out):
+        w = data()["workout"]; log("the file says", {k: w.get(k) for k in ("letter", "due", "schedule", "scheduleOn", "picked", "pickedDay", "sessions")}); log(sh("date"), sh("getprop persist.sys.timezone")); [log("   ", e) for e in events(16)]
+        log(sh(f"dumpsys activity services {PKG} | head -40")); log(sh(f"dumpsys activity processes {PKG} | grep -iE 'frozen|adj|state' | head -12"))
+        launch(3); home(); time.sleep(2); open_app(c); note("R-midnight-opened", None, f"after opening FitTrack once: gate after {gated(8)} s"); home()
+    set_date("2027-01-11 23:59:30"); time.sleep(6); open_app(c); log("Monday 23:59: gate after", gated(8)); back(); home()
+    out = after("2027-01-12", (3, 12)); note("R-midnight-rest", "gate after" not in " ".join(out), f"Monday into Tuesday, a rest day: {out}")
+
+
+def inuse():
+    """The ten minutes of a wait run out while the app is in use, in real time."""
+    a = begin(); c = a["Settings"]; home(); time.sleep(3); open_app(c); log("gate after", gated()); tap("Wait", exact=False); time.sleep(33); log("in front", front()); t0 = time.time(); came = None
+    while time.time() - t0 < 11.5 * 60:
+        time.sleep(15); f = front()
+        if "GateActivity" in f: came = round((time.time() - t0) / 60, 1); break
+    note("R-in-use", came is None, f"an app in use for {came or 11.5} minutes after the wait: " + ("the gate came in the middle of it" if came else f"left alone, in front {front()}")); shot("in-use")
+    home(); time.sleep(3); open_app(c); g = gated(8); note("R-in-use-again", g is not None, f"left and opened again after that: gate after {g} s")
 
 
 def squats():
@@ -170,5 +201,5 @@ def late():
 
 def main(what="apps"):
     install("2.6", clean=True)
-    {"apps": apps, "rules": rules, "squats": squats, "late": late}[what]()
+    {"apps": apps, "rules": rules, "squats": squats, "late": late, "midnight": midnight, "inuse": inuse}[what]()
     crashes("in " + what)

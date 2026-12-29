@@ -108,17 +108,17 @@ def e2():
     note("E2-rest", see("+30 s"), "a rest bar shows at the bottom after the first set: " + " | ".join(words()[-14:]))
     top(); tap("Ring"); time.sleep(1); shot("ring-in-a-rest"); log("ring in a rest:", big())
     tap("List"); time.sleep(0.8); tap("Skip rest", wait=2)
-    top(); tap("Mark set 3 done", scroll=True); time.sleep(1); shot("list-third-first"); note("E5-order", (prog().get("at") or {}).get("gs") == [0, 2], f"set 3 ticked before set 2: {prog().get('at')} {prog().get('sets')}")
+    top(); tap("Mark set 3 of 4 done", scroll=True); time.sleep(1); shot("list-third-first"); note("E5-order", (prog().get("at") or {}).get("gs") == [0, 2], f"set 3 ticked before set 2: {prog().get('at')} {prog().get('sets')}")
     may_tap("Skip rest", wait=2)
-    top(); tap("Set 3 done", scroll=True); time.sleep(0.8); note("E5-untick", prog()["sets"].get("gs") == 1, f"unticked again: {prog()['sets']}")
+    top(); tap("Set 3 of 4 done", scroll=True); time.sleep(0.8); note("E5-untick", prog()["sets"].get("gs") == 1, f"unticked again: {prog()['sets']}")
     # A done set: tapping its row edits it.
-    top(); tap("Set 1 done", scroll=True) if not find("Set 1 done") else None
-    f = find("Set 1 done"); b = f[0]; click(500, (b[1] + b[3]) // 2); time.sleep(0.8); shot("edit-set"); dump("edit a done set")
+    top(); [up(400) for _ in range(4) if not find("Set 1 of 4 done")]
+    f = find("Set 1 of 4 done"); b = f[0]; click(500, (b[1] + b[3]) // 2); time.sleep(0.8); shot("edit-set"); dump("edit a done set")
     for _ in range(3): may_tap("More reps", wait=1, quiet=True)
     may_tap("More kg", wait=1, quiet=True); tap("Save"); time.sleep(0.6)
     note("E5-edit", None, f"edited set: {prog()['logs'].get('gs')}")
     # Set types and an extra set.
-    top(); tap("Set 2", scroll=True); time.sleep(0.8); shot("set-type"); dump("set type")
+    top(); tap("Set 2 of 4", scroll=True); time.sleep(0.8); shot("set-type"); dump("set type")
     may_tap("Drop set", wait=2, exact=False); time.sleep(0.8); shot("drop-set"); log("rows:", prog().get("rows"))
     top(); tap("Set", scroll=True); time.sleep(0.6); log("after + Set:", {k: len(v) for k, v in (prog().get("rows") or {}).items()}, prog().get("extra"))
     shot("extra-set")

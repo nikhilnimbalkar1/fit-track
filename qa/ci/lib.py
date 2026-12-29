@@ -256,6 +256,10 @@ def fields():
 def fill(i, value):
     """Puts a value into the i-th text field, the way a keyboard's paste would."""
     e = d(className="android.widget.EditText", instance=i)
+    if not e.exists(timeout=2):
+        # The keyboard of the field before covers this one, or it's further down.
+        keyboard_away()
+        if not e.exists(timeout=1): up(300)
     e.click()
     time.sleep(0.3)
     e.set_text(value)
@@ -369,9 +373,13 @@ def setup(name="Test Person", age="30", height="175", weight="82", goal="75", pr
 
 
 def tab(name):
-    """One of the four tabs at the bottom: the lowest thing on screen with this name."""
+    """One of the four tabs at the bottom: the lowest thing on screen with this name. Leaves an inner page first."""
+    for i in range(5):
+        its = items(PKG); shown = {t for t, c, b, n in its}
+        if {"Today", "Workout", "Food", "Progress"} <= shown or i == 4: break
+        log("no tabs on this page, so Back"); back()
     best = None
-    for t, c, b, n in items(PKG):
+    for t, c, b, n in its:
         if t == name and (best is None or b[1] > best[1]):
             best = b
     if not best:

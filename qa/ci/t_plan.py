@@ -51,7 +51,7 @@ def f2():
     new("Workout A"); log("same name as another:", [(p["id"], p["name"]) for p in W()["plans"]]); back()
     tap("New workout", scroll=True); time.sleep(0.8); shot("new-ready"); dump("new workout dialog"); up(500); shot("new-ready-2")
     t = next((c for t, c, b, n in items(PKG) if c.startswith("Add ") and c != "Add"), None); log("ready-made one:", t); tap(t); time.sleep(1.2); shot("new-from-ready"); dump("from a ready-made one")
-    back(); shot("plan-seven"); tab("Workout"); shot("workout-many"); dump("Workout with six workouts"); time.sleep(0.5)
+    back(); shot("plan-seven"); back(); time.sleep(0.6); tab("Workout"); shot("workout-many"); dump("Workout with six workouts"); time.sleep(0.5)
 
 
 def f2z():
@@ -154,7 +154,7 @@ def add(reps, kg="", sets_less=0):
 
 
 def f5():
-    for r, k in (("", ""), ("abc", "12,5"), ("0", "99999"), ("12–8", "0"), ("8-12", "2.25"), ("30 sec", "")):
+    for r, k in (("", ""), ("abc", "12,5"), ("0", "99999"), ("99999999999", ""), ("12–8", "0"), ("8-12", "2.25"), ("30 sec", "")):
         write_data(fix.base(MON)); launch(2.5); add(r, k); bad = crashes(f"reps {r!r}")
         l = P()["lifts"][-1]; tab("Workout"); time.sleep(0.8); bad = bad or crashes(f"Workout with reps {r!r}")
         note("F5", not bad, f"added with reps {r!r}, kg {k!r}: saved as reps {l['reps']!r}, kg {W()['kg'].get(l['id'], l['kg'])}, {l['sets']} sets{'; the app closed' if bad else ''}")

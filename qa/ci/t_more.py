@@ -38,11 +38,11 @@ def g1():
 
 def g2():
     activity(); tap("Gym"); time.sleep(0.6); up(); dump("Gym"); shot("gym")
-    tap("Add exercise", scroll=True); time.sleep(0.5); up(400); fs = texts(); log("fields", fs)
+    tap("Add exercise", exact=False, scroll=True); time.sleep(0.5); up(400); fs = texts(); log("fields", fs)
     i = len(fs) - 4; fill(i, "Bench press"); fill(i + 1, "3"); fill(i + 2, "10"); fill(i + 3, "40"); keyboard_away(); shot("gym-row"); dump("one exercise")
     rotate(); shot("gym-rotated"); rotate(False); time.sleep(0.6); up(); up(); t = texts(); shot("gym-after-rotation"); note("G2-rotate", "Bench press" in t, f"after turning the phone and back the fields hold {t}")
-    if "Bench press" not in t: tap("Add exercise", scroll=True); time.sleep(0.5); up(400); i = len(texts()) - 4; fill(i, "Bench press"); fill(i + 1, "3"); fill(i + 2, "10"); fill(i + 3, "40"); keyboard_away()
-    tap("Add exercise", scroll=True); time.sleep(0.6); b = next(t for t, c, b, n in items(PKG) if t.startswith("Log ") and "activity" not in t); tap(b); time.sleep(1.2)
+    if "Bench press" not in t: tap("Add exercise", exact=False, scroll=True); time.sleep(0.5); up(400); i = len(texts()) - 4; fill(i, "Bench press"); fill(i + 1, "3"); fill(i + 2, "10"); fill(i + 3, "40"); keyboard_away()
+    tap("Add exercise", exact=False, scroll=True); time.sleep(0.6); b = next(t for t, c, b, n in items(PKG) if t.startswith("Log ") and "activity" not in t); tap(b); time.sleep(1.2)
     a = (data()["days"].get(T) or {}).get("act", [{}])[-1]; note("G2", None, f"gym logged with one full and one empty exercise: {a}")
     activity(); tap("Describe it", scroll=True); time.sleep(0.6); up(500); fill(len(texts()) - 1, "45 min gym: bench 3x10 at 20 kg"); keyboard_away(); tap("Fill in", exact=False, scroll=True); time.sleep(1.5); shot("describe"); dump("Describe it without a key"); note("G2-describe", see("key"), "Describe it without a Gemini key: " + " | ".join(w for w in words() if "key" in w.lower()))
 

@@ -58,15 +58,21 @@ def place(label, first=False):
         click((b[0] + b[2]) // 2, b[1] - 10)
         time.sleep(2.5)
     if first: shot("picker-widgets"); dump("picker, the widgets")
-    cell = None
-    for _ in range(5):
-        cells = [b for t, c, b, n in items() if t == label or c == label or c.startswith(label + " ")]
-        if cells:
-            cell = cells[0]; break
-        up(600)
-    if not cell:
+    spot = None
+    for _ in range(6):
+        its = items()
+        whole = [b for t, c, b, n in its if c == label or c.startswith(label + " widget") or c.startswith(label + ",")]
+        name = [b for t, c, b, n in its if t == label]
+        big = [b for b in whole if b[3] - b[1] > 260]
+        if big and big[0][1] < 1900:
+            b = big[0]; spot = (b[0] + b[2]) // 2, min(2000, b[1] + int((b[3] - b[1]) * 0.35)); break
+        if name and name[0][1] > 500:
+            b = name[0]; spot = (b[0] + b[2]) // 2, b[1] - 130; break
+        up(500)
+    if not spot:
         raise RuntimeError(f"{label} isn't in the picker: " + " | ".join(words(None)))
-    x, y = (cell[0] + cell[2]) // 2, max(320, cell[1] - 110)
+    x, y = spot
+    log(f"picker: {label} at", spot, "cells", whole, name)
     click(x, y)
     time.sleep(1.8)
     if first: shot("picker-tapped"); dump("after tapping the widget")
@@ -76,8 +82,10 @@ def place(label, first=False):
         # Older home screens: hold the preview and drop it on the page.
         sh(f"input draganddrop {x} {y} 540 700 2500")
     time.sleep(3)
-    ok = len(placed()) > before
-    log("placed", label, ok, placed())
+    now = placed()
+    ok = len(now) > before and now[-1][1] == NAMES[label]
+    log("placed", label, ok, now)
+    if len(now) > before and not ok: raise RuntimeError(f"wanted {label}, the picker placed {now[-1]}")
     return ok
 
 
@@ -85,14 +93,73 @@ def look(name):
     home()
     time.sleep(1)
     shot(name)
-    out = {}
-    pkg = launcher()
     ws = words(None)
     log(f"-- {name}: " + " | ".join(ws))
+    if len(placed()) > 1:
+        # The next page of the home screen, where the launcher puts a widget there was no room for.
+        sh("input swipe 900 1250 150 1250 250"); time.sleep(1.2)
+        w2 = words(None)
+        if w2 != ws: shot(name + "-page-2"); log(f"-- {name}, page 2: " + " | ".join(w2)); ws = ws + w2
+        home()
     return ws
 
 
-def main(version="2.6", then="-"):
+def says():
+    ws = " | ".join(w for w in words(None) if "notification" not in w and "signal" not in w)
+    kind = "Next exercise" if any(x in ws for x in ("Rest day", "Today · ", "Up next", "Rest until", "No workouts yet", "done ✓", "All sets done")) else "Food and water" if "kcal left" in ws or "kcal over" in ws else "Water" if "/8" in ws else "?"
+    return kind, ws[:260]
+
+
+def timeline(version="2.6", label="Food and water"):
+    """One widget, left alone long enough that nothing of it is still running, then one change at a time."""
+    import fix
+    install(version, clean=True); set_date("2027-01-04 10:00:00"); write_data(fix.base("2027-01-04")); launch(3)
+    for _ in range(3):
+        try:
+            if place(label): break
+        except RuntimeError as e: log(str(e)[:200])
+    log("placed", placed()); home(); time.sleep(80)
+    k, w = says(); shot("0-placed"); note("P2-0", None, f"{version}, {label} placed, 80 s later it is: {k}")
+    def change(tag, what, fn, wait=80):
+        fn(); time.sleep(7); home(); time.sleep(1); k, w = says(); shot(tag); note("P2-" + tag, k == label, f"{version}: after {what} the {label} widget is: {k} | {w}")
+        time.sleep(wait); k2, w2 = says()
+        if k2 != k: shot(tag + "-later"); note("P2-" + tag + "-later", k2 == label, f"{wait} s later it is: {k2}")
+    def in_app(tab_, what):
+        def go():
+            launch(2); tab(tab_); top()
+            if what == "water": tap("Add a glass of water" if tab_ == "Today" else "More water", scroll=True)
+            elif what == "food": fab(); fill(0, "Lunch 650 kcal"); keyboard_away(); tap("Log it", scroll=True)
+            elif what == "set": tap("Done", scroll=True)
+            time.sleep(1); home()
+        return go
+    change("1-water", "a glass of water in the app", in_app("Today", "water"))
+    def half_hour():
+        for wid, prov in placed(): sh(f"am broadcast -a android.appwidget.action.APPWIDGET_UPDATE -n app.fittrack/.widget.{prov} --eia appWidgetIds {wid}")
+    change("2-half-hour", "Android's half-hour update", half_hour)
+    change("3-food", "a food logged in the app", in_app("Food", "food"))
+    half_hour(); time.sleep(85)
+    def own():
+        home()
+        for w in ("Add a glass of water", "Add a glass"):
+            if find(w): tap(w); return
+        log("no + on the widget")
+    change("4-own-plus", "its own + for water", own)
+    half_hour(); time.sleep(85)
+    def opened(): launch(3); home()
+    change("5-only-opened", "only opening the app and leaving it", opened)
+    def rebooted():
+        adb("reboot"); adb("wait-for-device", timeout=300)
+        for _ in range(100):
+            if sh("getprop sys.boot_completed").strip() == "1": break
+            time.sleep(2)
+        time.sleep(25); adb("root"); time.sleep(3); adb("wait-for-device"); sh("input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard"); settle(60); connect(); calm()
+    change("6-restart", "a restart of the phone", rebooted)
+    k, w = says(); b = [b for t, c, b, n in items() if n.get("package") == PKG or t in ("Rest day",)]
+    if b: click((b[0][0] + b[0][2]) // 2, (b[0][1] + b[0][3]) // 2); time.sleep(3); shot("7-tapped"); note("P2-7-tap", None, f"a tap on it (now {k}) opens {' | '.join(words())[:160]}")
+
+
+def main(version="2.6", then="-", kind="food"):
+    if version == "timeline": return timeline(then if then != "-" else "2.6", {"food": "Food and water", "next": "Next exercise", "water": "Water"}[kind])
     install(version, clean=True)
     launch(5)
     setup()

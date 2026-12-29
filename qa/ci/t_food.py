@@ -181,7 +181,11 @@ def d15():
     d = fix.base(T)
     d["regulars"] = [{"id": i, "name": n, "kcal": k} for i, (n, k) in enumerate([("A very long name of a favourite food that never seems to end at all", 1234), ("Tea", 5), ("X", 99999), ("Idli", 58), ("Dosa", 170), ("Vada", 97)])]
     write_data(d); launch(2.5); tab("Food"); shot("favourites-long"); dump("long favourites")
-    up(500); shot("favourites-long-2"); tap("X", exact=True); time.sleep(1); top(); shot("huge-kcal"); dump("99,999 kcal")
+    up(500); shot("favourites-long-2"); y = find("Tea")[0][1] + 20
+    for _ in range(4):
+        if see("X", exact=True): break
+        swipe_left(y, 500)
+    shot("favourites-swiped"); tap("X", exact=True); time.sleep(1); top(); shot("huge-kcal"); dump("99,999 kcal")
 
 
 def parts():

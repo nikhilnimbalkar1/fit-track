@@ -35,7 +35,7 @@ def fields_on(page):
             if [x for x, n in fields() if x[1] > 250 and x[3] < 2080] != here: break
         before = words(); up(500)
         if words() == before: break
-    note(f"O11-{page}", bad == 0, f"{page}: {bad} of {len(out)} fields hidden by the keyboard. " + "; ".join(out)); return bad
+    note(f"O13-{page}", bad == 0, f"{page}: {bad} of {len(out)} fields hidden by the keyboard. " + "; ".join(out)); return bad
 
 
 def goals():
@@ -47,7 +47,7 @@ def act():
     for _ in range(2): tap("Add exercise", exact=False, scroll=True); time.sleep(0.5)
     fields_on("Log activity")
     top(); tap("Edit", scroll=True); time.sleep(1.6); y = key_top(); f = fields(); shot("own-kcal-keyboard")
-    note("O11-kcal", bool(f) and all(b[3] <= (y or 9999) for b, n in f[:1]), f"Edit next to the kcal burned: the keyboard starts at {y}, fields in sight {[b for b, n in f]}")
+    note("O13-kcal", bool(f) and all(b[3] <= (y or 9999) for b, n in f[:1]), f"Edit next to the kcal burned: the keyboard starts at {y}, fields in sight {[b for b, n in f]}")
     keyboard_away(); tap("Describe it", scroll=True); time.sleep(1); keyboard_away(); fields_on("Describe it")
 
 
@@ -66,5 +66,5 @@ def prog():
 def main(*parts):
     lib.only = parts
     install("2.6", clean=True); set_date(T + " 09:30:00"); b = lambda: fix.month(T, 30)
-    for id, fn in (("O11a", goals), ("O11b", act), ("O11c", ai), ("O11d", food), ("O11e", prog)): part(id, fn, b)
+    for id, fn in (("O13a", goals), ("O13b", act), ("O13c", ai), ("O13d", food), ("O13e", prog)): part(id, fn, b)
     crashes("with the keyboard")

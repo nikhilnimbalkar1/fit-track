@@ -121,7 +121,7 @@ def j4():
     settings("Backup and restore"); tap("Back up every day"); time.sleep(2); shot("choose-folder"); dump("choosing a folder", None)
     # The window opens at the top of the phone's storage, or in Downloads, which can't be chosen itself.
     may_tap("Download", wait=2); time.sleep(1); shot("folder-download"); log("Downloads itself can be chosen:", enabled("USE THIS FOLDER"))
-    may_tap("Backups", wait=3); time.sleep(1); shot("folder-open"); may_tap("USE THIS FOLDER", wait=3, exact=False); time.sleep(1); may_tap("ALLOW", wait=2, exact=False); time.sleep(2.5); shot("folder-chosen"); dump("folder chosen"); log("uri", S().get("backupUri"), "last", S().get("lastBackup")); log(sh(f"ls {DL}/Backups"))
+    may_tap("Backups", wait=3); time.sleep(1); shot("folder-open"); may_tap("USE THIS FOLDER", wait=3, exact=False); time.sleep(1); (may_tap("ALLOW", wait=3) or may_tap("Allow", wait=1)); time.sleep(2.5); shot("folder-chosen"); dump("folder chosen"); log("uri", S().get("backupUri"), "last", S().get("lastBackup")); log(sh(f"ls {DL}/Backups"))
     note("J4", f"fittrack-{T}.json" in sh(f"ls {DL}/Backups"), f"first backup: {sh(f'ls {DL}/Backups')}")
     tap("Back up now"); time.sleep(1.5); note("J4-again", None, f"Back up now a second time: {sh(f'ls {DL}/Backups')}; {[w for w in words() if 'acked' in w]}")
     # A fortnight and more of days, each with the app opened once.

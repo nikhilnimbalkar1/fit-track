@@ -49,16 +49,24 @@ def c4():
     set_date(T + " 10:00:00")
 
 
+def further(px):
+    """Scrolls Today down. On a slow emulator a swipe right after opening can count as a tap on the workout card."""
+    time.sleep(1.5); up(px)
+    for _ in range(2):
+        if which_tab() == "Today": return
+        log("the swipe opened", which_tab()); tab("Today"); top(); time.sleep(1); up(px)
+
+
 def c5():
     for g, w in ((8, 7), (1, 0), (20, 3), (8, 30)):
-        d = fix.base(T, waterGoal=g); d["days"] = {T: {"food": [], "act": [], "water": w}}; write_data(d); launch(2.5, fresh=True); up(500); tap("Add a glass of water", scroll=True); time.sleep(0.5); tap("Add a glass of water"); time.sleep(0.5); shot(f"water-{w}-of-{g}"); ws = words(); i = next((k for k, x in enumerate(ws) if x.strip() == "Water"), 0); note("C5", day()["water"] == w + 2, f"{w} of {g} glasses, two more: {day()['water']}; the tile says {ws[i:i + 6]}")
+        d = fix.base(T, waterGoal=g); d["days"] = {T: {"food": [], "act": [], "water": w}}; write_data(d); launch(3.5, fresh=True); further(500); tap("Add a glass of water", scroll=True); time.sleep(0.5); tap("Add a glass of water"); time.sleep(0.5); shot(f"water-{w}-of-{g}"); ws = words(); i = next((k for k, x in enumerate(ws) if x.strip() == "Water"), 0); note("C5", day()["water"] == w + 2, f"{w} of {g} glasses, two more: {day()['water']}; the tile says {ws[i:i + 6]}")
     # Ten taps as fast as they come.
     b = find("Add a glass of water")[0]; w0 = day()["water"]; sh("; ".join([f"input tap {(b[0] + b[2]) // 2} {(b[1] + b[3]) // 2}"] * 10)); time.sleep(1); note("C5-fast", day()["water"] == w0 + 10, f"ten quick taps on +: from {w0} to {day()['water']}")
 
 
 def c6():
     for name, rows in (("none", []), ("one", [(0, 82)]), ("one a month ago", [(30, 82)]), ("two", [(7, 82), (0, 81)]), ("many", [(i, 82 - (40 - i) * .1) for i in range(40, -1, -1)])):
-        d = fix.base(T); d["weights"] = [{"day": fix.add(T, -a), "kg": round(k, 1)} for a, k in rows]; write_data(d); launch(2.5, fresh=True); up(900); ws = words(); i = next((k for k, x in enumerate(ws) if x.strip() == "Weight"), 0); note("C6", None, f"weigh-ins {name}: the tile says {ws[i:i + 5]}"); shot("weight-tile-" + name.replace(" ", "-"))
+        d = fix.base(T); d["weights"] = [{"day": fix.add(T, -a), "kg": round(k, 1)} for a, k in rows]; write_data(d); launch(3.5, fresh=True); further(900); ws = words(); i = next((k for k, x in enumerate(ws) if x.strip() == "Weight"), 0); note("C6", None, f"weigh-ins {name}: the tile says {ws[i:i + 5]}"); shot("weight-tile-" + name.replace(" ", "-"))
 
 
 def c8():

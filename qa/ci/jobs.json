@@ -1,6 +1,4 @@
 [
- {"name": "keyboard", "api": 35, "script": "t_keys", "args": ""},
- {"name": "activity 3", "api": 35, "script": "t_more", "args": "G1 G2"},
- {"name": "gate at midnight", "api": 35, "script": "t_gate2", "args": "midnight"},
- {"name": "gate in use", "api": 35, "script": "t_gate2", "args": "inuse"}
+ {"name": "home 2c", "api": 35, "script": "t_home", "args": "C5 C6"},
+ {"name": "backup every day", "api": 35, "script": "t_settings", "args": "J4"}
 ]

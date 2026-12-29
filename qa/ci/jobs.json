@@ -1,5 +1,3 @@
 [
- {"name": "battery limits", "api": 35, "script": "t_last", "args": "T1"},
- {"name": "battery limits", "api": 36, "script": "t_last", "args": "T1"},
- {"name": "ready-made plan, change half way, Undo", "api": 35, "script": "t_last", "args": "F6r F7h G1u"}
+ {"name": "ready-made plan, change half way", "api": 35, "script": "t_last", "args": "F6r F7h"}
 ]

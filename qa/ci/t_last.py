@@ -61,16 +61,17 @@ def ready():
     for k in ("Dumbbells", "Bodyweight", "Core"):
         if may_tap(k, wait=1): time.sleep(0.6); seen.append((k, [w for w in words() if len(w) > 3][:14]))
     log("plans per kind", seen); may_tap("Dumbbells", wait=1); time.sleep(0.5); shot("ready-plans"); before = W()
-    b = next((t for t, c, bb, n in items(PKG) if t.startswith("Upper / Lower") or t.startswith("Push")), None); log("pick", b); tap(b); time.sleep(1); shot("ready-plan-box"); dump("a ready-made plan's box"); tap("Use this plan"); time.sleep(0.8); u = snack(); shot("ready-plan-used"); a = W()
-    note("F6-use", [p["name"] for p in a["plans"]] != [p["name"] for p in before["plans"]], f"used from the Plan page: {[(p['id'], p['name'], len(p['lifts'])) for p in a['plans']]}, days {a['schedule']}; half-done sets before {before['progress'].get('A', {}).get('sets')}, now {a['progress']}; Undo offered: {u}")
-    if u: tap("Undo"); time.sleep(1.2)
-    z = W(); note("F6-undo", [p["name"] for p in z["plans"]] == [p["name"] for p in before["plans"]] and z["progress"] == before["progress"], f"Undo: plans {[p['name'] for p in z['plans']]}, half-done sets {z['progress'].get('A', {}).get('sets')}, days {z['schedule']}")
+    b = next((t for t, c, bb, n in items(PKG) if t.startswith("Upper / Lower") or t.startswith("Push")), None); log("pick", b); tap(b); time.sleep(1); shot("ready-plan-box"); dump("a ready-made plan's box"); tap("Use this plan"); u = may_tap("Undo", wait=3); time.sleep(1.2); z = W(); shot("ready-plan-undone")
+    note("F6-undo", u and [p["name"] for p in z["plans"]] == [p["name"] for p in before["plans"]] and z["progress"] == before["progress"], f"Undo at once ({u}): plans {[p['name'] for p in z['plans']]}, half-done sets {z['progress'].get('A', {}).get('sets')}, days {z['schedule']}")
+    if not may_tap("Ready-made plans", scroll=True): menu("Plan"); time.sleep(1); tap("Ready-made plans", scroll=True)
+    time.sleep(1); tap(b); time.sleep(1); tap("Use this plan"); time.sleep(6); shot("ready-plan-used"); a = W()
+    note("F6-use", [p["name"] for p in a["plans"]] != [p["name"] for p in before["plans"]], f"used from the Plan page: {[(p['id'], p['name'], len(p['lifts'])) for p in a['plans']]}, days {a['schedule']}; half-done sets before {before['progress'].get('A', {}).get('sets')}, now {a['progress']}")
 
 
 def change():
     tab("Workout"); time.sleep(0.5); log(" | ".join(words())[:200]); a = W()["progress"].get("A", {}).get("sets")
-    tap("Change"); time.sleep(0.8); shot("change-box"); dump("Change"); tap("Workout B"); time.sleep(1.2); b = " | ".join(words())[:120]; k = W()["progress"].get("A", {}).get("sets")
-    tap("Change"); time.sleep(0.8); tap("Workout A"); time.sleep(1.2); c = " | ".join(words())[:120]; note("F7-half", W()["progress"].get("A", {}).get("sets") == a and "2 / 26" in c, f"A with {a} done, changed to B ({b}; A kept as {k}) and back: {c}")
+    tap(" Change"); time.sleep(0.8); shot("change-box"); dump("Change"); tap("Workout B"); time.sleep(1.2); b = " | ".join(words())[:120]; k = W()["progress"].get("A", {}).get("sets")
+    tap(" Change"); time.sleep(0.8); tap("Workout A"); time.sleep(1.2); c = " | ".join(words())[:120]; note("F7-half", W()["progress"].get("A", {}).get("sets") == a and "2 / 26" in c, f"A with {a} done, changed to B ({b}; A kept as {k}) and back: {c}")
 
 
 def undo():

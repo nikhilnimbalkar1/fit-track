@@ -5,9 +5,9 @@ Write results to `qa/coverage.md` (one line per check: id, pass / fail / blocked
 (what happens, what should happen, exact steps, how often, screenshot, log lines). Screenshots go to `qa/shots/`, 540 px wide.
 Take one screenshot of every screen in the light theme even when it passes, so that layout problems can be judged later.
 
-## 0. The three problems Nikhil sees on their phone (do these first)
+## 0. The three problems seen on the owner's phone (do these first)
 
-Their phone is a Samsung S22+, the app is installed by hand from the GitHub release, and it was updated through several versions.
+The phone is a recent Samsung, the app is installed by hand from the GitHub release, and it was updated through several versions.
 
 ### P2. The Food widget turns into the "Next exercise" widget
 
@@ -45,7 +45,7 @@ Turn off automatic time first (`settings put global auto_time 0`, `auto_time_zon
 First suspicion: since Android 13 the system blocks this permission for apps that weren't installed by a store ("Restricted setting"), and from Android 15 this also covers
 "Display over other apps" and "Usage access" for an app installed from a downloaded file. FitTrack doesn't say so, and its Allow button just opens a page with a greyed-out switch.
 
-1. Install the way Nikhil does: push the APK to `/sdcard/Download`, open it in the Files app and install it there (allow Files to install apps). Not with `adb install`.
+1. Install the way the owner does: push the APK to `/sdcard/Download`, open it in the Files app and install it there (allow Files to install apps). Not with `adb install`.
 2. Settings, Hard to ignore, App gate on, choose 2 apps (Chrome and one more). Tap Allow beside "Usage access" and beside "Display over other apps". Screenshot each page: is the switch usable? What does the system say?
 3. If it is blocked: App info, the three dots, "Allow restricted settings". Then allow both, and go on. Then update the app the same way (Files app) and see whether the block comes back.
 4. With both allowed and a workout planned today: open a chosen app from the launcher. Does the gate show? How long after the app opens? Screenshot. Check from Recents, from a notification, after unlocking into the app, after going app A, then app B, and from split screen.
@@ -194,7 +194,7 @@ First suspicion: since Android 13 the system blocks this permission for apps tha
 - M2 Every button: + water, Log food, camera, Done set, skip, open. Twice quickly.
 - M3 Do they follow the app at once, at midnight, when a rest ends, after a restore, after a reboot?
 - M4 Two of the same widget; remove one.
-- M5 Text style: Nikhil doesn't want facts joined with a middle dot ("Today · …").
+- M5 Text style: the owner doesn't want facts joined with a middle dot ("Today · …").
 
 ## N. Steps
 

@@ -1,0 +1,8 @@
+[
+  {"name": "tour", "api": 35, "script": "t_tour", "args": ""},
+  {"name": "widget 2.6", "api": 35, "script": "t_widget", "args": "2.6 -"},
+  {"name": "widget 2.5.2 to 2.6", "api": 35, "script": "t_widget", "args": "2.5.2 2.6"},
+  {"name": "today", "api": 35, "script": "t_today", "args": ""},
+  {"name": "gate from Files, Android 15", "api": 35, "script": "t_gate", "args": "files"},
+  {"name": "gate from Files, Android 16", "api": 36, "script": "t_gate", "args": "files"}
+]

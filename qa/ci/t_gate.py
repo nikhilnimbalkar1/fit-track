@@ -1,0 +1,169 @@
+"""The app gate: installed the way a person does it, from a downloaded file. args: files | adb"""
+import re, time
+import lib
+from lib import *
+
+SETTINGS = "com.android.settings"
+
+
+def ops():
+    out = {}
+    for op in ("SYSTEM_ALERT_WINDOW", "GET_USAGE_STATS", "ACCESS_RESTRICTED_SETTINGS"):
+        out[op] = sh(f"cmd appops get {PKG} {op}").replace("\n", " ")
+    return out
+
+
+def front():
+    m = re.search(r"topResumedActivity=.*? (\S+/\S+) ", sh("dumpsys activity activities | grep -m1 topResumedActivity"))
+    return m.group(1) if m else sh("dumpsys activity activities | grep -m1 ResumedActivity")
+
+
+def by_files(version="2.6"):
+    """Puts the APK in Downloads and installs it by tapping it in the Files app."""
+    adb("push", apk(version), f"/sdcard/Download/FitTrack-{version}.apk")
+    sh(f"am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Download/FitTrack-{version}.apk")
+    files = sh("pm list packages | grep documentsui").replace("package:", "").split()[0]
+    sh("am start -a android.intent.action.VIEW -t vnd.android.document/root -d content://com.android.providers.downloads.documents/root/downloads")
+    time.sleep(3)
+    shot("files"); dump("Files")
+    if not see(f"FitTrack-{version}.apk", exact=False):
+        sh("am start -a android.intent.action.VIEW_DOWNLOADS"); time.sleep(3)
+        shot("downloads"); dump("Downloads")
+    tap(f"FitTrack-{version}.apk", exact=False, scroll=True)
+    time.sleep(3)
+    shot("install-1"); dump("installer 1")
+    if may_tap("Settings", wait=2):
+        time.sleep(2)
+        shot("unknown-apps"); dump("unknown apps")
+        for w in ("Allow from this source",):
+            may_tap(w, exact=False)
+        time.sleep(1)
+        shot("unknown-apps-allowed")
+        back(); time.sleep(2)
+        shot("install-2"); dump("installer 2")
+    for w in ("Install", "Update", "Install anyway"):
+        if may_tap(w, wait=3): break
+    for _ in range(30):
+        time.sleep(2)
+        if see("App installed", exact=False) or see("Open") or see("App not installed", exact=False): break
+        if see("Install without scanning", exact=False): tap("Install without scanning", exact=False)
+        if see("More details", exact=False): tap("More details", exact=False); may_tap("Install without scanning", exact=False)
+    shot("installed"); dump("installed")
+    may_tap("Done", wait=2)
+    log("installer says:", sh(f"dumpsys package {PKG} | grep -iE 'installerPackageName|packageSource|initiatingPackage|versionName'"))
+
+
+def open_page():
+    launch(3)
+    tab("Today")
+    tap("Open menu"); tap("Settings"); time.sleep(1)
+    tap("Hard to ignore", scroll=True)
+    time.sleep(1)
+
+
+def allow(title, tag):
+    """Taps the Allow button of one of the two permissions and shoots what Android answers."""
+    rows = [(t, b) for t, c, b, n in items(PKG)]
+    row = next(b for t, b in rows if t == title)
+    btn = next(b for t, b in rows if t == "Allow" and abs((b[1] + b[3]) / 2 - (row[1] + row[3]) / 2) < 90)
+    click((btn[0] + btn[2]) // 2, (btn[1] + btn[3]) // 2)
+    time.sleep(2.5)
+    shot(f"{tag}-page"); dump(f"{tag} page")
+    log("front:", front())
+
+
+def main(how="files"):
+    adb("uninstall", PKG)
+    if how == "files":
+        by_files()
+        sh(f"pm grant {PKG} android.permission.POST_NOTIFICATIONS")
+    else:
+        install("2.6")
+    log("ops after install", ops())
+    launch(4)
+    setup()
+    open_page()
+    shot("ignore-page"); dump("Hard to ignore")
+    tap("App gate", wait=3)
+    time.sleep(1)
+    shot("gate-on"); dump("gate switched on")
+    # Which apps are there to choose?
+    tap("Apps"); time.sleep(3)
+    shot("apps"); dump("apps")
+    chosen = []
+    for a in ("Chrome", "Calendar", "Contacts", "Messages"):
+        if len(chosen) < 2 and may_tap(a, wait=1, scroll=False):
+            chosen.append(a)
+    log("chosen", chosen)
+    back(); time.sleep(1)
+    for title, tag in (("Usage access", "usage"), ("Display over other apps", "overlay")):
+        try:
+            allow(title, tag)
+        except StopIteration:
+            log("no Allow button for", title); continue
+        # Usage access opens a list or FitTrack's own page; the switch is on that page.
+        if see("FitTrack", exact=True) and not see("Permit usage access", exact=False) and not see("Allow display over", exact=False):
+            may_tap("FitTrack"); time.sleep(2)
+            shot(f"{tag}-fittrack"); dump(f"{tag} FitTrack")
+        for w in ("Permit usage access", "Allow display over other apps", "Allow usage access"):
+            if see(w, exact=False):
+                tap(w, exact=False); time.sleep(2)
+                break
+        shot(f"{tag}-tapped"); dump(f"{tag} after tapping the switch")
+        log("ops now", ops())
+        open_page()
+        shot(f"{tag}-back-in-app"); dump(f"{tag}, back in FitTrack")
+    o = ops()
+    note("P1-restricted", None, f"installed by {how}: " + str(o))
+
+    if how == "files" and "allow" not in o["SYSTEM_ALERT_WINDOW"].lower():
+        # App info, three dots, Allow restricted settings.
+        sh(f"am start -a android.settings.APPLICATION_DETAILS_SETTINGS -d package:{PKG}"); time.sleep(3)
+        shot("app-info"); dump("App info")
+        if may_tap("More options", wait=3) or may_tap("More", wait=2):
+            time.sleep(1); shot("app-info-menu"); dump("its menu")
+            if may_tap("Allow restricted settings", wait=3):
+                time.sleep(2); shot("restricted-allowed"); dump("after allowing")
+        log("ops now", ops())
+        open_page()
+        for title, tag in (("Usage access", "usage2"), ("Display over other apps", "overlay2")):
+            try:
+                allow(title, tag)
+            except StopIteration:
+                continue
+            if see("FitTrack", exact=True) and not see("Permit usage access", exact=False) and not see("Allow display over", exact=False):
+                may_tap("FitTrack"); time.sleep(2)
+            for w in ("Permit usage access", "Allow display over other apps", "Allow usage access"):
+                if see(w, exact=False):
+                    tap(w, exact=False); time.sleep(2); break
+            shot(f"{tag}-tapped"); dump(f"{tag} after tapping")
+            open_page()
+        log("ops now", ops())
+        note("P1-unlocked", None, "after Allow restricted settings: " + str(ops()))
+
+    # With everything allowed: does the gate come up?
+    for op in ("SYSTEM_ALERT_WINDOW", "GET_USAGE_STATS"):
+        if "allow" not in sh(f"cmd appops get {PKG} {op}").lower():
+            log("allowing by hand", op); sh(f"cmd appops set {PKG} {op} allow")
+    open_page(); shot("all-allowed"); dump("all allowed")
+    d0 = data()
+    log("gate settings", {k: v for k, v in d0["settings"].items() if "gate" in k.lower()}, "schedule", d0["workout"].get("schedule"), sh("date"))
+    log("service:", sh(f"dumpsys activity services {PKG} | grep -E 'ServiceRecord|isForeground|startForegroundCount|createTime' | head"))
+    # A day with a workout: make sure of it by choosing one.
+    home()
+    for a in chosen:
+        home(); time.sleep(6)
+        pk = {"Chrome": "com.android.chrome", "Calendar": "com.google.android.calendar", "Contacts": "com.google.android.contacts", "Messages": "com.google.android.apps.messaging"}[a]
+        t0 = time.time()
+        sh(f"monkey -p {pk} -c android.intent.category.LAUNCHER 1")
+        came = None
+        while time.time() - t0 < 12:
+            if "GateActivity" in front():
+                came = time.time() - t0; break
+            time.sleep(0.2)
+        time.sleep(1.5)
+        shot(f"gate-over-{a}"); dump(f"gate over {a}")
+        note("P1-gate-" + a, came is not None, f"gate over {a}: " + (f"after {came:.1f} s" if came else f"never came, in front: {front()}"))
+        log("blocked launches:", adb("logcat", "-d", "-t", "4000").count("Background activity launch blocked"))
+    print(adb("logcat", "-d", "-t", "3000", "ActivityTaskManager:W", "ActivityManager:W", "*:S")[-4000:], flush=True)
+    crashes("in the gate test")

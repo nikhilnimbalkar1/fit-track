@@ -1,0 +1,378 @@
+"""Helpers for driving FitTrack on an emulator: adb, taps by text, screenshots into the log, dates and app data."""
+import base64, io, json, os, re, subprocess, sys, time
+import xml.etree.ElementTree as ET
+
+PKG = "app.fittrack"
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+SERIAL = os.environ.get("ANDROID_SERIAL", "emulator-5554")
+APKS = {"2.3": "ae46b94", "2.4": "78e6863", "2.5": "5d9370b", "2.5.1": "82d9a1a", "2.5.2": "5adf1f1", "2.6": "0cdc94a"}
+DATA = f"/data/data/{PKG}/files/fittrack.json"
+d = None
+_n = 0
+_results = []
+_t0 = time.time()
+
+
+def log(*a):
+    print(f"[{time.time() - _t0:6.1f}]", *a, flush=True)
+
+
+def adb(*args, timeout=120, check=False, binary=False):
+    r = subprocess.run(["adb", "-s", SERIAL, *args], capture_output=True, timeout=timeout)
+    if check and r.returncode:
+        raise RuntimeError(f"adb {args}: {r.stdout.decode(errors='replace')} {r.stderr.decode(errors='replace')}")
+    return r.stdout if binary else (r.stdout.decode(errors="replace") + r.stderr.decode(errors="replace")).strip()
+
+
+def sh(cmd, timeout=120):
+    return adb("shell", cmd, timeout=timeout)
+
+
+def connect():
+    global d
+    import uiautomator2 as u2
+    d = u2.connect(SERIAL)
+    d.settings["wait_timeout"] = 6
+    return d
+
+
+def start(name):
+    log(f"=== {name} ===")
+    adb("root")
+    time.sleep(3)
+    adb("wait-for-device")
+    log("Android", sh("getprop ro.build.version.release"), "API", sh("getprop ro.build.version.sdk"), sh("getprop ro.build.fingerprint"))
+    sh("settings put global auto_time 0; settings put global auto_time_zone 0")
+    sh("cmd alarm set-timezone Asia/Kolkata || setprop persist.sys.timezone Asia/Kolkata")
+    # The size and density of the phone in question: 1080 by 2340 at 450 dpi, so 384 by 832 dp.
+    sh("wm size 1080x2340; wm density 450")
+    sh("settings put system screen_off_timeout 1800000; svc power stayon true; locksettings set-disabled true")
+    sh("input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard")
+    connect()
+    log("date", sh("date"), "launcher", sh("cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME | tail -1"))
+
+
+# --- screenshots and what's on screen -------------------------------------------------------------------------------
+
+def shot(name, width=540, quality=70):
+    """Takes a screenshot and prints it into the log as base64, to be decoded where the log is read."""
+    global _n
+    from PIL import Image
+    _n += 1
+    raw = adb("exec-out", "screencap", "-p", binary=True)
+    try:
+        im = Image.open(io.BytesIO(raw)).convert("RGB")
+    except Exception as e:
+        log("no screenshot:", e)
+        return
+    im = im.resize((width, int(im.height * width / im.width)))
+    b = io.BytesIO()
+    im.save(b, "JPEG", quality=quality)
+    s = base64.b64encode(b.getvalue()).decode()
+    print(f"@@IMG {_n:03d}-{name}.jpg")
+    for i in range(0, len(s), 3000):
+        print("@@B " + s[i:i + 3000])
+    print("@@END", flush=True)
+
+
+def tree():
+    for _ in range(4):
+        try:
+            return ET.fromstring(d.dump_hierarchy())
+        except Exception as e:
+            err = e
+            time.sleep(1)
+            connect()
+    raise err
+
+
+def bounds(n):
+    m = re.findall(r"-?\d+", n.get("bounds", "[0,0][0,0]"))
+    return tuple(int(x) for x in m[:4])
+
+
+def items(pkg=None):
+    """Everything with text or a description that is on screen, top to bottom."""
+    out = []
+    for n in tree().iter("node"):
+        if pkg and n.get("package") != pkg:
+            continue
+        t, c = n.get("text", ""), n.get("content-desc", "")
+        if t or c:
+            out.append((t, c, bounds(n), n))
+    return out
+
+
+def words(pkg=PKG):
+    seen = []
+    for t, c, b, n in items(pkg):
+        w = t or f"<{c}>"
+        seen.append(w)
+    return seen
+
+
+def dump(title="screen", pkg=None):
+    log(f"-- {title}: " + " | ".join(words(pkg)))
+
+
+def find(text, exact=True, pkg=None):
+    low = text.lower()
+    for t, c, b, n in items(pkg):
+        for w in (t, c):
+            if (w == text) if exact else (low in w.lower()):
+                if b[2] > b[0] and b[3] > b[1]:
+                    return b, n
+    return None
+
+
+def see(text, exact=False, wait=0, pkg=None):
+    end = time.time() + wait
+    while True:
+        if find(text, exact, pkg):
+            return True
+        if time.time() >= end:
+            return False
+        time.sleep(0.4)
+
+
+def click(x, y):
+    sh(f"input tap {int(x)} {int(y)}")
+
+
+def tap(text, exact=True, wait=6, scroll=False, pkg=None, long=False, quiet=False):
+    """Taps the middle of the first thing with this text or description."""
+    end = time.time() + wait
+    swipes = 0
+    while True:
+        f = find(text, exact, pkg)
+        if f:
+            b = f[0]
+            x, y = (b[0] + b[2]) // 2, (b[1] + b[3]) // 2
+            if not quiet:
+                log(f"tap '{text}' at {x},{y}")
+            if long:
+                sh(f"input swipe {x} {y} {x} {y} 900")
+            else:
+                click(x, y)
+            time.sleep(0.9)
+            return True
+        if scroll and swipes < 14:
+            up()
+            swipes += 1
+            end = time.time() + 1.5
+            continue
+        if time.time() >= end:
+            raise RuntimeError(f"'{text}' isn't on screen: " + " | ".join(words()))
+        time.sleep(0.4)
+
+
+def may_tap(text, exact=True, wait=2, **k):
+    try:
+        return tap(text, exact, wait, **k)
+    except RuntimeError:
+        return False
+
+
+def up(px=1100):
+    sh(f"input swipe 540 {1700} 540 {1700 - px} 350")
+    time.sleep(0.7)
+
+
+def down(px=1100):
+    sh(f"input swipe 540 {700} 540 {700 + px} 350")
+    time.sleep(0.7)
+
+
+def top():
+    for _ in range(5):
+        sh("input swipe 540 700 540 2000 150")
+    time.sleep(0.8)
+
+
+def back():
+    sh("input keyevent KEYCODE_BACK")
+    time.sleep(0.9)
+
+
+def home():
+    sh("input keyevent KEYCODE_HOME")
+    time.sleep(1.2)
+
+
+def fields():
+    return [(bounds(n), n) for n in tree().iter("node") if n.get("class") == "android.widget.EditText"]
+
+
+def fill(i, value):
+    """Puts a value into the i-th text field, the way a keyboard's paste would."""
+    e = d(className="android.widget.EditText", instance=i)
+    e.click()
+    time.sleep(0.3)
+    e.set_text(value)
+    time.sleep(0.4)
+
+
+def typed(value):
+    """Types on the keyboard, letter by letter."""
+    sh("input text '" + value.replace(" ", "%s").replace("'", "") + "'")
+    time.sleep(0.5)
+
+
+def keyboard_away():
+    if "mInputShown=true" in sh("dumpsys input_method | grep mInputShown"):
+        back()
+
+
+# --- the app --------------------------------------------------------------------------------------------------------
+
+def apk(version):
+    p = f"/tmp/FitTrack-{version}.apk"
+    if not os.path.exists(p):
+        with open(p, "wb") as f:
+            f.write(subprocess.run(["git", "-C", ROOT, "show", f"{APKS[version]}:dist/FitTrack.apk"], capture_output=True, check=True).stdout)
+    return p
+
+
+def install(version="2.6", clean=False, notify=True):
+    if clean:
+        adb("uninstall", PKG)
+    out = adb("install", "-r", "-t", apk(version), timeout=300)
+    log("install", version, out[-120:])
+    if notify:
+        sh(f"pm grant {PKG} android.permission.POST_NOTIFICATIONS")
+    log("installed:", sh(f"dumpsys package {PKG} | grep -E 'versionName|versionCode' | head -2"))
+
+
+def launch(wait=3.0):
+    """Opens the app the way its icon does."""
+    out = sh(f"am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n {PKG}/.MainActivity")
+    time.sleep(wait)
+    return out
+
+
+def stop():
+    sh(f"am force-stop {PKG}")
+    time.sleep(0.5)
+
+
+def kill():
+    """What Android does when it needs memory: the app goes to the background, its process ends, its task stays."""
+    home()
+    time.sleep(1.5)
+    sh(f"am kill {PKG}")
+    time.sleep(1)
+    alive = sh(f"pidof {PKG}")
+    if alive:
+        log("still alive after am kill, stopping its process", alive)
+        sh(f"kill -9 {alive}")
+        time.sleep(1)
+    log("process now:", sh(f"pidof {PKG}") or "gone")
+
+
+def running():
+    return bool(sh(f"pidof {PKG}"))
+
+
+def data():
+    try:
+        return json.loads(sh(f"cat {DATA}"))
+    except Exception as e:
+        log("no data file:", e)
+        return None
+
+
+def write_data(obj):
+    """Replaces the app's data with this object, or this text, while the app is stopped."""
+    stop()
+    text = obj if isinstance(obj, str) else json.dumps(obj, ensure_ascii=False)
+    with open("/tmp/data.json", "w") as f:
+        f.write(text)
+    adb("push", "/tmp/data.json", "/data/local/tmp/data.json")
+    own = sh(f"stat -c %U:%G /data/data/{PKG}")
+    sh(f"mkdir -p /data/data/{PKG}/files && cp /data/local/tmp/data.json {DATA} && chown -R {own} /data/data/{PKG}/files && chmod 700 /data/data/{PKG}/files && restorecon -R /data/data/{PKG}/files")
+
+
+def setup(name="Test Person", age="30", height="175", weight="82", goal="75", program=None, before_finish=None, shots=False):
+    """Goes through the guided setup by hand."""
+    tap("Let's go", wait=15)
+    if shots: shot("setup-1")
+    fill(0, name); fill(1, age); fill(2, height)
+    keyboard_away()
+    tap("Male"); tap("Next")
+    fill(0, weight); fill(1, goal)
+    keyboard_away()
+    if shots: shot("setup-2")
+    tap("Next")
+    if shots: shot("setup-3")
+    if program: program()
+    tap("Next")
+    if shots: shot("setup-4")
+    if before_finish: before_finish()
+    tap("Next")
+    if shots: shot("setup-5")
+    tap("Next")
+    if shots: shot("setup-6")
+    tap("Skip")
+    if shots: shot("setup-7")
+    tap("Start using FitTrack")
+    time.sleep(2)
+
+
+def tab(name):
+    """One of the four tabs at the bottom: the lowest thing on screen with this name."""
+    best = None
+    for t, c, b, n in items(PKG):
+        if t == name and (best is None or b[1] > best[1]):
+            best = b
+    if not best:
+        raise RuntimeError(f"no tab {name}: " + " | ".join(words()))
+    click((best[0] + best[2]) // 2, (best[1] + best[3]) // 2)
+    time.sleep(1.2)
+
+
+def which_tab():
+    """The tab that is lit: its label is selected."""
+    for n in tree().iter("node"):
+        if n.get("selected") == "true" and n.get("package") == PKG:
+            ws = [x.get("text") for x in n.iter("node") if x.get("text")]
+            for w in ws:
+                if w in ("Today", "Workout", "Food", "Progress") and bounds(n)[1] > 1900:
+                    return w
+    return "?"
+
+
+def set_date(text):
+    """Sets the phone's date and time, given as '2026-12-29 20:00:00' in the phone's own time zone."""
+    m, dd = text[5:7], text[8:10]
+    y, hh, mm, ss = text[:4], text[11:13], text[14:16], text[17:19] or "00"
+    out = sh(f"date {m}{dd}{hh}{mm}{y}.{ss}")
+    time.sleep(1.5)
+    log("date is now", sh("date"))
+
+
+def crashes(when=""):
+    out = adb("logcat", "-d", "-b", "crash")
+    mine = "\n".join(l for l in out.splitlines() if l.strip())
+    if PKG in mine:
+        log(f"!! CRASH in FitTrack {when}")
+        print(mine[-6000:], flush=True)
+        adb("logcat", "-b", "crash", "-c")
+        return True
+    anr = sh("ls /data/anr 2>/dev/null")
+    if anr:
+        log("ANR files:", anr)
+    return False
+
+
+def note(id, ok, text):
+    """One line of the coverage list: passed, failed or just something seen."""
+    word = {True: "PASS", False: "FAIL", None: "SEEN"}[ok]
+    _results.append((id, word, text))
+    log(f"## {id} {word}: {text}")
+
+
+def summary():
+    print("==== RESULTS ====")
+    for r in _results:
+        print(" ".join(r))
+    print("==== END ====", flush=True)

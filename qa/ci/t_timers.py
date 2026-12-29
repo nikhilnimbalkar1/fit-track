@@ -25,7 +25,7 @@ def short_rest():
 
 def rest(where):
     tab("Workout")
-    if see("Start set"): tap("Log without timing")
+    tap("Log without timing", scroll=True)
     time.sleep(0.8)
     end = W()["restEnd"]; log("rest ends in", (end - int(sh("date +%s%3N"))) / 1000 if end else None, notifications())
     shot(f"rest-{where}")
@@ -62,13 +62,13 @@ def plank():
     d = short_rest()
     a = d["workout"]["plans"][0]; a["lifts"] = [l for l in a["lifts"] if l["id"] in ("core_a2", "gs")][::-1]; a["finisher"] = None
     for l in a["lifts"]: l["group"] = None
-    write_data(d); launch(3); tab("Workout"); shot("plank"); dump("a timed move")
+    write_data(d); launch(3); tab("Workout"); shot("plank"); dump("a timed move"); up(700)
     b = next(t for t, c, b, n in items(PKG) if t.startswith("Start ") and t.endswith(" s"))
     tap(b); time.sleep(1); shot("plank-ready"); dump("get ready")
     time.sleep(6); shot("plank-running"); dump("running")
     tap("Done at", exact=False); time.sleep(1); p = W()["progress"]["A"]
     note("E7-early", None, f"stopped early: logged {p['logs'].get('core_a2')}")
-    may_tap("Skip rest", wait=2); time.sleep(0.5)
+    may_tap("Skip rest", wait=2); time.sleep(0.5); up(700)
     b = next(t for t, c, b, n in items(PKG) if t.startswith("Start ") and t.endswith(" s"))
     tap(b); time.sleep(1); home(); secs = int(b.split()[1]); log("left the app during a timed move of", secs, "s;", notifications())
     time.sleep(secs + 7); log("it should be over:", notifications(), ringing()); shot("plank-over-outside"); launch(2.5); shot("plank-after"); p = W()["progress"]["A"]
@@ -83,7 +83,7 @@ def plank():
 
 
 def awake():
-    tab("Workout"); tap("Start set"); time.sleep(1)
+    tab("Workout"); tap("Start set", scroll=True); time.sleep(1)
     w = sh("dumpsys window | grep -iE 'keepScreenOn|mHoldScreen' | head -3").replace("\n", " / ")
     p = sh("dumpsys power | grep -iE 'SCREEN_BRIGHT|WindowManager' | head -3").replace("\n", " / ")
     note("E15-awake", "WindowManager" in p or "app.fittrack" in w, f"while a set is timed, the screen is kept on: {w[:200]} {p[:200]}")
@@ -93,14 +93,14 @@ def awake():
 
 def two():
     """A rest that is still running when the next set is logged: only one alarm may be left."""
-    tab("Workout"); tap("Log without timing"); time.sleep(1); tap("List"); time.sleep(0.8); tap("Done", scroll=True); time.sleep(1)
+    tab("Workout"); tap("Log without timing", scroll=True); time.sleep(1); top(); tap("List"); time.sleep(0.8); tap("Done", scroll=True); time.sleep(1)
     shot("two-rests"); log("restEnd", W()["restEnd"], notifications()); a = sh(f"dumpsys alarm | grep -c 'tag=.*{PKG}'")
     time.sleep(18); note("K4-two", len([x for x in notifications() if "over" in x]) <= 1, f"two sets logged one after the other: alarms {a}, afterwards {notifications()}")
 
 
 def finisher():
     d = short_rest(); a = d["workout"]["plans"][0]; a["lifts"] = a["lifts"][:1]; a["lifts"][0]["sets"] = 1
-    write_data(d); launch(3); tab("Workout"); tap("Log without timing"); time.sleep(1); shot("before-finisher"); dump("before the finisher")
+    write_data(d); launch(3); tab("Workout"); tap("Log without timing", scroll=True); time.sleep(1); shot("before-finisher"); dump("before the finisher")
     may_tap("Start finisher", wait=2); time.sleep(0.8); shot("finisher"); dump("finisher")
     t = next((t for t, c, b, n in items(PKG) if t.endswith("timer")), None); tap(t); time.sleep(1.5); shot("finisher-running"); dump("finisher running"); log(notifications())
     may_tap("More rounds", wait=2); may_tap("More rounds", wait=2); tap("Stop"); time.sleep(0.8); dump("stopped"); log("rounds", W()["progress"]["A"].get("rounds"), notifications())
@@ -112,4 +112,5 @@ def parts():
     set_date(MON + " 18:00:00")
     for id, fn in (("E8app", r_app), ("E8tab", r_tab), ("E8home", r_home), ("E8off", r_off), ("E8closed", r_closed), ("E8killed", r_killed), ("E15", awake), ("K4", two)):
         part(id, fn, start=short_rest)
-    part("E7", plank); part("E8fin", finisher)
+    part("E7", plank)
+    part("E8fin", finisher)

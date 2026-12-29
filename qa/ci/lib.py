@@ -287,9 +287,9 @@ def install(version="2.6", clean=False, notify=True):
     log("installed:", sh(f"dumpsys package {PKG} | grep -E 'versionName|versionCode' | head -2"))
 
 
-def launch(wait=3.0):
-    """Opens the app the way its icon does."""
-    out = sh(f"am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n {PKG}/.MainActivity")
+def launch(wait=3.0, fresh=False):
+    """Opens the app the way its icon does; fresh leaves nothing of an earlier test on top of it, like the voice window."""
+    out = sh(f"am start -W {'--activity-clear-task ' if fresh else ''}-a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n {PKG}/.MainActivity")
     time.sleep(wait)
     return out
 
@@ -439,7 +439,7 @@ def part(id, fn, start=None, launch_wait=2.5, tab_name=None):
     try:
         if start is not None:
             write_data(start() if callable(start) else start)
-            launch(launch_wait)
+            launch(launch_wait, fresh=True)
             if tab_name: tab(tab_name)
         fn()
     except Exception as e:

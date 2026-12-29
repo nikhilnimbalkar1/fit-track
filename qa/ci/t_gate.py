@@ -3,7 +3,7 @@ import re, time
 import lib
 from lib import *
 
-SETTINGS = "com.android.settings"
+SWITCHES = ("Permit usage access", "Permit access to app usage data", "Allow display over other apps", "Allow usage access")
 
 
 def ops():
@@ -55,6 +55,8 @@ def by_files(version="2.6"):
 
 def open_page():
     launch(3)
+    if see("Usage access", exact=True) or see("Status on lock screen", exact=True):
+        return  # the app came back where it was
     tab("Today")
     tap("Open menu"); tap("Settings"); time.sleep(1)
     tap("Hard to ignore", scroll=True)
@@ -150,15 +152,18 @@ def main(how="files"):
         except StopIteration:
             log("no Allow button for", title); continue
         # Usage access opens a list or FitTrack's own page; the switch is on that page.
-        if see("FitTrack", exact=True) and not see("Permit usage access", exact=False) and not see("Allow display over", exact=False):
+        if see("FitTrack", exact=True) and not any(see(w) for w in SWITCHES):
             may_tap("FitTrack"); time.sleep(2)
             shot(f"{tag}-fittrack"); dump(f"{tag} FitTrack")
-        for w in ("Permit usage access", "Allow display over other apps", "Allow usage access"):
+        for w in SWITCHES:
             if see(w, exact=False):
                 tap(w, exact=False); time.sleep(2)
                 break
         shot(f"{tag}-tapped"); dump(f"{tag} after tapping the switch")
         log("ops now", ops())
+        if see("denied access", exact=False):
+            if may_tap("Learn how to allow access", exact=False, wait=1): time.sleep(3); shot(f"{tag}-learn"); log("Learn how leads to", front()); launch(2)
+            may_tap("OK", wait=1); time.sleep(0.8); back(); time.sleep(0.8)
         open_page()
         shot(f"{tag}-back-in-app"); dump(f"{tag}, back in FitTrack")
     o = ops()
@@ -179,9 +184,9 @@ def main(how="files"):
                 allow(title, tag)
             except StopIteration:
                 continue
-            if see("FitTrack", exact=True) and not see("Permit usage access", exact=False) and not see("Allow display over", exact=False):
+            if see("FitTrack", exact=True) and not any(see(w) for w in SWITCHES):
                 may_tap("FitTrack"); time.sleep(2)
-            for w in ("Permit usage access", "Allow display over other apps", "Allow usage access"):
+            for w in SWITCHES:
                 if see(w, exact=False):
                     tap(w, exact=False); time.sleep(2); break
             shot(f"{tag}-tapped"); dump(f"{tag} after tapping")

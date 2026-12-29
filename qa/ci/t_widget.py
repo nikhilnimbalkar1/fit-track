@@ -22,12 +22,24 @@ def placed():
     return got
 
 
+def bare_spot():
+    """A point of the home screen with nothing on it, to hold."""
+    taken = [b for t, c, b, n in items() if (b[3] - b[1]) < 1500 and (t or c)]
+    for y in (1250, 1000, 760, 1450, 560):
+        for x in (150, 540, 930):
+            if not any(b[0] - 30 <= x <= b[2] + 30 and b[1] - 30 <= y <= b[3] + 30 for b in taken):
+                return x, y
+    return 540, 1250
+
+
 def place(label, first=False):
     """Puts one of the widgets on the home screen the way a person does: hold the home screen, Widgets, FitTrack, the widget, Add."""
     before = len(placed())
     for attempt in range(4):
         home()
-        sh("input swipe 540 900 540 900 1500")
+        time.sleep(1)
+        x, y = bare_spot()
+        sh(f"input swipe {x} {y} {x} {y} 1500")
         time.sleep(1.5)
         if see("Widgets", exact=True, wait=2): break
         log("holding the home screen brought no menu, again")
@@ -108,7 +120,7 @@ def main(version="2.6", then="-"):
     launch(2)
     tab("Food")
     fab()
-    fill(0, "Lunch 650")
+    fill(0, "Lunch 650 kcal")
     keyboard_away()
     tap("Log it", scroll=True)
     home()

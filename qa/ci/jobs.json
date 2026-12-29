@@ -1,92 +1,24 @@
 [
- {
-  "name": "tour",
-  "api": 35,
-  "script": "t_tour",
-  "args": ""
- },
- {
-  "name": "today",
-  "api": 35,
-  "script": "t_today",
-  "args": ""
- },
- {
-  "name": "gate from Files, Android 15",
-  "api": 35,
-  "script": "t_gate",
-  "args": "files"
- },
- {
-  "name": "gate from Files, Android 16",
-  "api": 36,
-  "script": "t_gate",
-  "args": "files"
- },
- {
-  "name": "gate from adb, Android 14",
-  "api": 34,
-  "script": "t_gate",
-  "args": "adb"
- },
- {
-  "name": "setup 1",
-  "api": 35,
-  "script": "t_setup",
-  "args": "B1 B2 B3"
- },
- {
-  "name": "setup 2",
-  "api": 35,
-  "script": "t_setup",
-  "args": "B4 B5 B6 B7"
- },
- {
-  "name": "food 1",
-  "api": 35,
-  "script": "t_food",
-  "args": "D1 D2 D3 D4"
- },
- {
-  "name": "food 2",
-  "api": 35,
-  "script": "t_food",
-  "args": "D6 D11 D13 D14 D15"
- },
- {
-  "name": "food 3",
-  "api": 35,
-  "script": "t_food",
-  "args": "D16 D5 D7"
- },
- {
-  "name": "workout ring",
-  "api": 35,
-  "script": "t_workout",
-  "args": "E1 E3"
- },
- {
-  "name": "workout list",
-  "api": 35,
-  "script": "t_workout",
-  "args": "E2 E9"
- },
- {
-  "name": "workout days",
-  "api": 35,
-  "script": "t_workout",
-  "args": "E11 E12 E14"
- },
- {
-  "name": "timers 1",
-  "api": 35,
-  "script": "t_timers",
-  "args": "E8"
- },
- {
-  "name": "timers 2",
-  "api": 35,
-  "script": "t_timers",
-  "args": "E15 K4 E7"
- }
+ {"name": "widget 2.6", "api": 35, "script": "t_widget", "args": "2.6"},
+ {"name": "widget 2.5.2 to 2.6", "api": 35, "script": "t_widget", "args": "2.5.2 2.6"},
+ {"name": "gate from Files, Android 15", "api": 35, "script": "t_gate", "args": "files"},
+ {"name": "gate from Files, Android 16", "api": 36, "script": "t_gate", "args": "files"},
+ {"name": "gate from adb, Android 14", "api": 34, "script": "t_gate", "args": "adb"},
+ {"name": "food 2", "api": 35, "script": "t_food", "args": "D11 D13 D14 D15 D16"},
+ {"name": "workout ring", "api": 35, "script": "t_workout", "args": "E1 E3"},
+ {"name": "workout list", "api": 35, "script": "t_workout", "args": "E2"},
+ {"name": "workout days", "api": 35, "script": "t_workout", "args": "E11"},
+ {"name": "timers 1", "api": 35, "script": "t_timers", "args": "E8"},
+ {"name": "timers 2", "api": 35, "script": "t_timers", "args": "E15 K4"},
+ {"name": "plan 1", "api": 35, "script": "t_plan", "args": "F1 F2a"},
+ {"name": "plan 2", "api": 35, "script": "t_plan", "args": "F2z F5x F5a"},
+ {"name": "plan 3", "api": 35, "script": "t_plan", "args": "F3"},
+ {"name": "plan 4", "api": 35, "script": "t_plan", "args": "F4 F6 F7"},
+ {"name": "plan 5", "api": 35, "script": "t_plan", "args": "F8 F9"},
+ {"name": "activity", "api": 35, "script": "t_more", "args": "G"},
+ {"name": "progress", "api": 35, "script": "t_more", "args": "H"},
+ {"name": "goals", "api": 35, "script": "t_more", "args": "I"},
+ {"name": "settings 1", "api": 35, "script": "t_settings", "args": "J1 J2 J3"},
+ {"name": "settings 2", "api": 35, "script": "t_settings", "args": "J5 J6"},
+ {"name": "settings 3", "api": 35, "script": "t_settings", "args": "J4 J7 J8 J9"}
 ]

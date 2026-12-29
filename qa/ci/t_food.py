@@ -106,6 +106,7 @@ def d6():
     note("D6", see("key", exact=False), "no Gemini key: " + " | ".join(w for w in words() if "key" in w.lower() or "Gemini" in w or "AI" in w))
     tap("Say it"); time.sleep(2); shot("voice"); log("voice:", " | ".join(words(None))[:500]); 
     note("D10", None, "voice button: " + (" | ".join(w for w in words() if "oice" in w) or "opened " + sh("dumpsys activity activities | grep -m1 topResumedActivity").strip()[-60:]))
+    back(); sh("am force-stop com.google.android.googlequicksearchbox; am force-stop com.google.android.tts")
 
 
 def d7():

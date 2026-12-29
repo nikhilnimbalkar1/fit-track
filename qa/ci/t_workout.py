@@ -24,8 +24,8 @@ def big():
     return ws[i:i + 18]
 
 
-def step():
-    """Presses whatever the big button offers, like someone in a hurry; returns what was pressed."""
+def step(again=True):
+    """Presses whatever the big button offers, like someone in a hurry; returns what was pressed. The button can be below the edge of the screen."""
     for w in ("Skip rest", "Log set", "Done", "Mark done", "Log without timing"):
         if find(w):
             tap(w, quiet=True, wait=2); return w
@@ -36,6 +36,9 @@ def step():
         tap("Start set", quiet=True, wait=2); return "Start set"
     if find("Finish workout"):
         return "Finish workout"
+    if again:
+        up(600)
+        return step(False)
     return None
 
 
@@ -103,23 +106,24 @@ def e2():
     note("E2-rest", see("+30 s"), "a rest bar shows at the bottom after the first set: " + " | ".join(words()[-14:]))
     top(); tap("Ring"); time.sleep(1); shot("ring-in-a-rest"); log("ring in a rest:", big())
     tap("List"); time.sleep(0.8); tap("Skip rest", wait=2)
-    tap("Mark set 3 done", scroll=True); time.sleep(1); shot("list-third-first"); note("E5-order", (prog().get("at") or {}).get("gs") == [0, 2], f"set 3 ticked before set 2: {prog().get('at')} {prog().get('sets')}")
+    top(); tap("Mark set 3 done", scroll=True); time.sleep(1); shot("list-third-first"); note("E5-order", (prog().get("at") or {}).get("gs") == [0, 2], f"set 3 ticked before set 2: {prog().get('at')} {prog().get('sets')}")
     may_tap("Skip rest", wait=2)
-    tap("Set 3 done", scroll=True); time.sleep(0.8); note("E5-untick", prog()["sets"].get("gs") == 1, f"unticked again: {prog()['sets']}")
+    top(); tap("Set 3 done", scroll=True); time.sleep(0.8); note("E5-untick", prog()["sets"].get("gs") == 1, f"unticked again: {prog()['sets']}")
     # A done set: tapping its row edits it.
+    top(); tap("Set 1 done", scroll=True) if not find("Set 1 done") else None
     f = find("Set 1 done"); b = f[0]; click(500, (b[1] + b[3]) // 2); time.sleep(0.8); shot("edit-set"); dump("edit a done set")
     for _ in range(3): may_tap("More reps", wait=1, quiet=True)
     may_tap("More kg", wait=1, quiet=True); tap("Save"); time.sleep(0.6)
     note("E5-edit", None, f"edited set: {prog()['logs'].get('gs')}")
     # Set types and an extra set.
-    tap("Set 2", scroll=True); time.sleep(0.8); shot("set-type"); dump("set type")
+    top(); tap("Set 2", scroll=True); time.sleep(0.8); shot("set-type"); dump("set type")
     may_tap("Drop set", wait=2, exact=False); time.sleep(0.8); shot("drop-set"); log("rows:", prog().get("rows"))
-    tap("Set", scroll=True); time.sleep(0.6); log("after + Set:", {k: len(v) for k, v in (prog().get("rows") or {}).items()}, prog().get("extra"))
+    top(); tap("Set", scroll=True); time.sleep(0.6); log("after + Set:", {k: len(v) for k, v in (prog().get("rows") or {}).items()}, prog().get("extra"))
     shot("extra-set")
-    top(); tap("Finish"); time.sleep(1); shot("finish-with-changes"); dump("finish with changes")
+    top(); tap("Finish workout", scroll=True); time.sleep(1); shot("finish-with-changes"); dump("finish with changes")
     note("E10-changes", see("Only today"), "finishing after changes asks: " + " | ".join(words())[:300])
     back(); time.sleep(0.6); note("E10-dismiss", len(W()["sessions"]) == 0, f"dismissing that question finishes nothing: {len(W()['sessions'])} workouts saved")
-    tap("Finish"); time.sleep(0.8); tap("Only today"); time.sleep(1.2); shot("finished-list"); dump("finished from the list")
+    tap("Finish workout", scroll=True); time.sleep(0.8); tap("Only today"); time.sleep(1.2); shot("finished-list"); dump("finished from the list")
     n = len(W()["sessions"]); ok = may_tap("Undo", wait=3); time.sleep(1)
     note("E10-undo", len(W()["sessions"]) == 0 and n == 1, f"Undo after finishing ({ok}): workouts {len(W()['sessions'])}, progress back {prog().get('sets')}, activity {len((data()['days'].get(MON) or {}).get('act', []))}")
 
@@ -133,7 +137,7 @@ def e9():
     f = next((b for t, c, b, n in items(PKG) if b[1] > 1000 and t and "exercise" not in t.lower() and len(t) > 6), None)
     click((f[0] + f[2]) // 2, (f[1] + f[3]) // 2); time.sleep(1.5); shot("swap-exercise"); dump("the exercise to use")
     tap("Use instead of", exact=False); time.sleep(1.5); shot("swapped")
-    note("E9-swap", bool(W()["swaps"]), f"swaps: {W()['swaps']}; plan now: {[l['name'] for l in (W()['plans'] or [{'lifts': []}])[0]['lifts']][:3]}")
+    note("E9-swap", "Flat bench press" not in [l["name"] for l in W()["plans"][0]["lifts"]], f"swaps: {W()['swaps']}; plan now: {[l['name'] for l in (W()['plans'] or [{'lifts': []}])[0]['lifts']][:3]}")
     dump("after the swap")
 
 
@@ -179,12 +183,12 @@ def e11():
     log("after skipping:", big()); shot("skipping")
     d = data(); log("progress", prog())
     write_data(fix.base(MON)); launch(2.5); tab("Workout"); tap("List"); time.sleep(0.6); tap("Done", scroll=True); time.sleep(0.6); may_tap("Skip rest", wait=2); top()
-    tap("Finish"); time.sleep(0.8); shot("finish-early"); dump("finish early"); may_tap("Finish", wait=2) or may_tap("Only today", wait=2); time.sleep(1.5)
+    tap("Finish workout", scroll=True); time.sleep(0.8); shot("finish-early"); dump("finish early"); may_tap("Finish", wait=2) or may_tap("Only today", wait=2); time.sleep(1.5)
     s = W()["sessions"][-1]
     note("E12-short", s["minutes"] < 5, f"a workout of a few seconds with one set is saved as {s['minutes']} minutes, {s['sets']} sets, {data()['days'][MON]['act'][-1]['kcal']} kcal")
     shot("done-early"); tap("Do another workout"); time.sleep(0.8); shot("choose-another"); dump("choose another"); tap("Workout B"); time.sleep(1); shot("second-workout"); dump("second workout")
     note("E11-second", see("Workout B"), "Do another workout, B: " + " | ".join(words()[:10]))
-    tap("Change"); time.sleep(0.8); tap("Workout A"); time.sleep(1); dump("changed back to A"); note("E13", None, "changed back to A after it was finished: " + " | ".join(words()[:12]))
+    tap("Change", exact=False); time.sleep(0.8); tap("Workout A"); time.sleep(1); dump("changed back to A"); note("E13", None, "changed back to A after it was finished: " + " | ".join(words()[:12]))
 
 
 def e12():

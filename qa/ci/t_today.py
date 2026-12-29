@@ -23,7 +23,33 @@ def where(tag):
     return t, fd
 
 
-def main():
+def gone():
+    """Swipes FitTrack away in Recents, and makes sure it's gone."""
+    for _ in range(4):
+        sh("input keyevent KEYCODE_APP_SWITCH"); time.sleep(2.5)
+        sh("input swipe 540 1200 540 60 120"); time.sleep(2)
+        home()
+        if "app.fittrack" not in sh("dumpsys activity recents | grep -E 'Recent #|realActivity'"): log("swiped away"); return True
+    log("still in Recents"); return False
+
+
+def two():
+    """Each tab left open in the evening and opened from its icon the next morning; swiped away; and after a restart."""
+    import fix
+    install("2.6", clean=True)
+    for name in ("Workout", "Today", "Food", "Progress"):
+        set_date("2027-01-10 20:00:00"); d = fix.base("2027-01-10")
+        write_data(d); launch(3, fresh=True); tab(name); where(f"sun-2000-{name}"); home(); set_date("2027-01-11 08:00:00"); launch(3); t, f = where(f"mon-0800-{name}")
+        note(f"P3-{name}", {"Workout": see("Workout A"), "Today": see("MONDAY", exact=False), "Food": "Today / Today / 11" in f, "Progress": True}[name], f"{name} left open on Sunday 20:00, opened from its icon on Monday 08:00: {f} {' | '.join(words()[:9])}")
+    for name in ("Food", "Workout"):
+        set_date("2027-01-10 20:00:00"); write_data(fix.base("2027-01-10")); launch(3, fresh=True); tab(name); home(); ok = gone(); set_date("2027-01-11 08:00:00"); launch(3); t, f = where(f"swiped-{name}"); note("P3-swiped", t == "Today", f"swiped away on {name} ({ok}), opened the next day: tab {t} {f}")
+    # A food logged at 00:30 with the app left open since the evening.
+    set_date("2027-01-10 23:50:00"); write_data(fix.base("2027-01-10")); launch(3, fresh=True); tab("Food"); home(); set_date("2027-01-11 00:30:00"); launch(2); fab(); shot("half-past-midnight"); dump("sheet at 00:30"); fill(0, "Milk 120 kcal"); keyboard_away(); tap("Log it", scroll=True); time.sleep(1); note("P3-midnight-log", None, f"a food logged at 00:30 on Monday goes to {[(k, [x['name'] for x in v['food']]) for k, v in data()['days'].items()]}")
+    crashes("in the date tests")
+
+
+def main(which="one"):
+    if which == "two": return two()
     install("2.6", clean=True)
     set_date("2027-01-05 20:00:00")  # a Tuesday
     launch(5)

@@ -53,14 +53,16 @@ def e1():
     may_tap("Start Goblet squat", wait=2); time.sleep(1); shot("set-1"); log("first set:", big())
     if find("Start set"): tap("Start set"); time.sleep(1)
     time.sleep(3); shot("set-timing"); log("timing:", big())
-    tap("Log set"); time.sleep(0.8); shot("rest"); log("rest:", big())
+    note("E1-button", bool(find("Log set")), f"while a set runs, the Log set button is on the screen without scrolling: {bool(find('Log set'))}; what shows: {' | '.join(big())}")
+    tap("Log set", scroll=True); time.sleep(0.8); shot("rest"); log("rest:", big())
     note("E8-rest", any(w == "REST" for w in words()), "a rest starts after the set: " + " | ".join(big()))
-    r0 = W()["restEnd"]; tap("+30 s"); time.sleep(0.6); r1 = W()["restEnd"]
+    r0 = W()["restEnd"]; tap("+30 s", scroll=True); time.sleep(0.6); r1 = W()["restEnd"]
     note("E8-more", 29000 <= r1 - r0 <= 31000, f"+30 s adds {(r1 - r0) / 1000:.1f} s")
-    tap("Skip rest"); time.sleep(0.6); log("after skipping:", big())
+    tap("Skip rest", scroll=True); time.sleep(0.6); log("after skipping:", big())
     a = prog()
     # A double tap on Log set.
-    tap("Log without timing", quiet=True); time.sleep(0.6); tap("Skip rest"); time.sleep(0.6)
+    tap("Log without timing", quiet=True, scroll=True); time.sleep(0.6); tap("Skip rest", scroll=True); time.sleep(0.6)
+    if not find("Log without timing"): up(600)
     n0 = prog()["sets"].get("gs")
     f = find("Log without timing")
     if f:

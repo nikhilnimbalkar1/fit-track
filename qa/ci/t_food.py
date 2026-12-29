@@ -163,7 +163,7 @@ def d14():
     tap("My breakfast", exact=False); time.sleep(1); note("D14-remove", not data()["meals"], f"removed in edit mode: {data()['meals']}")
     may_tap("Undo", wait=3); time.sleep(1); note("D14-undo", len(data()["meals"]) == 1, f"Undo brings it back: {[m['name'] for m in data()['meals']]}")
     may_tap("Done", wait=2)
-    tap("Save Breakfast as a meal", scroll=True); time.sleep(0.6); shot("save-meal"); dump("Save as a meal")
+    tap("Save Lunch as a meal", scroll=True); time.sleep(0.6); shot("save-meal"); dump("Save as a meal")
     fill(0, "Naashta"); keyboard_away(); tap("Save"); time.sleep(1)
     note("D14-save", any(m["name"] == "Naashta" for m in data()["meals"]), f"saved meals: {[(m['name'], len(m['parts'])) for m in data()['meals']]}")
 
@@ -181,7 +181,7 @@ def d15():
     d = fix.base(T)
     d["regulars"] = [{"id": i, "name": n, "kcal": k} for i, (n, k) in enumerate([("A very long name of a favourite food that never seems to end at all", 1234), ("Tea", 5), ("X", 99999), ("Idli", 58), ("Dosa", 170), ("Vada", 97)])]
     write_data(d); launch(2.5); tab("Food"); shot("favourites-long"); dump("long favourites")
-    tap("X", exact=False); time.sleep(1); top(); shot("huge-kcal"); dump("99,999 kcal")
+    up(500); shot("favourites-long-2"); tap("X", exact=True); time.sleep(1); top(); shot("huge-kcal"); dump("99,999 kcal")
 
 
 def parts():

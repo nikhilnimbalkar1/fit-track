@@ -185,6 +185,7 @@ def tap(text, exact=True, wait=6, scroll=False, pkg=None, long=False, quiet=Fals
     """Taps the middle of the first thing with this text or description."""
     end = time.time() + wait
     swipes = 0
+    passed = []
     while True:
         f = find(text, exact, pkg)
         if f:
@@ -199,13 +200,18 @@ def tap(text, exact=True, wait=6, scroll=False, pkg=None, long=False, quiet=Fals
             time.sleep(0.9)
             return True
         if scroll and swipes < 14:
-            up()
+            ws = words()
+            if passed[-1:] == [ws]:
+                swipes = 14; continue  # the end of the page
+            passed.append(ws)
+            up(900)
             swipes += 1
             end = time.time() + 1.5
             continue
         if time.time() >= end:
             calm()
             if find(text, exact, pkg): continue
+            if passed: log(f"looked for '{text}' through:", " || ".join(dict.fromkeys(w for ws in passed for w in ws))[:1800])
             raise RuntimeError(f"'{text}' isn't on screen: " + " | ".join(words()))
         time.sleep(0.4)
 

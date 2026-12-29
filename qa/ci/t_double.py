@@ -34,7 +34,7 @@ def activity():
 
 
 def meal():
-    d = fix.month(T, 3, with_today=True); write_data(d); launch(2.5, fresh=True); tab("Food"); tap("Save as a meal", scroll=True, exact=False); time.sleep(0.8); twice("Save"); m = [x["name"] for x in data()["meals"]]; note("X-meal", len(m) == 2, f"Save a meal, Save tapped twice (one was there before): {m}")
+    d = fix.month(T, 3, with_today=True); f = next(x for x in d["days"][T]["food"] if x["meal"] == "lunch"); d["days"][T]["food"].append(dict(f, id=f["id"] + 5, name="Curd", kcal=60)); write_data(d); launch(2.5, fresh=True); tab("Food"); tap("Save Lunch as a meal", scroll=True); time.sleep(0.8); twice("Save"); m = [x["name"] for x in data()["meals"]]; note("X-meal", len(m) == 2, f"Save a meal, Save tapped twice (one was there before): {m}")
 
 
 def workout():

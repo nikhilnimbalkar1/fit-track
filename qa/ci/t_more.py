@@ -83,27 +83,61 @@ def h2():
 def h3():
     """Each lift's page checked against the sessions in the file."""
     ses = data()["workout"]["sessions"]; tab("Progress"); tap("Strength"); time.sleep(1); shot("strength"); dump("Strength")
-    tap("Last week"); time.sleep(0.8); shot("strength-last-week"); dump("muscles, last week"); note("H3-week", not see("No muscles", exact=False), "last week's muscles: " + " | ".join(words())[90:560])
-    for _ in range(5):
-        if see("Goblet squat", exact=True): break
-        up(600)
-    up(300); b = find("Goblet squat")[0]; y = (b[1] + b[3]) // 2; done = []; shot("strength-lifts")
+    for _ in range(9):
+        b = find("Goblet squat")
+        if b and (b[0][1] + b[0][3]) // 2 < 620: break
+        up(600 if not b else max(120, min(600, (b[0][1] + b[0][3]) // 2 - 420)))
+        time.sleep(0.6)
+    b = find("Goblet squat")[0]; y = (b[1] + b[3]) // 2; done = []; shot("strength-lifts")
     for _ in range(14):
         new = [(t, b) for t, c, b, n in items(PKG) if t and abs((b[1] + b[3]) // 2 - y) < 40 and t not in done and b[0] > 40 and b[2] < 1040]
         for t, b in new:
             done.append(t); click((b[0] + b[2]) // 2, y); time.sleep(0.9); ws = words()
             mine = [x for s in ses for l in s["lifts"] if l["name"] == t for x in l["sets"]]
             rm = max([x["kg"] * (1 + x["reps"] / 30) for x in mine] or [0]); big = max(mine, key=lambda x: (x["kg"], x["reps"])) if mine else None
-            i = next((k for k, w in enumerate(ws) if w == t), 0)
-            note("H3", None, f"{t}: by hand best {big and (big['kg'], big['reps'])}, 1-rep max {rm:.1f}; the page: " + " | ".join(w for w in ws[i + 1:] if any(q in w for q in ("kg", "max", "best", "×", "sec", ":", "last", "first", "reps")))[:260])
-            if not rm: shot("strength-" + t.lower().replace(" ", "-")[:20])
+            most = max([x["reps"] for x in mine] or [0]); i = next((k for k, w in enumerate(ws) if w in ("best set", "best")), 0)
+            note("H3", None, f"{t}: by hand best {big and (big['kg'], big['reps'])}, most reps {most}, 1-rep max {rm:.1f}; the page: " + " | ".join(ws[max(0, i - 9): i + 4])[:260])
+            if len(done) in (1, 7): shot("strength-lift")
         if not new: break
-        swipe_left(y, 500)
+        swipe_left(y); time.sleep(0.8)
     log("lifts seen", done)
-    for _ in range(8):
-        if see("Personal bests"): break
-        up(700)
-    up(700); shot("personal-bests"); dump("Personal bests"); up(); shot("strength-end"); dump("Strength, end")
+    for _ in range(4): up(900)
+    shot("personal-bests"); dump("Personal bests")
+
+
+PARTS = {"Chest": ["chest"], "Shoulders": ["shoulders"], "Biceps": ["biceps"], "Forearms": ["forearms"], "Abs": ["abdominals"], "Quads": ["quadriceps", "adductors", "abductors"], "Traps": ["traps", "neck"],
+         "Back": ["lats", "middle back"], "Triceps": ["triceps"], "Lower back": ["lower back"], "Glutes": ["glutes"], "Hamstrings": ["hamstrings"], "Calves": ["calves"]}
+
+
+def muscles():
+    """Progress, Strength, Muscles: right after a start, then after the exercise list was opened once."""
+    import json
+    lib = {e["id"]: e for e in json.load(open("app/src/main/assets/exercises.json", encoding="utf-8"))}
+    d = data()["workout"]; link = {l["id"]: l.get("ex") for p in d["plans"] for l in p["lifts"]}; hand = dict.fromkeys(PARTS, 0.0)
+    for s in d["sessions"]:
+        if fix.add(T, -7) <= s["day"] < T:
+            for l in s["lifts"]:
+                e = lib.get(link.get(l["id"])); n = len(l["sets"])
+                if not e: continue
+                main = {k for k, v in PARTS.items() if set(v) & set(e["pm"])}; helps = {k for k, v in PARTS.items() if set(v) & set(e.get("sm") or [])} - main
+                for k in main: hand[k] += n
+                for k in helps: hand[k] += n / 2
+
+    def read():
+        tab("Progress"); tap("Strength"); time.sleep(1); tap("Last week"); time.sleep(1); shot("muscles"); got = {}; down = next((c for t, c, b, n in items(PKG) if c and ("orked" in c)), "")
+        for _ in range(3):
+            ws = words()
+            for i, w in enumerate(ws[:-1]):
+                if w in PARTS: got.setdefault(w, ws[i + 1])
+            up(400); time.sleep(0.5)
+        return down, got
+    log("by hand", hand)
+    a, g = read(); note("H3-muscles", any(v not in ("0", "") for v in g.values()), f"FitTrack just started, last week's muscles: {a}; {g}; by hand {hand}")
+    menu("Plan"); tap("Workout A", scroll=True, exact=False); time.sleep(1); tap("Add", scroll=True, exact=False); time.sleep(2.5); shot("muscles-list-opened"); log("the exercise list:", " | ".join(words())[:200]); home(); launch(2, fresh=False)
+    for _ in range(4):
+        if which_tab() != "?": break
+        back(); time.sleep(0.8)
+    a, g = read(); same = all(abs(float(g.get(k, "0").replace("½", ".5")) - v) < 0.6 for k, v in hand.items()); note("H3-muscles-2", same, f"after the exercise list was opened once: {a}; {g}; by hand {hand}")
 
 
 def h4():
@@ -165,6 +199,6 @@ def parts():
     install("2.6", clean=True)
     set_date(T + " 09:30:00")
     b = lambda: fix.base(T); m = lambda: fix.month(T)
-    for id, fn, st in (("G1", g1, b), ("G2", g2, b), ("G3", g3, None), ("H1", h1, b), ("H2", h2, None), ("H3", h3, m), ("H4", h4, m), ("H5", h5, m), ("I1", i1, b), ("I2", i2, b), ("I3a", i3, None), ("I3s", streak, None), ("I4", i4, b)):
+    for id, fn, st in (("G1", g1, b), ("G2", g2, b), ("G3", g3, None), ("H1", h1, b), ("H2", h2, None), ("H3", h3, m), ("H3m", muscles, m), ("H4", h4, m), ("H5", h5, m), ("I1", i1, b), ("I2", i2, b), ("I3a", i3, None), ("I3s", streak, None), ("I4", i4, b)):
         part(id, fn, start=st)
         rotate(False)

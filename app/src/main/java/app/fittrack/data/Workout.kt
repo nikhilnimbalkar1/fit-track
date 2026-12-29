@@ -424,6 +424,10 @@ fun trained(p: Progress, now: Long): Long {
 fun rememberPlan(w: WorkoutState, letter: String, today: String, now: Long = System.currentTimeMillis()): WorkoutState =
     withProgress(w, letter, today, now) { if (it.base != null) it else it.copy(base = planOf(w, letter)?.lifts) }
 
+/** [w] ready for an exercise to be added, swapped or taken out in the workout under way: finishing it asks whether that stays. */
+fun forToday(w: WorkoutState, letter: String?, today: String): WorkoutState =
+    if (letter != null && letter == todayLetter(w, today)) rememberPlan(w, letter, today) else w
+
 /** Seconds since the set was started; null if it wasn't, or if it ran so long it was clearly forgotten. */
 fun setSeconds(w: WorkoutState, now: Long): Int? = w.setStart?.let { ((now - it) / 1000).toInt() }?.takeIf { it in 1..900 }
 

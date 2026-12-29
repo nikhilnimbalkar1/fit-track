@@ -1,5 +1,6 @@
 package app.fittrack.ui
 
+import app.fittrack.data.Ranges
 import androidx.compose.material3.ButtonDefaults
 import app.fittrack.system.Sounds
 import androidx.compose.foundation.BorderStroke
@@ -79,7 +80,6 @@ import app.fittrack.data.Lift
 import app.fittrack.data.Phase
 import app.fittrack.data.Progress
 import app.fittrack.data.Session
-import app.fittrack.data.SetLog
 import app.fittrack.data.Warm
 import app.fittrack.data.WorkoutPlan
 import app.fittrack.data.kg1
@@ -265,11 +265,15 @@ fun RestCard(next: String?, onChoose: () -> Unit) {
 }
 
 @Composable
-fun DoneCard(name: String?, s: Session?, next: String?, onChoose: () -> Unit) {
+fun DoneCard(name: String?, s: Session?, next: String?, onChoose: () -> Unit, onOpen: (Long) -> Unit) {
     val on = MaterialTheme.colorScheme.onPrimaryContainer
     FitCard(color = MaterialTheme.colorScheme.primaryContainer) {
         Column(Modifier.fillMaxWidth()) {
-            Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = on, modifier = Modifier.size(40.dp))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = on, modifier = Modifier.size(40.dp))
+                Spacer(Modifier.weight(1f))
+                if (s != null) TextButton(onClick = { onOpen(s.t) }, colors = ButtonDefaults.textButtonColors(contentColor = on), modifier = Modifier.heightIn(min = 48.dp)) { Text("Edit") }
+            }
             Text(if (name != null) "$name done" else "Done for today", style = MaterialTheme.typography.headlineMedium, color = on, modifier = Modifier.padding(top = 8.dp))
             if (s != null) Stats(sessionStats(s), Modifier.padding(top = 12.dp), color = on, soft = on)
             if (next != null) Text("Next: $next", style = MaterialTheme.typography.bodyLarge, color = on, modifier = Modifier.padding(top = 12.dp))
@@ -344,7 +348,7 @@ fun ExerciseSheet(
                     }
                 }
             }
-            BigStepper(if (lift.kg > 0) "Weight (kg)" else "Added weight (kg)", kg1(lift.kg), { onKg(lift.kg - step) }, { onKg(lift.kg + step) }, minusEnabled = lift.kg > 0)
+            BigStepper(if (lift.kg > 0) "Weight (kg)" else "Added weight (kg)", kg1(lift.kg), { onKg(lift.kg - step) }, { onKg(lift.kg + step) }, minusEnabled = lift.kg > 0, typed = Typed(Ranges.LOAD, "kg", set = onKg))
             if (lift.load != null) Text("Deload week: use about ${kg1(lift.load)} kg", style = MaterialTheme.typography.bodyMedium, color = c.tertiary, fontWeight = FontWeight.SemiBold)
             if (lift.tip.isNotEmpty()) Text(lift.tip, style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant)
             Group {
@@ -352,7 +356,7 @@ fun ExerciseSheet(
                 if (onUnswap != null) row { ListRow(it, "Put the plan's exercise back", null, icon = Icons.Filled.SwapHoriz, onClick = onUnswap) }
                 else if (onSwap != null) row { ListRow(it, "Swap for another exercise", null, icon = Icons.Filled.SwapHoriz, onClick = onSwap) }
                 row { ListRow(it, if (skipped) "Unskip" else "Skip today", null, icon = Icons.Filled.SkipNext, onClick = onSkip) }
-                row { ListRow(it, "Remove from this workout", null, icon = Icons.Filled.Delete, onClick = onDelete) }
+                row { ListRow(it, "Remove from today", null, icon = Icons.Filled.Delete, onClick = onDelete) }
             }
         }
     }

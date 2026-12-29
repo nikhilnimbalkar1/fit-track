@@ -383,7 +383,7 @@ fun ScreenScaffold(
 /** A calendar to jump to any day up to [today]. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DayPickerDialog(selected: String, today: String, onDismiss: () -> Unit, onPick: (String) -> Unit) {
+fun DayPickerDialog(selected: String, today: String, onDismiss: () -> Unit, action: String = "Open", onPick: (String) -> Unit) {
     fun ms(day: String) = LocalDate.parse(day).toEpochDay() * DAY_MS
     val state = rememberDatePickerState(
         initialSelectedDateMillis = ms(selected), yearRange = 2000..LocalDate.parse(today).year,
@@ -393,7 +393,7 @@ fun DayPickerDialog(selected: String, today: String, onDismiss: () -> Unit, onPi
     )
     DatePickerDialog(
         onDismissRequest = onDismiss,
-        confirmButton = { TextButton(enabled = state.selectedDateMillis != null, onClick = { state.selectedDateMillis?.let { onPick(LocalDate.ofEpochDay(it / DAY_MS).toString()) } }) { Text("Open") } },
+        confirmButton = { TextButton(enabled = state.selectedDateMillis != null, onClick = { state.selectedDateMillis?.let { onPick(LocalDate.ofEpochDay(it / DAY_MS).toString()) } }) { Text(action) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     ) { DatePicker(state, showModeToggle = false, title = null, modifier = Modifier.verticalScroll(rememberScrollState())) }
 }

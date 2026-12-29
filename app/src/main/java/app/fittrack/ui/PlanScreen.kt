@@ -129,7 +129,7 @@ fun PlanBadge(id: String, selected: Boolean = false) {
 /** "plan": the person's workouts and which days they're done on. "plan/<id>": one workout's editor. "plan/<id>/<lift>": the sets of one of its exercises. */
 @Composable
 fun PlanScreen(d: AppData, snack: SnackbarHostState, id: String?, lift: String? = null) = Domain(Tab.Workout) {
-    if (id != null && lift != null) LiftEditor(d, id, lift) else PlanScreenIn(d, snack, id)
+    if (id != null && lift != null) LiftEditor(d, snack, id, lift) else PlanScreenIn(d, snack, id)
 }
 
 /** PlanScreen in its part's colour; [Domain] above sets it. */

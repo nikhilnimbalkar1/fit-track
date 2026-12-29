@@ -1,66 +1,86 @@
 package app.fittrack.ui
 
-import app.fittrack.data.kg1
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.KeyboardActions
-import kotlinx.serialization.encodeToString
-import app.fittrack.data.STORE_JSON
-import androidx.compose.runtime.saveable.Saver
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.runtime.remember
 import android.os.SystemClock
-import androidx.compose.ui.unit.sp
-import app.fittrack.system.Sounds
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Remove
-import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.LocalContentColor
-import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.fittrack.data.STORE_JSON
+import app.fittrack.data.kg1
+import app.fittrack.system.Sounds
+import kotlinx.coroutines.delay
+import kotlinx.serialization.encodeToString
 
 @Composable
 fun SectionTitle(text: String, modifier: Modifier = Modifier, action: (@Composable () -> Unit)? = null) {
@@ -79,28 +99,123 @@ fun DayNav(label: String, canBack: Boolean, canForward: Boolean, onBack: () -> U
     }
 }
 
-/** Minus, value, plus: 48 dp buttons so they're easy to hit mid-workout. */
+/** Minus, value, plus: 48 dp buttons so they're easy to hit mid-workout. With [typed] a tap on the value types it. */
 @Composable
-fun Stepper(value: String, onMinus: () -> Unit, onPlus: () -> Unit, what: String, minusEnabled: Boolean = true) {
+fun Stepper(value: String, onMinus: () -> Unit, onPlus: () -> Unit, what: String, minusEnabled: Boolean = true, plusEnabled: Boolean = true, typed: Typed? = null) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        FilledTonalIconButton(onClick = { Sounds.click(); onMinus() }, enabled = minusEnabled, modifier = Modifier.size(48.dp)) { Icon(Icons.Filled.Remove, contentDescription = "Less $what") }
-        Text(value, modifier = Modifier.widthIn(min = 72.dp), textAlign = TextAlign.Center, style = MaterialTheme.typography.titleLarge, maxLines = 1)
-        FilledTonalIconButton(onClick = { Sounds.click(); onPlus() }, modifier = Modifier.size(48.dp)) { Icon(Icons.Filled.Add, contentDescription = "More $what") }
+        StepButton(Icons.Filled.Remove, "Less $what", onMinus, Modifier.size(48.dp), minusEnabled)
+        StepValue(value, what, typed, MaterialTheme.typography.titleLarge, Modifier.widthIn(min = 72.dp))
+        StepButton(Icons.Filled.Add, "More $what", onPlus, Modifier.size(48.dp), plusEnabled)
     }
 }
 
 /** A label (with the target under it, such as "8–12"), then a big value between big round buttons: for reps and kg during a set. */
 @Composable
-fun BigStepper(label: String, value: String, onMinus: () -> Unit, onPlus: () -> Unit, modifier: Modifier = Modifier, minusEnabled: Boolean = true, hint: String? = null) {
+fun BigStepper(
+    label: String, value: String, onMinus: () -> Unit, onPlus: () -> Unit, modifier: Modifier = Modifier,
+    minusEnabled: Boolean = true, hint: String? = null, typed: Typed? = null,
+) {
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text(label.uppercase(), style = MaterialTheme.typography.titleSmall, color = LocalContentColor.current.copy(alpha = 0.8f))
+            Tight(1.3f) { Text(label.uppercase(), style = MaterialTheme.typography.titleSmall, color = LocalContentColor.current.copy(alpha = 0.8f), maxLines = 2, overflow = TextOverflow.Ellipsis) }
             if (!hint.isNullOrEmpty()) Text(hint, style = MaterialTheme.typography.bodyMedium, color = LocalContentColor.current.copy(alpha = 0.8f), maxLines = 1)
         }
-        FilledTonalIconButton(onClick = { Sounds.click(); onMinus() }, enabled = minusEnabled, modifier = Modifier.size(56.dp)) { Icon(Icons.Filled.Remove, contentDescription = "Less ${label.lowercase()}", modifier = Modifier.size(28.dp)) }
-        Text(value, modifier = Modifier.widthIn(min = 88.dp), textAlign = TextAlign.Center, style = MaterialTheme.typography.displaySmall.copy(fontSize = 32.sp, lineHeight = 40.sp), maxLines = 1)
-        FilledTonalIconButton(onClick = { Sounds.click(); onPlus() }, modifier = Modifier.size(56.dp)) { Icon(Icons.Filled.Add, contentDescription = "More ${label.lowercase()}", modifier = Modifier.size(28.dp)) }
+        StepButton(Icons.Filled.Remove, "Less ${label.lowercase()}", onMinus, Modifier.size(56.dp), minusEnabled, big = true)
+        StepValue(value, label.lowercase(), typed, MaterialTheme.typography.displaySmall.copy(fontSize = 32.sp, lineHeight = 40.sp), Modifier.widthIn(min = 88.dp))
+        StepButton(Icons.Filled.Add, "More ${label.lowercase()}", onPlus, Modifier.size(56.dp), big = true)
     }
+}
+
+/** How long a button is held before it starts to repeat, and the longest and shortest wait between two steps. */
+private const val HOLD_MS = 400L
+private const val STEP_SLOW_MS = 160L
+private const val STEP_FAST_MS = 50L
+
+/** A round button that steps once on a tap, and goes on stepping, faster and faster, while it's held. */
+@Composable
+fun StepButton(icon: ImageVector, says: String, onStep: () -> Unit, modifier: Modifier, enabled: Boolean = true, big: Boolean = false, plain: Boolean = false) {
+    val step by rememberUpdatedState(onStep)
+    val can by rememberUpdatedState(enabled)
+    val source = remember { MutableInteractionSource() }
+    val held by source.collectIsPressedAsState()
+    // Letting go after a hold isn't one more tap.
+    var repeated by remember { mutableStateOf(false) }
+    LaunchedEffect(held) {
+        if (!held) {
+            delay(STEP_FAST_MS)
+            repeated = false
+            return@LaunchedEffect
+        }
+        delay(HOLD_MS)
+        var wait = STEP_SLOW_MS
+        while (can) {
+            repeated = true
+            step()
+            delay(wait)
+            wait = (wait * 9 / 10).coerceAtLeast(STEP_FAST_MS)
+        }
+    }
+    val tap = { if (repeated) repeated = false else { Sounds.click(); onStep() } }
+    val content: @Composable () -> Unit = { Icon(icon, contentDescription = says, modifier = if (big) Modifier.size(28.dp) else Modifier) }
+    if (plain) IconButton(tap, modifier, enabled, interactionSource = source, content = content)
+    else FilledTonalIconButton(tap, modifier, enabled, interactionSource = source, content = content)
+}
+
+/** How a stepper's number is typed in: what it can be, and where it goes. */
+class Typed(val range: ClosedFloatingPointRange<Double>, val unit: String = "", val whole: Boolean = false, val set: (Double) -> Unit)
+
+/** A stepper's number. With [typed] it's underlined, and a tap opens a box to type another one. */
+@Composable
+fun StepValue(value: String, what: String, typed: Typed?, style: TextStyle, modifier: Modifier = Modifier) {
+    var typing by rememberSaveable { mutableStateOf(false) }
+    val line = LocalContentColor.current.copy(alpha = 0.35f)
+    Box(
+        modifier.then(if (typed != null) Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = "Type the $what", role = Role.Button) { typing = true } else Modifier)
+            .heightIn(min = 44.dp).padding(horizontal = 4.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Tight(1.3f) {
+            Text(
+                value, style = style, textAlign = TextAlign.Center, maxLines = 1, softWrap = false,
+                modifier = if (typed == null) Modifier else Modifier.drawBehind {
+                    val y = size.height - 1.dp.toPx()
+                    drawLine(line, Offset(0f, y), Offset(size.width, y), 1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx())))
+                },
+            )
+        }
+    }
+    if (typing && typed != null) TypeDialog(what, value, typed) { typing = false }
+}
+
+/** Types a number, with the old one selected so the first key replaces it. */
+@Composable
+private fun TypeDialog(what: String, start: String, typed: Typed, onDismiss: () -> Unit) {
+    var text by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue(start, TextRange(0, start.length))) }
+    var tried by rememberSaveable { mutableStateOf(false) }
+    val focus = remember { FocusRequester() }
+    val save = {
+        if (inRange(text.text, typed.range)) {
+            onDismiss()
+            typed.set(text.text.toDouble())
+        } else tried = true
+    }
+    val wrong = tried && !inRange(text.text, typed.range)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(what.replaceFirstChar { it.uppercase() }) },
+        text = {
+            OutlinedTextField(
+                text, { v -> text = v.copy(text = if (typed.whole) digits(v.text, 4) else decimal(v.text, 6)) }, singleLine = true, isError = wrong,
+                supportingText = if (wrong) ({ Text(rangeText(typed.range, typed.unit)) }) else null,
+                keyboardOptions = KeyboardOptions(keyboardType = if (typed.whole) KeyboardType.Number else KeyboardType.Decimal, imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { save() }),
+                modifier = Modifier.fillMaxWidth().focusRequester(focus).semantics { contentDescription = what },
+            )
+        },
+        confirmButton = { TextButton(onClick = save) { Text("OK") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
 }
 
 /** A full-width, tall pill: the one main action of a card or page. */
@@ -143,14 +258,16 @@ fun KeyValue(key: String, value: String) {
 fun digits(s: String, max: Int = 4) = s.filter { it.isDigit() }.take(max)
 fun decimal(s: String, max: Int = 6) = s.replace(',', '.').filter { it.isDigit() || it == '.' }.take(max)
 
-/** Lets one tap through and ignores the next for a moment, so a quick double tap doesn't log twice. */
+/** Lets one tap through and ignores the next on the same thing for a moment, so a quick double tap doesn't log twice. */
 class Taps {
     private var last = 0L
+    private var on: Any? = null
 
-    operator fun invoke(run: () -> Unit) {
+    operator fun invoke(what: Any = Unit, run: () -> Unit) {
         val now = SystemClock.uptimeMillis()
-        if (last > 0 && now - last < GAP_MS) return
+        if (what == on && now - last < GAP_MS) return
         last = now
+        on = what
         run()
     }
 

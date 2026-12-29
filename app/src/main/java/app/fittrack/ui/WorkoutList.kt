@@ -1,5 +1,8 @@
 package app.fittrack.ui
 
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import app.fittrack.data.Ranges
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -57,7 +60,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
@@ -134,14 +136,14 @@ private fun shortText(lift: Lift, k: Int, s: SetLog) = when {
 
 /** Minus, value and plus in one pill, narrow enough for kg and reps to sit side by side. */
 @Composable
-private fun PillStepper(label: String, value: String, onMinus: () -> Unit, onPlus: () -> Unit, modifier: Modifier = Modifier, minusEnabled: Boolean = true) {
+private fun PillStepper(label: String, value: String, onMinus: () -> Unit, onPlus: () -> Unit, modifier: Modifier = Modifier, minusEnabled: Boolean = true, typed: Typed? = null) {
     val c = MaterialTheme.colorScheme
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Text(label, style = MaterialTheme.typography.labelLarge, color = c.onSurfaceVariant)
         Row(Modifier.padding(top = 6.dp).fillMaxWidth().height(60.dp).clip(CircleShape).background(c.surfaceContainerHighest), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { Sounds.click(); onMinus() }, enabled = minusEnabled, modifier = Modifier.size(50.dp, 60.dp)) { Icon(Icons.Filled.Remove, contentDescription = "Less ${label.lowercase()}") }
-            Text(value, style = MaterialTheme.typography.displaySmall.copy(fontSize = 24.sp, lineHeight = 30.sp), textAlign = TextAlign.Center, maxLines = 1, softWrap = false, modifier = Modifier.weight(1f))
-            IconButton(onClick = { Sounds.click(); onPlus() }, modifier = Modifier.size(50.dp, 60.dp)) { Icon(Icons.Filled.Add, contentDescription = "More ${label.lowercase()}") }
+            StepButton(Icons.Filled.Remove, "Less ${label.lowercase()}", onMinus, Modifier.size(46.dp, 60.dp), minusEnabled, plain = true)
+            StepValue(value, label.lowercase(), typed, MaterialTheme.typography.displaySmall.copy(fontSize = 24.sp, lineHeight = 30.sp), Modifier.weight(1f))
+            StepButton(Icons.Filled.Add, "More ${label.lowercase()}", onPlus, Modifier.size(46.dp, 60.dp), plain = true)
         }
     }
 }
@@ -152,7 +154,7 @@ private fun PillStepper(label: String, value: String, onMinus: () -> Unit, onPlu
  */
 @Composable
 fun SetListCard(
-    w: WorkoutState, letter: String, lift: Lift, p: Progress, anims: Map<String, Anim>, current: Int?, open: Boolean, draft: SetLog?, stopwatch: Boolean,
+    w: WorkoutState, letter: String, lift: Lift, p: Progress, anims: Map<String, Anim>, current: Int?, open: Boolean, draft: SetLog?, stopwatch: Boolean, into: BringIntoViewRequester,
     onDraft: (SetLog) -> Unit, onOpen: () -> Unit, onFold: () -> Unit, onMore: () -> Unit, onChoose: (Int) -> Unit, onTick: (Int, SetLog) -> Unit,
     onUntick: (Int) -> Unit, onEdit: (Int) -> Unit, onType: (Int) -> Unit, onAdd: () -> Unit,
     onStartTimed: (Int, Int) -> Unit, onStartSet: (Int) -> Unit, onStopTimer: () -> Unit,
@@ -182,7 +184,7 @@ fun SetListCard(
         if (open) Column(Modifier.padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             for (k in 1..lift.sets) {
                 if (k == current && draft != null) CurrentSet(
-                    w, lift, k, draft, stopwatch, onDraft, onType = { onType(k) }, onDone = { onTick(k, it) },
+                    w, lift, k, draft, stopwatch, Modifier.bringIntoViewRequester(into), onDraft, onType = { onType(k) }, onDone = { onTick(k, it) },
                     onStartTimed = { onStartTimed(k, it) }, onStartSet = { onStartSet(k) }, onStopTimer = onStopTimer,
                 ) else {
                     val on = setIsDone(p, lift.id, k)
@@ -233,14 +235,14 @@ private fun Tick(on: Boolean, title: String, onClick: () -> Unit) {
 /** The set to do now: last time's numbers, kg and reps to change, and one big button. Timed moves count down here. */
 @Composable
 private fun CurrentSet(
-    w: WorkoutState, lift: Lift, k: Int, draft: SetLog, stopwatch: Boolean, onDraft: (SetLog) -> Unit, onType: () -> Unit, onDone: (SetLog) -> Unit,
+    w: WorkoutState, lift: Lift, k: Int, draft: SetLog, stopwatch: Boolean, modifier: Modifier, onDraft: (SetLog) -> Unit, onType: () -> Unit, onDone: (SetLog) -> Unit,
     onStartTimed: (Int) -> Unit, onStartSet: () -> Unit, onStopTimer: () -> Unit,
 ) {
     val c = MaterialTheme.colorScheme
     val t = rememberTime(w)
     val timed = isTimed(repsAt(lift, k))
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).border(2.dp, c.primary, RoundedCornerShape(20.dp)).padding(12.dp),
+        modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).border(2.dp, c.primary, RoundedCornerShape(20.dp)).padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -257,12 +259,13 @@ private fun CurrentSet(
         if (!t.countdown) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             if (!isBodyweight(lift) || draft.kg > 0) PillStepper(
                 "kg", kg1(draft.kg), { onDraft(draft.copy(kg = roundKg((draft.kg - w.step).coerceAtLeast(0.0)))) }, { onDraft(draft.copy(kg = roundKg(draft.kg + w.step))) },
-                Modifier.weight(1f), minusEnabled = draft.kg > 0,
+                Modifier.weight(1f), minusEnabled = draft.kg > 0, typed = Typed(Ranges.LOAD, "kg") { onDraft(draft.copy(kg = roundKg(it))) },
             )
             val by = if (timed) 5 else 1
             PillStepper(
                 if (timed) "Seconds" else "Reps", "${draft.reps}", { onDraft(draft.copy(reps = (draft.reps - by).coerceAtLeast(1))) },
                 { onDraft(draft.copy(reps = (draft.reps + by).coerceAtMost(if (timed) 600 else 99))) }, Modifier.weight(1f), minusEnabled = draft.reps > 1,
+                typed = Typed(if (timed) Ranges.SECONDS else Ranges.REPS, whole = true) { onDraft(draft.copy(reps = it.toInt())) },
             )
         }
         when {
@@ -341,16 +344,18 @@ fun SetTypeContent(lift: Lift, k: Int, onPick: (SetType) -> Unit, onRemove: (() 
 /** Asked on finishing when something was done differently: which of it to keep in the workout. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun FinishSheet(name: String, changes: List<PlanChange>, anims: Map<String, Anim>, onDismiss: () -> Unit, onSave: (Set<String>) -> Unit, onToday: () -> Unit) {
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) { FinishContent(name, changes, anims, onSave, onToday) }
+fun FinishSheet(name: String, changes: List<PlanChange>, left: Int, anims: Map<String, Anim>, onDismiss: () -> Unit, onSave: (Set<String>) -> Unit, onToday: () -> Unit) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) { FinishContent(name, changes, left, anims, onSave, onToday) }
 }
 
 @Composable
-fun FinishContent(name: String, changes: List<PlanChange>, anims: Map<String, Anim>, onSave: (Set<String>) -> Unit, onToday: () -> Unit) {
+fun FinishContent(name: String, changes: List<PlanChange>, left: Int, anims: Map<String, Anim>, onSave: (Set<String>) -> Unit, onToday: () -> Unit) {
     val c = MaterialTheme.colorScheme
     var off by remember { mutableStateOf(emptySet<String>()) }
     Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 24.dp)) {
-        Text("Save to $name?", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(start = 4.dp, bottom = 16.dp))
+        Text("Save to $name?", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(start = 4.dp))
+        if (left > 0) Text(leftText(left), style = MaterialTheme.typography.titleMedium, color = c.error, modifier = Modifier.padding(start = 4.dp, top = 4.dp))
+        Spacer(Modifier.height(16.dp))
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             changes.forEach { x ->
                 val on = x.key !in off

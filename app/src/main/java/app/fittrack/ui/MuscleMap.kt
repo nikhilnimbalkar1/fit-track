@@ -40,7 +40,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.fittrack.anim.LIT
 import app.fittrack.data.Day
-import app.fittrack.data.ExerciseDb
 import app.fittrack.data.MUSCLE_PARTS
 import app.fittrack.data.WorkoutState
 import app.fittrack.data.muscleLevel
@@ -61,7 +60,8 @@ private fun shade(level: Int, base: Color): Color = when (level) {
 fun MusclesCard(w: WorkoutState, today: String) {
     val c = MaterialTheme.colorScheme
     var last by rememberSaveable { mutableStateOf(false) }
-    val exercises = ExerciseDb.cached().orEmpty()
+    // Read from the file the first time: without the list, no exercise says which muscles it works.
+    val exercises = rememberExercises().orEmpty()
     val from = Day.add(weekStart(today), if (last) -7 else 0)
     val to = if (last) Day.add(from, 6) else today
     val sets = remember(w.sessions, exercises, from, to) { muscleSets(w, exercises, from, to) }

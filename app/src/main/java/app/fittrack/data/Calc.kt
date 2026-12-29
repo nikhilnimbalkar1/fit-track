@@ -81,6 +81,13 @@ object Ranges {
     val KG = 25.0..350.0
     val KCAL = 800.0..6000.0
     val PLATE = 5.0..60.0
+    val MINUTES = 1.0..600.0
+    val WATER = 1.0..20.0
+
+    // Of one set: the weight on the bar, and how many reps or seconds.
+    val LOAD = 0.0..999.0
+    val REPS = 1.0..99.0
+    val SECONDS = 1.0..600.0
 }
 
 /** Which way the weight still has to go. */
@@ -108,9 +115,17 @@ const val GAIN_MAX = 0.5
 fun pace(p: Profile, way: GoalWay): Double = if (way == GoalWay.Gain) min(p.rate, GAIN_MAX) else p.rate
 
 /** How far from the start to the goal, 0 to 1. */
-fun goalShare(p: Profile, kg: Double): Double {
+fun goalShare(d: AppData): Double {
+    val p = d.profile
     val whole = p.goalKg - p.startKg
-    return if (goalWay(p, kg) == GoalWay.Hold) 1.0 else if (abs(whole) < 0.05) 0.0 else ((kg - p.startKg) / whole).coerceIn(0.0, 1.0)
+    return if (goalWay(d) == GoalWay.Hold) 1.0 else if (abs(whole) < 0.05) 0.0 else ((currentKg(d) - p.startKg) / whole).coerceIn(0.0, 1.0)
+}
+
+/** How many kilos are still to lose or gain; 0 at the goal. */
+fun goalLeft(d: AppData): Double = when (goalWay(d)) {
+    GoalWay.Lose -> max(0.0, currentKg(d) - d.profile.goalKg)
+    GoalWay.Gain -> max(0.0, d.profile.goalKg - currentKg(d))
+    GoalWay.Hold -> 0.0
 }
 
 /** Whether a day's calories met the target: under it to lose weight, close to it to hold, and not much under it to gain. */

@@ -163,6 +163,15 @@ fun repsTarget(reps: String): RepsTarget? = Regex("^\\s*(\\d+)(?:\\s*[–—-]\\
     RepsTarget(low, m.groupValues[2].toIntOrNull() ?: low, m.groupValues[3].trimEnd())
 }
 
+/** Sets of a workout still open, without the exercises that were skipped. */
+fun setsLeft(w: WorkoutState, letter: String, day: String): Int {
+    val p = progressOf(w, letter)
+    return liftsOf(w, letter, day).filter { it.id !in p.skipped }.sumOf { (it.sets - setsDone(p, it)).coerceAtLeast(0) }
+}
+
+/** Whether typed reps can be a target: a number or a range of 1 to 600, with anything after it, such as "8–12 / side" or "30 s". */
+fun repsOk(reps: String): Boolean = repsTarget(reps)?.let { it.low in 1..600 && it.high in it.low..600 } ?: false
+
 /** Something done differently from the saved workout, offered when it's finished. */
 data class PlanChange(val kind: Kind, val liftId: String, val name: String, val anim: String?, val from: String?, val to: String) {
     enum class Kind { Weight, Sets, Added, Swapped, Removed }

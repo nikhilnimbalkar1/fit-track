@@ -68,6 +68,17 @@ def ready():
     note("F6-use", [p["name"] for p in a["plans"]] != [p["name"] for p in before["plans"]], f"used from the Plan page: {[(p['id'], p['name'], len(p['lifts'])) for p in a['plans']]}, days {a['schedule']}; half-done sets before {before['progress'].get('A', {}).get('sets')}, now {a['progress']}")
 
 
+def ready_quick():
+    """Use this plan, with nothing read from the screen in between: what shows in the next seconds, and Undo pressed where it stands."""
+    for way in ("look", "press"):
+        write_data(half()); launch(2.5, fresh=True); before = W(); menu("Plan"); time.sleep(1); tap("Ready-made plans", scroll=True); time.sleep(1); tap("Upper / Lower", scroll=True); time.sleep(1); b = find("Use this plan")[0]; t = time.time(); click((b[0] + b[2]) // 2, (b[1] + b[3]) // 2)
+        if way == "look":
+            for k in range(6): shot(f"quick-{k}-{time.time() - t:.1f}s")
+        else:
+            time.sleep(1.3); shot("before-undo"); click(940, 2147); time.sleep(1.5); shot("after-undo"); z = W()
+            note("F6-undo-quick", [p["name"] for p in z["plans"]] == [p["name"] for p in before["plans"]] and z["progress"] == before["progress"], f"Undo pressed 1.3 s after 'Use this plan': plans {[p['name'] for p in z['plans']]}, half-done sets {z['progress'].get('A', {}).get('sets')}, days {z['schedule']}")
+
+
 def change():
     tab("Workout"); time.sleep(0.5); log(" | ".join(words())[:200]); a = W()["progress"].get("A", {}).get("sets")
     tap(" Change"); time.sleep(0.8); shot("change-box"); dump("Change"); tap("Workout B"); time.sleep(1.2); b = " | ".join(words())[:120]; k = W()["progress"].get("A", {}).get("sets")
@@ -81,4 +92,4 @@ def undo():
 
 def parts():
     install("2.6", clean=True); set_date(MON + " 10:00:00")
-    for id, fn, st in (("T1", limits, None), ("F6r", ready, half), ("F7h", change, half), ("G1u", undo, lambda: fix.base(MON))): part(id, fn, start=st)
+    for id, fn, st in (("T1", limits, None), ("F6r", ready, half), ("F6q", ready_quick, half), ("F7h", change, half), ("G1u", undo, lambda: fix.base(MON))): part(id, fn, start=st)

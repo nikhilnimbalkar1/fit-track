@@ -100,6 +100,7 @@ import app.fittrack.data.Day
 import app.fittrack.data.Dishes
 import app.fittrack.data.Settings
 import app.fittrack.data.Store
+import app.fittrack.data.readBackup
 import app.fittrack.data.dec2
 import app.fittrack.data.fmt
 import app.fittrack.data.programWeek
@@ -498,67 +499,76 @@ private fun BackupPage(d: AppData, snack: SnackbarHostState) {
     val scope = nav.scope
     val set = rememberSaver()
     val s = d.settings
-    var pendingImport by remember { mutableStateOf<String?>(null) }
+    val stopped = AutoBackup.stopped(s)
+    // The two files that may be kept in the app's own storage: the data before the last restore, and data that couldn't be read.
+    var files by remember { mutableIntStateOf(0) }
+    val before = remember(files) { Store.beforeRestore(ctx).takeIf { it.exists() }?.let { Day.of(it.lastModified()) } }
+    val damaged = remember(files) { Store.damaged(ctx).exists() }
+    fun backUp() = scope.launch {
+        val n = AutoBackup.run(ctx, force = true)
+        snack.say(if (n != null) "Backed up" else "Couldn't write to that folder")
+    }
     val folder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { u ->
         if (u != null) {
             runCatching { ctx.contentResolver.takePersistableUriPermission(u, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) }
             scope.launch {
-                val nd = Store.update(ctx) { it.copy(settings = it.settings.copy(backupUri = u.toString(), lastBackup = null)) }
+                val nd = Store.update(ctx) { it.copy(settings = it.settings.copy(backupUri = u.toString(), lastBackup = null, backupFailedOn = null)) }
                 Reminders.reschedule(ctx, nd)
-                val name = AutoBackup.run(ctx, force = true)
-                snack.say(if (name != null) "Backed up: $name" else "Couldn't write to that folder")
+                backUp()
             }
         }
     }
-    val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { u ->
-        if (u != null) scope.launch {
-            val ok = withContext(Dispatchers.IO) { runCatching { ctx.contentResolver.openOutputStream(u)?.use { it.write(Store.export(d).toByteArray()) } }.isSuccess }
-            snack.say(if (ok) "Backup saved" else "Couldn't save the backup")
-        }
+    fun save(u: Uri, text: () -> String) = scope.launch {
+        val ok = withContext(Dispatchers.IO) { runCatching { ctx.contentResolver.openOutputStream(u)!!.use { it.write(text().toByteArray()) } }.isSuccess }
+        snack.say(if (ok) "Backup saved" else "Couldn't save the backup")
     }
-    val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { u ->
-        if (u != null) scope.launch {
-            pendingImport = withContext(Dispatchers.IO) { runCatching { ctx.contentResolver.openInputStream(u)?.use { it.bufferedReader().readText() } }.getOrNull() }
-            if (pendingImport == null) snack.say("Couldn't read that file")
-        }
+    val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { u ->
+        if (u != null) save(u) { Store.export(Store.data.value ?: d) }
+    }
+    val rescue = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { u ->
+        if (u != null) save(u) { Store.damaged(ctx).readText() }
+    }
+    val restore = rememberRestore { change ->
+        files++
+        if (snack.undoable(ctx, "Backup restored", change, long = true)) settle(ctx, Store.load(ctx))
     }
     ScreenScaffold("Backup and restore", onBack = nav.pop, edgeToEdgeBottom = true) {
+        if (stopped) item {
+            NoticeCard(Notice(Icons.Filled.Backup, "Daily backup stopped", "The folder can't be written to.", "Choose folder") { runCatching { folder.launch(null) } })
+        }
         item {
             Group(title = "Automatic") {
                 if (s.backupUri == null) {
                     row { ListRow(it, "Back up every day", null, icon = Icons.Filled.Backup, onClick = { runCatching { folder.launch(null) } }) }
                 } else {
-                    row { ListRow(it, "Daily backup", folderName(s.backupUri), icon = Icons.Filled.Backup, trailing = s.lastBackup?.let { b -> { Text(Day.label(b), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant) } }) }
-                    row { ListRow(it, "Back up now", null, onClick = { scope.launch { val n = AutoBackup.run(ctx, force = true); snack.say(if (n != null) "Backed up: $n" else "Couldn't write to the folder. Pick it again.") } }) }
+                    row { ListRow(it, "Daily backup", folderName(s.backupUri), icon = Icons.Filled.Backup, trailing = s.lastBackup?.let { b -> { Text(Day.label(b, today()), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant) } }) }
+                    row { ListRow(it, "Back up now", null, onClick = { backUp() }) }
                     row { ListRow(it, "Change folder", null, onClick = { runCatching { folder.launch(null) } }) }
-                    row { ListRow(it, "Turn off", null, onClick = { set.run { x -> x.copy(backupUri = null) } }) }
+                    row { ListRow(it, "Turn off", null, onClick = { set.run { x -> x.copy(backupUri = null, backupFailedOn = null) } }) }
                 }
             }
         }
         item {
             Group(title = "Files") {
-                row { ListRow(it, "Export a backup file", null, onClick = { exporter.launch("fittrack-backup-${Day.today()}.json") }) }
-                row { ListRow(it, "Restore from a file", null, onClick = { importer.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }) }
+                row { ListRow(it, "Export a backup file", null, onClick = { runCatching { exporter.launch("fittrack-backup-${Day.today()}.json") } }) }
+                row { ListRow(it, "Restore from a file", null, onClick = restore) }
+                if (before != null) row {
+                    ListRow(it, "Undo the last restore", Day.label(before, today()), onClick = {
+                        scope.launch {
+                            val old = withContext(Dispatchers.IO) { runCatching { readBackup(Store.beforeRestore(ctx).readText()) }.getOrNull() }
+                            if (old == null) snack.say("Couldn't read it")
+                            else {
+                                // Swaps the two, so this can be undone the same way.
+                                settle(ctx, Store.restore(ctx, old).after)
+                                files++
+                                snack.say("Your data is back")
+                            }
+                        }
+                    })
+                }
+                if (damaged) row { ListRow(it, "Save the damaged file", null, onClick = { runCatching { rescue.launch("fittrack-damaged.json") } }) }
             }
         }
-    }
-    pendingImport?.let { text ->
-        AlertDialog(
-            onDismissRequest = { pendingImport = null },
-            title = { Text("Replace your data?") },
-            text = { Text("Everything in the app is replaced by this backup.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    pendingImport = null
-                    scope.launch {
-                        val ok = runCatching { Store.import(ctx, text) }.isSuccess
-                        if (ok) Reminders.reschedule(ctx, Store.load(ctx))
-                        snack.say(if (ok) "Backup restored" else "That file isn't a FitTrack backup")
-                    }
-                }) { Text("Replace") }
-            },
-            dismissButton = { TextButton(onClick = { pendingImport = null }) { Text("Cancel") } },
-        )
     }
 }
 

@@ -66,7 +66,7 @@ fun ProfileScreen(d: AppData) {
         item {
             Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 StatTile("Workouts", "${d.workout.sessions.size}", Modifier.weight(1f).fillMaxHeight())
-                StatTile("Streak", streak(d.workout.sessions, today).let { n -> "$n day" + if (n == 1) "" else "s" }, Modifier.weight(1f).fillMaxHeight())
+                StatTile("Streak", streak(d.workout, today).let { n -> "$n day" + if (n == 1) "" else "s" }, Modifier.weight(1f).fillMaxHeight())
                 StatTile(if (lost >= 0) "Lost" else "Gained", kg1((abs(lost) * 10).roundToInt() / 10.0) + " kg", Modifier.weight(1f).fillMaxHeight())
             }
         }

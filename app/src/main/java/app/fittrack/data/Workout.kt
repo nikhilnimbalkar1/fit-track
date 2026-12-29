@@ -109,21 +109,39 @@ fun doneToday(w: WorkoutState, today: String): Boolean = w.due != null && w.due 
 
 fun weekday(day: String): Int = java.time.LocalDate.parse(day).dayOfWeek.value
 
-/** The workout planned for [day]: a picked one today, the weekly schedule (null on rest days), or the A, B, A, B rotation. Null for today once it's done. */
+/**
+ * The workout planned for [day]: a picked one today, the weekly schedule (null on rest days), or the A, B, A, B rotation,
+ * over the schedule's days when the workouts take turns. Null for today once it's done.
+ */
 fun letterOn(w: WorkoutState, day: String, today: String): String? {
     val ls = letters(w)
     if (ls.isEmpty()) return null
     if (day == today && w.pickedDay == today && w.picked in ls) return w.picked
-    if (w.scheduleOn) {
+    if (w.scheduleOn && !w.turns) {
         if (day == today && doneToday(w, today)) return null
         return w.schedule[weekday(day)]?.takeIf { it in ls }
     }
     val base = if (doneToday(w, today)) w.due!! else today
-    val k = Day.between(base, day)
-    if (k < 0) return null
+    val days = Day.between(base, day)
+    if (days < 0) return null
+    val k = if (!w.scheduleOn) days else {
+        if (weekday(day) !in w.schedule) return null
+        (0 until days).count { weekday(Day.add(base, it)) in w.schedule }.toLong()
+    }
     val i = ls.indexOf(w.letter).coerceAtLeast(0)
     return ls[((i + k) % ls.size).toInt()]
 }
+
+/** Whether a weekly schedule goes through the workouts in order but its days don't fit them evenly, as A, B, A does. */
+fun unevenSchedule(w: WorkoutState): Boolean {
+    val ls = letters(w)
+    val days = w.schedule.keys.sorted()
+    return w.scheduleOn && ls.size > 1 && days.isNotEmpty() && days.size % ls.size != 0 && days.withIndex().all { (i, d) -> w.schedule[d] == ls[i % ls.size] }
+}
+
+/** Trains on [weekday] or rests, for workouts that take turns. */
+fun toggleTraining(w: WorkoutState, weekday: Int): WorkoutState =
+    setSchedule(w, weekday, if (weekday in w.schedule) null else letters(w).firstOrNull()).copy(scheduleOn = true)
 
 /** A rest day in the weekly schedule (not a finished workout). */
 fun isRestDay(w: WorkoutState, day: String, today: String): Boolean =
@@ -151,16 +169,31 @@ private fun withPlan(w: WorkoutState, letter: String, change: (WorkoutPlan) -> W
     return m.copy(plans = m.plans!!.map { if (it.id == letter) change(it) else it })
 }
 
-/** The next free letter for a new workout: C, D, ... */
-fun nextLetter(w: WorkoutState): String = ('A'..'Z').map { it.toString() }.first { it !in letters(w) }
+/** The next free letter for a new workout: C, D, … Z, then AA, AB, … */
+fun nextLetter(w: WorkoutState): String {
+    val taken = letters(w).toSet()
+    val one = ('A'..'Z').map { "$it" }
+    return (one.asSequence() + one.asSequence().flatMap { a -> one.asSequence().map { b -> a + b } } + generateSequence(1) { it + 1 }.map { "W$it" }).first { it !in taken }
+}
+
+/** [name], or "Push day 2" when another workout than [letter] already has it, so they can be told apart. */
+fun freeName(w: WorkoutState, name: String, letter: String? = null): String {
+    val clean = name.trim().take(NAME_MAX).trim()
+    val taken = plansOf(w).filter { it.id != letter }.map { planName(it).lowercase() }.toSet()
+    if (clean.isEmpty() || clean.lowercase() !in taken) return clean
+    return generateSequence(2) { it + 1 }.map { n -> clean.take(NAME_MAX - 1 - "$n".length).trim() + " $n" }.first { it.lowercase() !in taken }
+}
+
+/** The longest name a workout can have. */
+const val NAME_MAX = 30
 
 fun addPlan(w: WorkoutState, name: String): Pair<WorkoutState, String> {
     val m = materialize(w)
     val id = nextLetter(m)
-    return m.copy(plans = m.plans!! + WorkoutPlan(id, name.trim(), emptyList(), warmup = true, finisher = null)) to id
+    return m.copy(plans = m.plans!! + WorkoutPlan(id, freeName(m, name), emptyList(), warmup = true, finisher = null)) to id
 }
 
-fun renamePlan(w: WorkoutState, letter: String, name: String) = withPlan(w, letter) { it.copy(name = name.trim().take(30)) }
+fun renamePlan(w: WorkoutState, letter: String, name: String) = withPlan(w, letter) { it.copy(name = freeName(w, name, letter)) }
 
 fun setPlanWarmup(w: WorkoutState, letter: String, on: Boolean) = withPlan(w, letter) { it.copy(warmup = on) }
 
@@ -273,7 +306,7 @@ fun setSchedule(w: WorkoutState, weekday: Int, letter: String?): WorkoutState =
     w.copy(schedule = if (letter == null) w.schedule - weekday else w.schedule + (weekday to letter))
 
 /** The weekdays (1 = Monday … 7 = Sunday) workout [letter] is on. */
-fun daysOf(w: WorkoutState, letter: String): List<Int> = if (!w.scheduleOn) emptyList() else (1..7).filter { w.schedule[it] == letter }
+fun daysOf(w: WorkoutState, letter: String): List<Int> = if (!w.scheduleOn || w.turns) emptyList() else (1..7).filter { w.schedule[it] == letter }
 
 /**
  * Puts workout [letter] on [weekday], or takes it off if it's already there. A day holds one workout, so it moves
@@ -281,11 +314,11 @@ fun daysOf(w: WorkoutState, letter: String): List<Int> = if (!w.scheduleOn) empt
  */
 fun toggleDay(w: WorkoutState, letter: String, weekday: Int): WorkoutState {
     val on = w.scheduleOn && w.schedule[weekday] == letter
-    return setSchedule(w, weekday, if (on) null else letter).copy(scheduleOn = true)
+    return setSchedule(w, weekday, if (on) null else letter).copy(scheduleOn = true, turns = false)
 }
 
 /** Sets what [weekday] holds: a workout, or rest when null. The weekly schedule turns on. */
-fun setDay(w: WorkoutState, weekday: Int, letter: String?): WorkoutState = setSchedule(w, weekday, letter).copy(scheduleOn = true)
+fun setDay(w: WorkoutState, weekday: Int, letter: String?): WorkoutState = setSchedule(w, weekday, letter).copy(scheduleOn = true, turns = false)
 
 /** Consecutive lifts of one superset or tri-set form a block. */
 fun blocks(lifts: List<Lift>): List<List<Lift>> {
@@ -365,11 +398,31 @@ fun lastSet(w: WorkoutState, letter: String, lift: Lift, setNo: Int): SetLog? =
 private fun WorkoutState.activate(letter: String, today: String): WorkoutState =
     if (letter == todayLetter(this, today)) this else pickWorkout(this, letter, today)
 
-fun withProgress(w: WorkoutState, letter: String, today: String, change: (Progress) -> Progress): WorkoutState {
+fun withProgress(w: WorkoutState, letter: String, today: String, now: Long = System.currentTimeMillis(), change: (Progress) -> Progress): WorkoutState {
     val a = w.activate(letter, today)
-    val p = change(progressOf(a, letter)).let { if (it.startedAt == null && anyDone(it)) it.copy(startedAt = System.currentTimeMillis(), base = planOf(a, letter)?.lifts) else it }
-    return a.copy(progress = a.progress + (letter to p))
+    val old = progressOf(a, letter)
+    val p = change(old).let {
+        // The workout began when its first set was started, if that was timed.
+        if (it.startedAt == null && anyDone(it)) it.copy(startedAt = (w.setStart ?: now).takeIf { s -> s in now - PAUSE_MS..now } ?: now, base = it.base ?: planOf(a, letter)?.lifts) else it
+    }
+    return a.copy(progress = a.progress + (letter to p.copy(last = now, active = trained(p, now))))
 }
+
+/** A break longer than this isn't training. */
+const val PAUSE_MS = 20 * 60_000L
+
+/** The training time of [p] up to [now], in ms: from its first set, without the long breaks. */
+fun trained(p: Progress, now: Long): Long {
+    val start = p.startedAt ?: return 0
+    val last = p.last ?: return (now - start).coerceIn(0, 3 * 3_600_000L)
+    // What was changed before the first set, such as another weight, isn't training yet.
+    if (last < start) return (now - start).coerceIn(0, PAUSE_MS)
+    return p.active + (now - last).let { if (it in 0..PAUSE_MS) it else 0 }
+}
+
+/** Remembers the exercises of a workout as they are now, before one is added, swapped or taken out for today. */
+fun rememberPlan(w: WorkoutState, letter: String, today: String, now: Long = System.currentTimeMillis()): WorkoutState =
+    withProgress(w, letter, today, now) { if (it.base != null) it else it.copy(base = planOf(w, letter)?.lifts) }
 
 /** Seconds since the set was started; null if it wasn't, or if it ran so long it was clearly forgotten. */
 fun setSeconds(w: WorkoutState, now: Long): Int? = w.setStart?.let { ((now - it) / 1000).toInt() }?.takeIf { it in 1..900 }
@@ -397,13 +450,13 @@ fun countdownOn(w: WorkoutState): Boolean = w.setStart != null && w.setEnd != nu
 fun tick(w: WorkoutState, letter: String, today: String, log: SetLog? = null, now: Long = System.currentTimeMillis()): WorkoutState {
     val n = nextUp(w, letter, today)
     val after = when (n) {
-        is Next.WarmUp -> withProgress(w, letter, today) { it.copy(warm = it.warm + n.warm.id, hold = null) }
+        is Next.WarmUp -> withProgress(w, letter, today, now) { it.copy(warm = it.warm + n.warm.id, hold = null) }
         is Next.Lifting -> {
             val base = log ?: defaultSet(w, letter, n.lift, n.setNo).copy(sec = null)
             val timed = if (base.sec == null) base.copy(sec = setSeconds(w, now)) else base
-            withProgress(w, letter, today) { it.withSet(w, letter, n.lift, n.setNo, timed).copy(hold = null, focusSet = null) }.copy(setStart = null, setEnd = null)
+            withProgress(w, letter, today, now) { it.withSet(w, letter, n.lift, n.setNo, timed).copy(hold = null, focusSet = null) }.copy(setStart = null, setEnd = null)
         }
-        is Next.Fin -> withProgress(w, letter, today) { it.copy(fin = true, hold = null) }
+        is Next.Fin -> withProgress(w, letter, today, now) { it.copy(fin = true, hold = null) }
         Next.Done -> return w
     }
     val then = nextUp(after, letter, today)
@@ -413,7 +466,7 @@ fun tick(w: WorkoutState, letter: String, today: String, log: SetLog? = null, no
         else -> null
     }
     if (finished == null || then == Next.Done) return after
-    return withProgress(after, letter, today) { it.copy(hold = finished, focus = null) }
+    return withProgress(after, letter, today, now) { it.copy(hold = finished, focus = null) }
 }
 
 /** The ids of the superset (or single exercise) that [liftId] belongs to. */
@@ -498,14 +551,26 @@ fun liftLogs(w: WorkoutState, letter: String, day: String): List<LiftLog> {
     }
 }
 
-/** Saves the session, logs it on the calorie side and moves the plan on to tomorrow. */
-fun finishWorkout(d: AppData, letter: String, today: String, now: Long = System.currentTimeMillis()): AppData {
+/** Minutes a workout took: its training time, and at least one a set, for sets that were ticked off all at once. */
+fun workoutMinutes(p: Progress, now: Long): Int {
+    val sets = p.sets.values.sum()
+    if (p.startedAt == null) return (10 + sets * 3).coerceAtMost(120)
+    return maxOf(1, sets, ((trained(p, now) + 30_000) / 60_000).toInt())
+}
+
+/** The day a workout under way belongs to: the evening it was started, if it runs past midnight. */
+fun workoutDay(p: Progress, today: String): String =
+    p.startedAt?.let { Day.of(it) }?.takeIf { it == Day.add(today, -1) } ?: today
+
+/** Saves the session, logs it on the calorie side and moves the plan on to the next day. */
+fun finishWorkout(d: AppData, letter: String, day: String, now: Long = System.currentTimeMillis()): AppData {
     val w = d.workout
     val p = progressOf(w, letter)
+    val today = workoutDay(p, day)
     val lifts = liftsOf(w, letter, today)
     val logs = liftLogs(w, letter, today)
     val sets = p.sets.values.sum()
-    val minutes = p.startedAt?.let { ((now - it) / 60000).toInt().coerceIn(10, 180) } ?: (10 + sets * 3).coerceAtMost(120)
+    val minutes = workoutMinutes(p, now)
     val ls = letters(w).ifEmpty { listOf(letter) }
     val next = ls[(ls.indexOf(letter).coerceAtLeast(0) + 1) % ls.size]
     val suggest = w.suggest.toMutableMap()
@@ -520,19 +585,22 @@ fun finishWorkout(d: AppData, letter: String, today: String, now: Long = System.
         letter = next,
         due = Day.add(today, 1),
         progress = w.progress - letter,
-        sessions = (w.sessions + Session(today, letter, minutes, sets, p.rounds, now, logs, if (w.programOn) programWeek(w, today) else null)).takeLast(300),
+        sessions = (w.sessions + Session(today, letter, minutes, sets, p.rounds, now, logs, if (w.programOn) programWeek(w, today) else null, planName(w, letter))).sortedBy { it.day }.takeLast(SESSIONS_MAX),
         finisherEnd = null,
         restEnd = null,
         setStart = null,
+        setEnd = null,
         picked = null,
         pickedDay = null,
         suggest = suggest,
         programStart = w.programStart ?: if (w.programOn) today else null,
     )
-    val ex = logs.map { l -> ExLog(l.name, l.sets.size, (l.sets.firstOrNull { it.type != SetType.Warmup } ?: l.sets.first()).reps, l.sets.maxOf { it.kg }) }
-    val act = Activity(newId(), "gym", planName(w, letter), minutes, "mod", metKcal("gym", "mod", minutes, currentKg(d)), now, ex, "workout")
+    val act = Activity(newId(), "gym", planName(w, letter), minutes, "mod", metKcal("gym", "mod", minutes, currentKg(d)), now, exLogs(logs), "workout")
     return d.copy(workout = nw).withDay(today) { it.copy(act = it.act + act) }
 }
+
+/** How many finished workouts are kept: over five years of training four times a week. */
+const val SESSIONS_MAX = 1200
 
 /** A short line for notifications and the widget: what comes next. */
 fun nextLabel(n: Next): String = when (n) {

@@ -159,7 +159,7 @@ data class RepsTarget(val low: Int, val high: Int, val rest: String) {
 }
 
 fun repsTarget(reps: String): RepsTarget? = Regex("^\\s*(\\d+)(?:\\s*[–—-]\\s*(\\d+))?(.*)$").find(reps)?.let { m ->
-    val low = m.groupValues[1].toInt()
+    val low = m.groupValues[1].toIntOrNull() ?: return null
     RepsTarget(low, m.groupValues[2].toIntOrNull() ?: low, m.groupValues[3].trimEnd())
 }
 
@@ -221,10 +221,11 @@ fun planChanges(w: WorkoutState, letter: String, day: String): List<PlanChange> 
  * Finishes the workout, keeping the changes whose keys are in [keep] in the saved workout. The session logs what was
  * done either way; exercises added, swapped or removed on the way go back to how they were unless kept.
  */
-fun finishKeeping(d: AppData, letter: String, today: String, keep: Set<String>, now: Long = System.currentTimeMillis()): AppData {
+fun finishKeeping(d: AppData, letter: String, day: String, keep: Set<String>, now: Long = System.currentTimeMillis()): AppData {
     val w0 = d.workout
-    val changes = planChanges(w0, letter, today)
     val p = progressOf(w0, letter)
+    val today = workoutDay(p, day)
+    val changes = planChanges(w0, letter, today)
     val planned = plannedToday(w0, letter, today)
     val phase = phaseOn(w0, today)
     fun kept(kind: PlanChange.Kind, id: String) = changes.any { it.liftId == id && it.key in keep && (it.kind == kind || it.kind == PlanChange.Kind.Added) }
@@ -248,7 +249,7 @@ fun finishKeeping(d: AppData, letter: String, today: String, keep: Set<String>, 
     return done.copy(workout = putBack(done.workout, letter, p.base.orEmpty(), changes.filter { it.key !in keep }))
 }
 
-private fun putBack(w: WorkoutState, letter: String, base: List<Lift>, changes: List<PlanChange>): WorkoutState {
+internal fun putBack(w: WorkoutState, letter: String, base: List<Lift>, changes: List<PlanChange>): WorkoutState {
     var out = w
     for (c in changes) when (c.kind) {
         PlanChange.Kind.Added -> out = removeCustom(out, letter, c.liftId)

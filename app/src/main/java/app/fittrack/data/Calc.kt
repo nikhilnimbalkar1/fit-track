@@ -1,8 +1,10 @@
 package app.fittrack.data
 
 import java.text.NumberFormat
+import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import java.util.Locale
@@ -11,6 +13,9 @@ import kotlin.math.roundToInt
 
 object Day {
     fun today(): String = LocalDate.now().toString()
+
+    /** The day [ms] falls on, here. */
+    fun of(ms: Long): String = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).toLocalDate().toString()
     fun add(day: String, n: Long): String = LocalDate.parse(day).plusDays(n).toString()
     fun between(from: String, to: String): Long = ChronoUnit.DAYS.between(LocalDate.parse(from), LocalDate.parse(to))
     private fun fmt(day: String, pattern: String) = LocalDate.parse(day).format(DateTimeFormatter.ofPattern(pattern, Locale.ENGLISH))
@@ -174,13 +179,19 @@ fun quickParse(text: String): Pair<String, Int>? {
     return null
 }
 
-/** Days in a row with a finished workout, up to today (today may still be open). */
-fun streak(sessions: List<Session>, today: String): Int {
-    val days = sessions.map { it.day }.toSet()
-    var d = if (today in days) today else Day.add(today, -1)
+/**
+ * Days trained in a row, up to today. A day the weekly schedule rests on doesn't break the row, nor does today while
+ * it's still open; training on a rest day counts.
+ */
+fun streak(w: WorkoutState, today: String): Int {
+    val days = w.sessions.map { it.day }.toSet()
+    val first = days.minOrNull() ?: return 0
+    val ls = letters(w)
+    fun planned(day: String) = !w.scheduleOn || w.schedule[weekday(day)].let { it != null && (w.turns || it in ls) }
+    var d = today
     var n = 0
-    while (d in days) {
-        n++
+    while (d >= first) {
+        if (d in days) n++ else if (d != today && planned(d)) break
         d = Day.add(d, -1)
     }
     return n

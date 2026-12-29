@@ -13,8 +13,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
 import app.fittrack.data.Settings
 import app.fittrack.data.Store
 import app.fittrack.system.Gate
@@ -26,6 +28,10 @@ import app.fittrack.ui.isDark
 /** The app gate's screen, shown over an app the person chose. Closing it returns to that app. */
 class GateActivity : ComponentActivity() {
     private var app by mutableStateOf("")
+
+    /** Goes up each time the gate leaves the screen, so its wait or squats start over. */
+    private var visit by mutableIntStateOf(0)
+    private val leave = Runnable { finish() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -44,7 +50,7 @@ class GateActivity : ComponentActivity() {
             BackHandler { home() }
             FitTheme(s) {
                 d?.let { data ->
-                    key(app) {
+                    key(app, visit) {
                         GateScreen(
                             data, Gate.label(this, app), SquatSensor.available(this),
                             onStart = {
@@ -52,7 +58,8 @@ class GateActivity : ComponentActivity() {
                                 finish()
                             },
                             onSquats = { Gate.squatsDone(); finish() },
-                            onWaited = { Gate.waited(app); finish() },
+                            // Covered by another screen, the wait doesn't count.
+                            onWaited = { if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) { Gate.waited(app); finish() } },
                         )
                     }
                 }
@@ -66,10 +73,36 @@ class GateActivity : ComponentActivity() {
         app = intent.getStringExtra(APP).orEmpty()
     }
 
-    /** Leaving without choosing ends it, so the wait can't run out unseen. Opening the app again starts over. */
+    override fun onStart() {
+        super.onStart()
+        window.decorView.removeCallbacks(leave)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        Gate.showing = true
+    }
+
+    override fun onPause() {
+        super.onPause()
+        Gate.showing = false
+    }
+
+    /**
+     * Leaving without choosing ends it, so the wait can't run out unseen. Opening the app again starts over.
+     * It ends a moment later, not at once: when an app's next screen covers the gate, the gate is put back over it,
+     * and ending then would close the one just put back.
+     */
     override fun onStop() {
         super.onStop()
-        if (!isChangingConfigurations) finish()
+        if (isChangingConfigurations) return
+        visit++
+        window.decorView.postDelayed(leave, LEAVE_MS)
+    }
+
+    override fun onDestroy() {
+        window.decorView.removeCallbacks(leave)
+        super.onDestroy()
     }
 
     private fun home() {
@@ -79,5 +112,6 @@ class GateActivity : ComponentActivity() {
 
     companion object {
         const val APP = "app"
+        private const val LEAVE_MS = 3_000L
     }
 }

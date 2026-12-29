@@ -1,5 +1,6 @@
 package app.fittrack.system
 
+import android.app.ActivityManager
 import android.app.AppOpsManager
 import android.app.Service
 import android.app.usage.UsageEvents
@@ -8,6 +9,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.PackageInstaller
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
@@ -24,6 +26,7 @@ import app.fittrack.data.GateState
 import app.fittrack.data.Store
 import app.fittrack.data.gateNeeded
 import app.fittrack.data.onFronts
+import app.fittrack.data.slippedPast
 import app.fittrack.data.squatPass
 import app.fittrack.data.waitPass
 import kotlinx.coroutines.CoroutineScope
@@ -36,10 +39,16 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
+/** Why the gate is on but can't do its work. */
+enum class GateProblem { Permission, Battery }
+
 /** The app gate: watches which app is opened and shows FitTrack before the chosen ones. The rules are in data/Gate.kt. */
 object Gate {
     private var state = GateState()
     private var seen = 0L
+
+    /** Whether [GateActivity] is on the screen, set by the page itself. */
+    @Volatile var showing = false
 
     /** "Usage access" in Android's settings: lets the app see which app is in front. */
     @Suppress("DEPRECATION")
@@ -54,6 +63,41 @@ object Gate {
     fun ready(context: Context, d: AppData): Boolean =
         d.settings.gateOn && d.settings.gateApps.isNotEmpty() && usageAllowed(context) && overlayAllowed(context)
 
+    /** What keeps a gate that's switched on from showing; null when all is well. */
+    fun problem(context: Context, d: AppData): GateProblem? = when {
+        !d.settings.gateOn || d.settings.gateApps.isEmpty() -> null
+        !usageAllowed(context) || !overlayAllowed(context) -> GateProblem.Permission
+        batteryRestricted(context) -> GateProblem.Battery
+        else -> null
+    }
+
+    /** The phone's battery setting "Restricted" for FitTrack: Android then stops the gate a minute after leaving the app. */
+    fun batteryRestricted(context: Context): Boolean =
+        Build.VERSION.SDK_INT >= 28 && context.getSystemService(ActivityManager::class.java)?.isBackgroundRestricted == true
+
+    /** Left out of the phone's battery saving, so neither Android nor the phone's maker puts the gate to sleep. */
+    fun alwaysRuns(context: Context): Boolean =
+        !batteryRestricted(context) && context.getSystemService(PowerManager::class.java)?.isIgnoringBatteryOptimizations(context.packageName) != false
+
+    /**
+     * Android 15 and newer keep both permissions locked for an app installed from a downloaded file, until the person
+     * chooses "Allow restricted settings" on the app's page in the phone's settings. True while that's still to do.
+     */
+    fun locked(context: Context): Boolean {
+        if (Build.VERSION.SDK_INT < 35) return false
+        val mode = runCatching {
+            context.getSystemService(AppOpsManager::class.java).unsafeCheckOpNoThrow("android:access_restricted_settings", Process.myUid(), context.packageName)
+        }.getOrDefault(AppOpsManager.MODE_DEFAULT)
+        return when (mode) {
+            AppOpsManager.MODE_ALLOWED -> false
+            AppOpsManager.MODE_ERRORED, AppOpsManager.MODE_IGNORED -> true
+            else -> {
+                val from = runCatching { context.packageManager.getInstallSourceInfo(context.packageName).packageSource }.getOrNull()
+                from == PackageInstaller.PACKAGE_SOURCE_LOCAL_FILE || from == PackageInstaller.PACKAGE_SOURCE_DOWNLOADED_FILE
+            }
+        }
+    }
+
     /** Starts or stops watching to match the settings and permissions. */
     fun sync(context: Context, d: AppData) {
         val app = context.applicationContext
@@ -65,7 +109,7 @@ object Gate {
     /** Starts afresh from [now]: whatever is opened next counts as opened. Passes already earned stay. */
     @Synchronized
     fun forget(now: Long) {
-        state = state.copy(front = null)
+        state = state.copy(front = null, held = null, tries = 0)
         seen = now
     }
 
@@ -83,9 +127,14 @@ object Gate {
             opened += e.packageName
             seen = e.timeStamp
         }
-        val (next, app) = onFronts(state, opened, now, gateNeeded(d, Day.today()), d.settings.gateApps)
+        val needed = gateNeeded(d, Day.today())
+        val (next, app) = onFronts(state, opened, now, needed, d.settings.gateApps, context.packageName)
         state = next
-        return app
+        if (app != null) return app
+        // An app's next screen can land on top of the gate; it's then put back.
+        val (after, again) = slippedPast(state, now, needed, showing)
+        state = after
+        return again
     }
 
     @Synchronized

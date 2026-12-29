@@ -36,6 +36,12 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - name: Unit tests, release build and lint
         run: ./gradlew --no-daemon testDebugUnitTest assembleRelease lintVitalRelease
+      # The tests run unshrunk code, so they can't see it when R8 joins the widgets into one.
+      - name: Each widget is still its own class in the release build
+        run: |
+          for w in FoodWidget WaterWidget WorkoutWidget; do
+            grep -q "^app.fittrack.widget.$w -> app.fittrack.widget.$w:" app/build/outputs/mapping/release/mapping.txt || { echo "$w was merged or renamed"; exit 1; }
+          done
       - name: Keep the test report and screen renders
         if: always()
         uses: actions/upload-artifact@v4

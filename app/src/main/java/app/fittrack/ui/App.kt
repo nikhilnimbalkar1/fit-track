@@ -94,6 +94,7 @@ import app.fittrack.ACTION_REPORT
 import app.fittrack.ACTION_WEIGH
 import app.fittrack.ACTION_WORKOUT
 import app.fittrack.data.AppData
+import app.fittrack.data.Change
 import app.fittrack.data.Store
 import app.fittrack.system.AutoBackup
 import app.fittrack.system.Notify
@@ -375,11 +376,15 @@ private fun KeepScreenOn(d: AppData?) {
 /** Encodes a value for a route segment. */
 fun seg(s: String) = s.replace("/", "∕").replace("|", "¦")
 
-/** Shows a message with Undo; Undo brings the last saved state back. */
-suspend fun SnackbarHostState.undoable(context: Context, message: String) {
+/** Shows a message with Undo, which takes back [change] alone and nothing done since. True if it was taken back. */
+suspend fun SnackbarHostState.undoable(context: Context, message: String, change: Change? = Store.lastChange, long: Boolean = false): Boolean {
+    if (change == null || change.before == change.after) {
+        say(message)
+        return false
+    }
     currentSnackbarData?.dismiss()
-    val r = showSnackbar(message, actionLabel = "Undo", duration = SnackbarDuration.Short)
-    if (r == SnackbarResult.ActionPerformed) Store.undo(context)
+    val r = showSnackbar(message, actionLabel = "Undo", duration = if (long) SnackbarDuration.Long else SnackbarDuration.Short)
+    return r == SnackbarResult.ActionPerformed && Store.undo(context, change)
 }
 
 suspend fun SnackbarHostState.say(message: String) {

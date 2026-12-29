@@ -35,7 +35,8 @@ fun roundKg(kg: Double): Double = (kg * 100).roundToInt() / 100.0
 
 fun applyPhase(l: Lift, ph: Phase?, step: Double): Lift = when {
     ph == null -> l
-    ph.deload -> max(2, (l.sets * 0.6).roundToInt()).let { n ->
+    // Fewer sets, but still two where there were two or more.
+    ph.deload -> max(minOf(2, l.sets), (l.sets * 0.6).roundToInt()).let { n ->
         l.copy(
             sets = n, load = if (l.kg > 0) roundKg(roundDown(l.kg * 0.8, step)) else null,
             // Drop sets go first; sets with their own weight get lighter too.
@@ -52,8 +53,8 @@ fun applyPhase(l: Lift, ph: Phase?, step: Double): Lift = when {
 
 /** "8–12 / side" → 8..12; "10" → 10..10. */
 fun repRange(reps: String): IntRange? {
-    Regex("(\\d+)\\s*[–—-]\\s*(\\d+)").find(reps)?.let { return it.groupValues[1].toInt()..it.groupValues[2].toInt() }
-    return Regex("(\\d+)").find(reps)?.groupValues?.get(1)?.toInt()?.let { it..it }
+    Regex("(\\d+)\\s*[–—-]\\s*(\\d+)").find(reps)?.let { return (it.groupValues[1].toIntOrNull() ?: return null)..(it.groupValues[2].toIntOrNull() ?: return null) }
+    return Regex("(\\d+)").find(reps)?.groupValues?.get(1)?.toIntOrNull()?.let { it..it }
 }
 
 /** Estimated one-rep max (Epley). Bodyweight sets have none. */

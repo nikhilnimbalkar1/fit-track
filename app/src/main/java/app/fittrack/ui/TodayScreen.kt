@@ -220,7 +220,7 @@ private fun WorkoutTodayCard(d: AppData, today: String, onOpen: () -> Unit) {
     val w = d.workout
     val letter = todayLetter(w, today)
     val phase = phaseOn(w, today)
-    val days = streak(w.sessions, today)
+    val days = streak(w, today)
     FitCard(onClick = onOpen) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconBadge(Icons.Filled.FitnessCenter)

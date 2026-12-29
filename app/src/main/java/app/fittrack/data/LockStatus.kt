@@ -16,7 +16,7 @@ fun lockStatus(d: AppData, today: String): LockStatus {
         else -> planName(w, letter) to progressLine(w, letter, today)
     }
     val left = target(d, today) - totals(dayLog(d, today).food).kcal
-    return LockStatus(today, title, state, finished != null || doneToday(w, today), left, streak(w.sessions, today))
+    return LockStatus(today, title, state, finished != null || doneToday(w, today), left, streak(w, today))
 }
 
 private fun progressLine(w: WorkoutState, letter: String, today: String): String {

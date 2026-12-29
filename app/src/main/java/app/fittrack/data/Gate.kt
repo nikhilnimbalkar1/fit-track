@@ -22,33 +22,61 @@ fun gateNeeded(d: AppData, today: String): Boolean =
 fun workoutOpen(w: WorkoutState, today: String): Boolean =
     !doneToday(w, today) && w.sessions.none { it.day == today } && todayLetter(w, today) != null
 
-/** What the gate remembers: the app in front, and which apps may open until when. */
-data class GateState(val front: String? = null, val passes: Map<String, Long> = emptyMap(), val allUntil: Long = 0)
+/**
+ * What the gate remembers: the app in front, and which apps may open until when. [held] is the app it stands before,
+ * until the person gets through or opens something else; [shownAt] and [tries] are when it was last put there and how often.
+ */
+data class GateState(
+    val front: String? = null, val passes: Map<String, Long> = emptyMap(), val allUntil: Long = 0,
+    val held: String? = null, val shownAt: Long = 0, val tries: Int = 0,
+)
 
 fun hasPass(s: GateState, app: String, now: Long): Boolean = now < s.allUntil || now < (s.passes[app] ?: 0)
 
 /**
  * [app] came to the front at [now]. Returns the new state and whether to show the gate over it.
  * The gate only shows as an app is opened, so a pass that runs out doesn't interrupt an app already in use.
+ * [own] is FitTrack itself, whose gate coming to the front isn't the person moving on.
  */
-fun onFront(s: GateState, app: String, now: Long, needed: Boolean, apps: Set<String>): Pair<GateState, Boolean> {
+fun onFront(s: GateState, app: String, now: Long, needed: Boolean, apps: Set<String>, own: String = ""): Pair<GateState, Boolean> {
     val opened = app != s.front
-    return s.copy(front = app) to (opened && needed && app in apps && !hasPass(s, app, now))
+    val show = opened && needed && app in apps && !hasPass(s, app, now)
+    val next = s.copy(front = app)
+    return when {
+        show -> next.copy(held = app, shownAt = now, tries = if (app == s.held) s.tries else 0) to true
+        opened && app != own -> next.copy(held = null, tries = 0) to false
+        else -> next to false
+    }
 }
 
 /**
  * Goes through the apps that came to the front since the last look, oldest first. Returns the new state and the app
  * to show the gate over: only the one still in front, not one that was opened and left again in between.
  */
-fun onFronts(s: GateState, opened: List<String>, now: Long, needed: Boolean, apps: Set<String>): Pair<GateState, String?> {
+fun onFronts(s: GateState, opened: List<String>, now: Long, needed: Boolean, apps: Set<String>, own: String = ""): Pair<GateState, String?> {
     var state = s
     var gate: String? = null
     for (app in opened) {
-        val (next, show) = onFront(state, app, now, needed, apps)
+        val (next, show) = onFront(state, app, now, needed, apps, own)
         state = next
         if (show) gate = app else if (app != gate) gate = null
     }
     return state to gate
+}
+
+/** How long the gate gets to come up before it's put there again, and how often it's tried in a row. */
+const val GATE_AGAIN_MS = 1000L
+const val GATE_TRIES = 8
+
+/**
+ * The app that slipped past, if one did: an app's next screen can land on top of the gate. It's still in front without
+ * a pass and the gate isn't [showing], so the gate goes back over it.
+ */
+fun slippedPast(s: GateState, now: Long, needed: Boolean, showing: Boolean): Pair<GateState, String?> {
+    val app = s.held
+    if (showing) return s.copy(tries = 0) to null
+    if (!needed || app == null || app != s.front || hasPass(s, app, now) || now - s.shownAt < GATE_AGAIN_MS || s.tries >= GATE_TRIES) return s to null
+    return s.copy(shownAt = now, tries = s.tries + 1) to app
 }
 
 fun squatPass(s: GateState, now: Long): GateState = s.copy(allUntil = now + SQUAT_PASS_MS)

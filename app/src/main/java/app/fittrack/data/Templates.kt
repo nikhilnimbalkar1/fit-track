@@ -336,8 +336,9 @@ fun programPlans(key: String): List<WorkoutPlan> = when (key) {
 }
 
 /**
- * Replaces the workouts with a program, and either fixes them to [days] (1 = Monday … 7 = Sunday, rotating through
- * the workouts) or, with no days, rotates every day. Finished workouts stay in the history.
+ * Replaces the workouts with a program, and either fixes them to [days] (1 = Monday … 7 = Sunday) or, with no days,
+ * rotates every day. Workouts that don't fit the days evenly, such as two on three days, take turns over them.
+ * Finished workouts stay in the history.
  */
 fun applyProgram(w: WorkoutState, key: String, days: List<Int>?): WorkoutState {
     val plans = programPlans(key)
@@ -345,15 +346,16 @@ fun applyProgram(w: WorkoutState, key: String, days: List<Int>?): WorkoutState {
     return w.copy(
         plans = plans, swaps = emptyMap(), custom = emptyMap(), progress = emptyMap(),
         letter = plans.firstOrNull()?.id ?: "A", due = null, picked = null, pickedDay = null,
-        scheduleOn = !days.isNullOrEmpty(), schedule = schedule, restEnd = null, setStart = null, finisherEnd = null,
-    )
+        scheduleOn = !days.isNullOrEmpty(), schedule = schedule, turns = false, restEnd = null, setStart = null, setEnd = null, finisherEnd = null,
+    ).let { it.copy(turns = unevenSchedule(it)) }
 }
 
 /** Adds a ready-made workout under the next free letter. */
 fun addTemplate(w: WorkoutState, key: String): Pair<WorkoutState, String> {
     val m = materialize(w)
     val id = nextLetter(m)
-    return m.copy(plans = m.plans!! + planFrom(TEMPLATES.first { it.key == key }, id)) to id
+    val p = planFrom(TEMPLATES.first { it.key == key }, id)
+    return m.copy(plans = m.plans!! + p.copy(name = freeName(m, p.name))) to id
 }
 
 /** A bodyweight move that's done without added weight: no kg to show or step. */

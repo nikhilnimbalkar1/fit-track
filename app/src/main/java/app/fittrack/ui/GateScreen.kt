@@ -148,7 +148,7 @@ internal fun GateChoose(d: AppData, app: String, onStart: () -> Unit, onSquats: 
     val t = tabColors()
     val clay = tabColors(Tab.Today)
     val today = Day.today()
-    val days = streak(d.workout.sessions, today)
+    val days = streak(d.workout, today)
     GatePage(
         MaterialTheme.colorScheme.background,
         top = {

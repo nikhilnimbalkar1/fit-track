@@ -20,6 +20,7 @@ object Notify {
     const val CH_TIMER = "timer"
     const val CH_ALERT = "timer_alert"
     const val CH_REMIND = "reminders"
+    const val CH_GATE = "gate"
 
     fun channels(context: Context) {
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
@@ -39,7 +40,11 @@ object Notify {
         val remind = NotificationChannel(CH_REMIND, "Reminders", NotificationManager.IMPORTANCE_DEFAULT).apply {
             description = "Meals, workout, water, weigh-in and the weekly report"
         }
-        nm.createNotificationChannels(listOf(timer, alert, remind))
+        val gate = NotificationChannel(CH_GATE, "App gate", NotificationManager.IMPORTANCE_LOW).apply {
+            description = "Shown while the app gate is on"
+            setShowBadge(false)
+        }
+        nm.createNotificationChannels(listOf(timer, alert, remind, gate))
     }
 
     fun allowed(context: Context): Boolean =

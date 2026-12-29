@@ -219,6 +219,14 @@ class ScreensTest {
         val d = sample()
         WorkoutScreen(d.copy(workout = d.workout.copy(programStart = day(-23), progress = emptyMap(), letter = "B")), SnackbarHostState())
     }
+    @Test fun gate() = shot("70-gate") { app.fittrack.ui.GateScreen(sample().let { it.copy(workout = it.workout.copy(progress = emptyMap())) }, "Instagram", true, {}, {}, {}) }
+    @Test fun gateDark() = shot("71-gate-dark", Settings(mode = "dark")) { app.fittrack.ui.GateScreen(sample(), "Instagram", true, {}, {}, {}) }
+    @Test fun gateSquats() = shot("72-gate-squats") { app.fittrack.ui.GateSquats(6) {} }
+    @Test fun gateWait() = shot("73-gate-wait") { app.fittrack.ui.GateWait(sample(), "Instagram", 18, {}, {}) }
+    @Test fun settingsIgnore() = shot("74-settings-ignore") {
+        SettingsScreen(sample().let { it.copy(settings = it.settings.copy(gateOn = true, gateApps = setOf("a", "b", "c"), lockOn = true)) }, SnackbarHostState(), "ignore")
+    }
+    @Test fun settingsIgnoreOffDark() = shot("75-settings-ignore-off-dark", Settings(mode = "dark")) { SettingsScreen(sample(), SnackbarHostState(), "ignore") }
     @Test fun food() = shot("05-food") { FoodScreen(sample(), SnackbarHostState(), null, {}) }
     @Test fun foodDark() = shot("06-food-dark", Settings(theme = "berry", mode = "dark", black = true)) { FoodScreen(sample(), SnackbarHostState(), null, {}) }
     @Test fun progress() = shot("07-progress") { ProgressScreen(sample(), SnackbarHostState()) }

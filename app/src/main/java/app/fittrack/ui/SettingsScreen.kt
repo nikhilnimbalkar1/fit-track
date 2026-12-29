@@ -45,6 +45,7 @@ import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.MonitorWeight
@@ -119,6 +120,8 @@ fun SettingsScreen(d: AppData, snack: SnackbarHostState, section: String?) {
         "appearance" -> AppearancePage(d)
         "notifications" -> NotificationsPage(d)
         "workouts" -> WorkoutsPage(d, snack)
+        "ignore" -> IgnorePage(d, snack)
+        "gateapps" -> GateAppsPage(d)
         "food" -> FoodPage(d, snack)
         "backup" -> BackupPage(d, snack)
         "ai" -> AiPage(d, snack)
@@ -161,6 +164,13 @@ private fun SettingsHome(d: AppData) {
                         it, "Notifications",
                         if (!canNotify) "Off" else null,
                         icon = if (canNotify) Icons.Filled.Notifications else Icons.Filled.NotificationsOff, iconTint = c.onTertiaryContainer, iconBg = c.tertiaryContainer, onClick = { nav.push("settings/notifications") },
+                    )
+                }
+                row {
+                    ListRow(
+                        it, "Hard to ignore",
+                        null,
+                        icon = Icons.Filled.Lock, iconTint = c.onTertiaryContainer, iconBg = c.tertiaryContainer, onClick = { nav.push("settings/ignore") },
                     )
                 }
                 row {

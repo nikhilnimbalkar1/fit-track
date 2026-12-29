@@ -37,7 +37,7 @@ fun muscleSets(w: WorkoutState, exercises: List<ExEntry>, from: String, to: Stri
     for (s in w.sessions) {
         if (s.day < from || s.day > to) continue
         for (l in s.lifts) {
-            val n = l.sets.size.toDouble()
+            val n = l.sets.count { it.type != SetType.Warmup }.toDouble()
             if (n == 0.0) continue
             val e = exerciseOf(w, l.id, l.name, byId, byName) ?: continue
             val main = e.pm.mapNotNull(::musclePart).toSet()

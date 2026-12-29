@@ -126,9 +126,11 @@ fun PlanBadge(id: String, selected: Boolean = false) {
     }
 }
 
-/** "plan": the person's workouts and which days they're done on. "plan/<id>": one workout's editor. */
+/** "plan": the person's workouts and which days they're done on. "plan/<id>": one workout's editor. "plan/<id>/<lift>": the sets of one of its exercises. */
 @Composable
-fun PlanScreen(d: AppData, snack: SnackbarHostState, id: String?) = Domain(Tab.Workout) { PlanScreenIn(d, snack, id) }
+fun PlanScreen(d: AppData, snack: SnackbarHostState, id: String?, lift: String? = null) = Domain(Tab.Workout) {
+    if (id != null && lift != null) LiftEditor(d, id, lift) else PlanScreenIn(d, snack, id)
+}
 
 /** PlanScreen in its part's colour; [Domain] above sets it. */
 @Composable
@@ -372,7 +374,6 @@ private fun PlanEditor(d: AppData, snack: SnackbarHostState, id: String) {
     val p = plansOf(w).firstOrNull { it.id == id }
     var renaming by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
-    var editing by remember { mutableStateOf<Lift?>(null) }
     var addingWarm by remember { mutableStateOf(false) }
     var warmAmount by remember { mutableStateOf<Warm?>(null) }
     fun change(message: String = "", f: (WorkoutState) -> WorkoutState) = nav.scope.launch {
@@ -413,16 +414,16 @@ private fun PlanEditor(d: AppData, snack: SnackbarHostState, id: String) {
                 val row: @Composable (Lift) -> Unit = { l ->
                     val i = all.indexOf(l)
                     var menu by remember { mutableStateOf(false) }
-                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable(onClickLabel = "Edit sets, reps and rest") { editing = l }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable(onClickLabel = "Edit sets, reps and rest") { nav.push("plan/$id/${seg(l.id)}") }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                         AnimBox(l.anim?.let { anims[it] }, Modifier.size(52.dp), background = c.surfaceContainerHighest, interactive = false)
                         Column(Modifier.weight(1f).padding(start = 12.dp)) {
                             Text(l.name, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            Facts("${l.sets} × ${l.reps}", "${l.rest} s rest")
+                            Facts(liftMeta(l), "${l.rest} s rest")
                         }
                         Box {
                             IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, contentDescription = "More for ${l.name}") }
                             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                                DropdownMenuItem(text = { Text("Sets, reps and rest") }, onClick = { menu = false; editing = l })
+                                DropdownMenuItem(text = { Text("Sets, reps and rest") }, onClick = { menu = false; nav.push("plan/$id/${seg(l.id)}") })
                                 if (i > 0) DropdownMenuItem(text = { Text("Move up") }, onClick = { menu = false; change { x -> moveLift(x, id, l.id, -1) } })
                                 if (i < all.size - 1) DropdownMenuItem(text = { Text("Move down") }, onClick = { menu = false; change { x -> moveLift(x, id, l.id, 1) } })
                                 DropdownMenuItem(text = { Text("Remove") }, onClick = { menu = false; change("Removed ${l.name}") { x -> removeCustom(x, id, l.id) } })
@@ -495,7 +496,6 @@ private fun PlanEditor(d: AppData, snack: SnackbarHostState, id: String) {
         }
     }
     if (renaming) NameDialog("Rename workout", p.name, onDismiss = { renaming = false }) { name -> renaming = false; change { x -> renamePlan(x, id, name) } }
-    editing?.let { l -> LiftEditDialog(l, onDismiss = { editing = null }) { sets, reps, rest -> editing = null; change { x -> editLift(x, id, l.id, sets, reps, rest) } } }
     warmAmount?.let { m ->
         AmountDialog(m.name, m.amount, onDismiss = { warmAmount = null }) { a -> warmAmount = null; change { x -> editWarm(x, id, m.id, a) } }
     }
@@ -597,37 +597,6 @@ fun WarmPicker(anims: Map<String, app.fittrack.anim.Anim>, have: Set<String>, on
             }
         },
         confirmButton = { TextButton(enabled = own.isNotBlank(), onClick = { onPick(Warm("wu" + newId(), own.trim(), amount.trim().ifEmpty { "30 sec" })) }) { Text("Add") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
-    )
-}
-
-/** Sets, reps and rest for one exercise of a saved workout. */
-@Composable
-fun LiftEditDialog(l: Lift, onDismiss: () -> Unit, onSave: (Int, String, Int) -> Unit) {
-    var sets by remember { mutableStateOf(l.sets) }
-    var reps by remember { mutableStateOf(l.reps) }
-    var rest by remember { mutableStateOf(l.rest) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(l.name) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Sets", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                    Stepper("$sets", { sets = (sets - 1).coerceAtLeast(1) }, { sets = (sets + 1).coerceAtMost(20) }, "sets", minusEnabled = sets > 1)
-                }
-                OutlinedTextField(reps, { reps = it.take(14) }, label = { Text("Reps") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("5", "6–8", "8–10", "8–12", "10–12", "12–15", "15–20").forEach { r -> FilterChip(selected = reps == r, onClick = { reps = r }, label = { Text(r) }) }
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Filled.Timer, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("Rest", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f).padding(start = 8.dp))
-                    Stepper("${rest} s", { rest = (rest - 15).coerceAtLeast(0) }, { rest = (rest + 15).coerceAtMost(600) }, "rest", minusEnabled = rest > 0)
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = { onSave(sets, reps, rest) }) { Text("Save") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }

@@ -55,6 +55,20 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import android.os.Looper
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.performTextReplacement
+import app.fittrack.ai.Gemini
+import app.fittrack.ai.GeminiTransport
+import app.fittrack.ai.Reply
+import app.fittrack.data.Dishes
+import app.fittrack.ui.FoodPane
+import kotlinx.coroutines.MainScope
+import org.json.JSONArray
+import org.json.JSONObject
 
 /**
  * Taps through the main flows on real screens, with the real store underneath: what the person sees after each tap
@@ -382,5 +396,230 @@ class FlowsTest {
         assertTrue(!seen("Push / Pull / Legs"))
         tap("Bodyweight")
         assertTrue(seen("HIIT circuits"))
+    }
+
+    @Test
+    fun dishWidthsAreSavedAsTheyAreTypedAndASlipSavesNone() {
+        seed(AppData(setupDone = true, settings = Settings(sounds = false)))
+        show { d -> app.fittrack.ui.SettingsScreen(d, SnackbarHostState(), "food") }
+        fun type(field: String, v: String) {
+            rule.onNode(hasText(field) and hasSetTextAction()).performTextReplacement(v)
+            settle()
+        }
+        type("Plate", "26")
+        type("Bowl", "12")
+        waitFor("both widths") { it.settings.dishes == Dishes(plateCm = 26, bowlCm = 12) }
+        type("Plate", "2")
+        waitFor("no plate for 2 cm") { it.settings.dishes == Dishes(bowlCm = 12) }
+        type("Plate", "")
+        type("Bowl", "")
+        waitFor("nothing saved") { it.settings.dishes == Dishes() }
+    }
+
+    /** Opens Log food with the camera, over a Gemini that records what it's sent and always answers with one roti. */
+    private fun logByPhoto(d: AppData, sent: MutableList<String>, camera: FakeCamera) {
+        this.camera = camera
+        Gemini.reset()
+        Gemini.transport = object : GeminiTransport {
+            override fun generate(model: String, key: String, body: String, timeoutMs: Int): Reply {
+                sent += body
+                return Reply(200, """{"candidates":[{"content":{"parts":[{"text":"{\"title\":\"Roti\",\"items\":[{\"name\":\"Roti\",\"kcal\":120}]}"}]}}]}""")
+            }
+            override fun listModels(key: String) = Reply(500, "")
+        }
+        seed(d)
+        show { x ->
+            camera.Provide {
+                Column(Modifier.verticalScroll(rememberScrollState())) { FoodPane(x, today, true, "lunch", MainScope(), SnackbarHostState()) {} }
+            }
+        }
+        waitToSee("Your meal photo")
+    }
+
+    private fun shown(what: String) = rule.onAllNodesWithContentDescription(what).fetchSemanticsNodes().isNotEmpty()
+
+    private var camera: FakeCamera? = null
+
+    private fun waitToSee(what: String) {
+        val until = System.currentTimeMillis() + 10_000
+        while (!shown(what)) { assertTrue("Never saw $what: ${camera?.trouble()}", System.currentTimeMillis() < until); settle() }
+    }
+
+    private fun estimate(sent: List<String>): JSONArray {
+        val n = sent.size
+        tap("Estimate with Gemini", substring = true)
+        val until = System.currentTimeMillis() + 10_000
+        while (sent.size == n || !seen("Log it")) { assertTrue("No estimate", System.currentTimeMillis() < until); settle() }
+        return JSONObject(sent.last()).getJSONArray("contents").getJSONObject(0).getJSONArray("parts")
+    }
+
+    private val hungry = AppData(setupDone = true, apiKey = "k", settings = Settings(sounds = false))
+
+    @Test
+    fun aSidePhotoAndDishWidthsGoToGeminiWithTheMeal() {
+        val transport = Gemini.transport
+        try {
+            val sent = mutableListOf<String>()
+            val camera = FakeCamera(rule.activity)
+            logByPhoto(hungry.copy(settings = hungry.settings.copy(dishes = Dishes(thaliCm = 31))), sent, camera)
+            tap("Add side photo", substring = true)
+            waitToSee("Your side photo")
+            assertEquals(listOf("meal.jpg", "side.jpg"), camera.shots)
+            assertTrue(!seen("  Add side photo"))
+            val parts = estimate(sent)
+            assertEquals("the prompt and two photos", 3, parts.length())
+            assertTrue(parts.getJSONObject(0).getString("text").contains("thali 31 cm"))
+            val photos = (1..2).map { parts.getJSONObject(it).getJSONObject("inline_data").getString("data") }
+            assertTrue("two different photos", photos[0] != photos[1])
+        } finally {
+            Gemini.transport = transport
+        }
+    }
+
+    @Test
+    fun withoutASidePhotoOnlyTheMealIsSent() {
+        val transport = Gemini.transport
+        try {
+            val sent = mutableListOf<String>()
+            val camera = FakeCamera(rule.activity)
+            logByPhoto(hungry, sent, camera)
+            // A side photo can come from the gallery, and be taken off again.
+            rule.onNodeWithContentDescription("Side photo from gallery").performClick()
+            waitToSee("Your side photo")
+            assertEquals(1, camera.picks)
+            rule.onNodeWithContentDescription("Remove side photo").performClick()
+            settle()
+            assertTrue(!shown("Your side photo") && shown("Your meal photo"))
+            val parts = estimate(sent)
+            assertEquals("the prompt and one photo", 2, parts.length())
+            assertTrue(!parts.getJSONObject(0).getString("text").contains("two photos"))
+        } finally {
+            Gemini.transport = transport
+        }
+    }
+
+    @Test
+    fun removingTheMealPhotoRemovesItsSidePhotoToo() {
+        val transport = Gemini.transport
+        try {
+            logByPhoto(hungry, mutableListOf(), FakeCamera(rule.activity))
+            tap("Add side photo", substring = true)
+            waitToSee("Your side photo")
+            rule.onNodeWithContentDescription("Remove photo").performClick()
+            settle()
+            assertTrue(!shown("Your meal photo") && !shown("Your side photo"))
+            // The next meal starts without the last one's side photo.
+            tap("Camera")
+            waitToSee("Your meal photo")
+            assertTrue(!shown("Your side photo"))
+        } finally {
+            Gemini.transport = transport
+        }
+    }
+
+    private fun press(label: String) {
+        bringUp(hasContentDescription(label))
+        rule.onAllNodesWithContentDescription(label).onFirst().performClick()
+        settle()
+    }
+
+    private fun frames() { repeat(60) { rule.mainClock.advanceTimeByFrame() }; settle() }
+
+    /** "Push day": bench 3 × 8–10 at 20 kg, then a plank. */
+    private fun pushDay() = WorkoutState(programOn = false, plans = listOf(app.fittrack.data.WorkoutPlan("A", "Push day", listOf(
+        app.fittrack.data.Lift("bp", "Bench press", 3, "8–10", 20.0, rest = 90),
+        app.fittrack.data.Lift("pl", "Plank", 2, "30 s", 0.0, rest = 60),
+    ), warmup = false)))
+
+    @Test
+    fun setsAreTickedInAnyOrderInTheListAndChangesAreSavedOnFinishing() {
+        seed(AppData(setupDone = true, workout = pushDay(), settings = Settings(timeSets = false, sounds = false)))
+        show { WorkoutScreen(it, SnackbarHostState()) }
+        tap("List")
+        waitFor("the list") { it.settings.workoutList }
+
+        // The third set first, then the open one with 2 kg more.
+        press("Mark set 3 of 3 done")
+        waitFor("set 3") { app.fittrack.data.doneRows(progressOf(it.workout, "A"), "bp") == listOf(2) }
+        assertTrue("a rest starts", saved().workout.restEnd != null)
+        press("Skip rest")
+        waitFor("rest skipped") { it.workout.restEnd == null }
+        press("More kg"); press("More kg")
+        tap("Done")
+        waitFor("set 1") { app.fittrack.data.logOf(progressOf(it.workout, "A"), "bp", 1)?.kg == 22.0 }
+        assertEquals(20.0, app.fittrack.data.logOf(progressOf(saved().workout, "A"), "bp", 3)!!.kg, 1e-9)
+
+        // Take the third one back, do the rest at 22 kg, and add a set.
+        press("Set 3 of 3 done")
+        waitFor("set 3 undone") { progressOf(it.workout, "A").sets["bp"] == 1 }
+        tap("Done")
+        waitFor("set 2") { progressOf(it.workout, "A").sets["bp"] == 2 }
+        tap("Set")
+        waitFor("a fourth set") { liftsOf(it.workout, "A", today).first().sets == 4 }
+        tap("Done")
+        waitFor("set 3 again") { progressOf(it.workout, "A").sets["bp"] == 3 }
+
+        tap("Finish")
+        frames()
+        assertTrue(seen("Save to Push day?"))
+        assertTrue(seen("20 kg to 22 kg"))
+        assertTrue(seen("3 sets to 4 sets"))
+        rule.onNodeWithText("Save changes").performClick()
+        waitFor("the finished workout") { it.workout.sessions.size == 1 }
+        val next = liftsOf(saved().workout, "A", Day.add(today, 1)).first()
+        assertEquals(22.0, next.kg, 1e-9)
+        assertEquals(4, next.sets)
+    }
+
+    @Test
+    fun aSetsTypeIsChangedFromItsBadge() {
+        seed(AppData(setupDone = true, workout = pushDay(), settings = Settings(timeSets = false, sounds = false, workoutList = true)))
+        show { WorkoutScreen(it, SnackbarHostState()) }
+        press("Set 1 of 3")
+        frames()
+        rule.onNodeWithText("Warm-up").performClick()
+        waitFor("a warm-up set") { app.fittrack.data.rowAt(liftsOf(it.workout, "A", today).first(), 1).type == app.fittrack.data.SetType.Warmup }
+        frames()
+        assertTrue(seen("W"))
+        assertTrue("the plan is untouched", plansOf(saved().workout).first().lifts.first().rows == null)
+    }
+
+    @Test
+    fun aTimedSetCountsDownInTheList() {
+        seed(AppData(setupDone = true, workout = pushDay(), settings = Settings(timeSets = false, sounds = false, workoutList = true)))
+        show { WorkoutScreen(it, SnackbarHostState()) }
+        tap("Plank")
+        waitFor("the plank is up") { progressOf(it.workout, "A").focus == "pl" }
+        tap("Start 30 s")
+        waitFor("countdown") { it.workout.setEnd != null }
+        assertTrue(seen("Get ready"))
+        tap("Stop")
+        waitFor("stopped") { it.workout.setStart == null }
+        // Started again and left alone: over by now, so it logs itself.
+        seed(saved().copy(workout = startTimedSet(saved().workout, 30, now = System.currentTimeMillis() - 40_000)))
+        waitFor("the plank to log itself") { progressOf(it.workout, "A").sets["pl"] == 1 }
+        assertEquals(30, app.fittrack.data.logOf(progressOf(saved().workout, "A"), "pl", 1)!!.sec)
+    }
+
+    @Test
+    fun setsGetTheirOwnTargetsInThePlan() {
+        seed(AppData(setupDone = true, workout = pushDay(), settings = Settings(sounds = false)))
+        show { app.fittrack.ui.PlanScreen(it, SnackbarHostState(), "A", "bp") }
+        press("Set 2 of 3, 20 kg. Change")
+        frames()
+        press("More kg")
+        rule.onNodeWithText("Save").performClick()
+        waitFor("set 2 at 21 kg") { d -> plansOf(d.workout).first().lifts.first().rows?.map { it.kg } == listOf(null, 21.0, null) }
+        frames()
+        press("Set 1 of 3, 8–10 reps. Change")
+        frames()
+        press("More to")
+        rule.onNodeWithText("Same for all sets").performClick()
+        waitFor("one target for all") { d -> plansOf(d.workout).first().lifts.first().let { it.rows == null && it.reps == "8–11" } }
+        frames()
+        tap("Add set")
+        waitFor("four sets") { d -> plansOf(d.workout).first().lifts.first().sets == 4 }
+        press("More rest")
+        waitFor("more rest") { d -> plansOf(d.workout).first().lifts.first().rest == 105 }
     }
 }

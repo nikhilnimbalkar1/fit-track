@@ -1,6 +1,7 @@
 package app.fittrack.widget
 
 import app.fittrack.system.Crashes
+import app.fittrack.system.LockScreen
 
 import android.content.Context
 import android.content.Intent
@@ -47,9 +48,10 @@ internal fun Themed(context: Context, d: AppData?, tab: Tab, content: @Composabl
 object Widgets {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + Crashes.background)
 
-    /** Redraws the home-screen widgets after any change. */
+    /** Redraws the home-screen widgets, and the lock screen if it's on, after any change. */
     fun refresh(context: Context) {
         val app = context.applicationContext
+        LockScreen.refresh(app)
         scope.launch {
             runCatching { WorkoutWidget().updateAll(app) }
             runCatching { FoodWidget().updateAll(app) }

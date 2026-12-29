@@ -3,9 +3,13 @@ package app.fittrack
 import app.fittrack.ai.AiError
 import app.fittrack.ai.Gemini
 import app.fittrack.ai.GeminiTransport
+import app.fittrack.ai.Prompts
 import app.fittrack.ai.Reply
 import app.fittrack.data.AppData
+import app.fittrack.data.Day
+import app.fittrack.data.Dishes
 import kotlinx.coroutines.runBlocking
+import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -205,5 +209,45 @@ class GeminiTest {
         recording()
         Gemini.ask(d.copy(aiSpeed = "fastest"), "hi")
         assertEquals(listOf("gemini-flash-lite-latest"), calls)
+    }
+
+    private fun parts(body: String) = JSONObject(body).getJSONArray("contents").getJSONObject(0).getJSONArray("parts")
+
+    @Test
+    fun photosAreSentInOrderAfterThePrompt() = runBlocking {
+        recording()
+        Gemini.ask(d, "hi", listOf(byteArrayOf(1), byteArrayOf(2)))
+        val ps = parts(bodies.last())
+        assertEquals(3, ps.length())
+        assertEquals("hi", ps.getJSONObject(0).getString("text"))
+        assertEquals(listOf("AQ==", "Ag=="), (1..2).map { ps.getJSONObject(it).getJSONObject("inline_data").getString("data") })
+        Gemini.ask(d, "hi")
+        assertEquals(1, parts(bodies.last()).length())
+    }
+
+    private fun sized(x: Dishes) = d.copy(settings = d.settings.copy(dishes = x))
+
+    @Test
+    fun dishWidthsAreInThePhotoPromptOnlyWhenSaved() {
+        val today = Day.today()
+        val none = Prompts.food(d, today, "", "lunch", hasPhoto = true)
+        // Nothing saved and one photo: the rules are the ones from before there were dish widths.
+        assertTrue(none.contains("If unsure, lean slightly high rather than low.\n- Use kcal and grams, whole numbers."))
+        assertTrue(none.contains("what is in the attached photo."))
+
+        val some = Prompts.food(sized(Dishes(plateCm = 26, bowlCm = 12)), today, "", "lunch", hasPhoto = true)
+        assertTrue(some.contains("plate 26 cm, bowl 12 cm."))
+        assertTrue("a width that isn't saved isn't mentioned", !some.contains("thali"))
+        assertTrue(!some.contains("two photos"))
+
+        assertEquals("words alone have nothing to scale", Prompts.food(d, today, "2 rotis", "lunch", false), Prompts.food(sized(Dishes(26, 31, 12)), today, "2 rotis", "lunch", false))
+    }
+
+    @Test
+    fun aSidePhotoIsExplainedInThePrompt() {
+        val p = Prompts.food(d, Day.today(), "", "lunch", hasPhoto = true, hasSide = true)
+        assertTrue(p.contains("what is in the attached photos."))
+        assertTrue(p.contains("the second is from the side"))
+        assertTrue(!p.contains("usual dishes"))
     }
 }

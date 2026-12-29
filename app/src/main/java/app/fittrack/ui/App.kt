@@ -125,7 +125,7 @@ const val TAB_PROGRESS = 3
  * Pages that open over the tabs, as plain strings so they survive rotation:
  * "profile", "goals", "coach", "settings", "settings/<section>", "report", "report/<monday>",
  * "library", "library/swap/<liftId>/<name>", "library/add/<letter>", "ex/<id>", "ex/<id>/swap/<liftId>/<name>", "ex/<id>/add/<letter>",
- * "plan" (saved workouts and the weekly schedule), "plan/<letter>" (one workout's editor), "programs" (ready-made plans).
+ * "plan" (saved workouts and the weekly schedule), "plan/<letter>" (one workout's editor), "plan/<letter>/<liftId>" (one exercise's sets), "programs" (ready-made plans).
  */
 class Nav(
     val push: (String) -> Unit,
@@ -339,7 +339,7 @@ private fun Route(r: String, d: AppData, snack: SnackbarHostState) {
         "goals" -> GoalsScreen(d, snack)
         "coach" -> CoachScreen(d)
         "library" -> LibraryScreen(d, snack, mode = parts.drop(1))
-        "plan" -> PlanScreen(d, snack, parts.getOrNull(1))
+        "plan" -> PlanScreen(d, snack, parts.getOrNull(1), parts.getOrNull(2))
         "programs" -> ProgramsScreen(d, snack)
         "ex" -> ExerciseScreen(d, snack, id = parts.getOrElse(1) { "" }, mode = parts.drop(2))
         "report" -> ReportScreen(d, parts.getOrNull(1))

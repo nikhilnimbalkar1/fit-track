@@ -15,14 +15,23 @@ import kotlin.math.roundToInt
 
 /** The prompts of the calorie page, for Gemini. */
 object Prompts {
-    fun food(d: AppData, day: String, text: String, meal: String, hasPhoto: Boolean): String {
+    /** The scale rules for a photo: the person's own dish sizes, and what the side photo is for. Empty when there's neither. */
+    private fun scale(d: AppData, hasSide: Boolean): String {
+        val s = d.settings.dishes
+        val sizes = listOfNotNull(s.plateCm?.let { "plate $it cm" }, s.thaliCm?.let { "thali $it cm" }, s.bowlCm?.let { "bowl $it cm" })
+        val dishes = if (sizes.isEmpty()) "" else "\n- The person's usual dishes, measured across from rim to rim: ${sizes.joinToString(", ")}. When a dish in the photo looks like one of these, use its size as the scale for how wide and how much each food is. If the dish is clearly a different one, judge as usual."
+        val side = if (!hasSide) "" else "\n- There are two photos of the same meal: the first is the main one, the second is from the side. Use the second to judge how high the food is piled and how deep and full the bowls are. Count each food once, not once per photo."
+        return dishes + side
+    }
+
+    fun food(d: AppData, day: String, text: String, meal: String, hasPhoto: Boolean, hasSide: Boolean = false): String {
         val pl = plan(d)
         val t = totals(dayLog(d, day).food)
-        return """You estimate food for a calorie-tracking app used for fat loss. Estimate the calories and macros of what the person describes${if (hasPhoto) " and what is in the attached photo" else ""}.
+        return """You estimate food for a calorie-tracking app used for fat loss. Estimate the calories and macros of what the person describes${if (hasPhoto) " and what is in the attached photo${if (hasSide) "s" else ""}" else ""}.
 Rules:
 - Split it into separate food items. If a quantity is given, use it. Otherwise assume one typical serving and say the portion you assumed (with grams or household measures).
 - Know Indian home cooking (roti, chapati, paratha, dal, sabzi, rice, poha, upma, idli, dosa, curd, paneer, chai) and restaurant food as well as global foods. Include the oil, ghee, butter or sugar typically used in cooking or added.
-- From a photo, judge portion size from the plate, bowl and cutlery. If unsure, lean slightly high rather than low.
+- From a photo, judge portion size from the plate, bowl and cutlery. If unsure, lean slightly high rather than low.${if (hasPhoto) scale(d, hasSide) else ""}
 - Use kcal and grams, whole numbers.
 Person's description: ${if (text.isBlank()) "(none, use the photo)" else JSONObject.quote(text)}
 Meal: $meal. Their daily target is ${target(d, day, pl)} kcal and ${pl.prot} g protein; before this they have eaten ${t.kcal} kcal and ${t.p} g protein today.

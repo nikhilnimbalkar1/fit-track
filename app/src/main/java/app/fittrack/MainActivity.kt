@@ -13,10 +13,14 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import app.fittrack.data.Settings
 import app.fittrack.data.Store
+import app.fittrack.system.Gate
+import app.fittrack.system.LockScreen
 import app.fittrack.ui.App
 import app.fittrack.ui.FitTheme
 import app.fittrack.ui.isDark
+import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 
 const val ACTION_ADD_FOOD = "app.fittrack.ADD_FOOD"
 const val ACTION_CAMERA = "app.fittrack.CAMERA"
@@ -44,6 +48,18 @@ class MainActivity : ComponentActivity() {
             }
             FitTheme(s) { App(launches) }
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        LockScreen.appOpen = true
+        lifecycleScope.launch { Gate.sync(this@MainActivity, Store.load(this@MainActivity)) }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        LockScreen.appOpen = false
+        LockScreen.refresh(this)
     }
 
     override fun onNewIntent(intent: Intent) {

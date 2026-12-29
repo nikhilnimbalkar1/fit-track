@@ -3,6 +3,7 @@ package app.fittrack.ui
 import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.key
 import android.graphics.BitmapFactory
+import android.net.Uri
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.speech.RecognizerIntent
@@ -90,11 +91,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.fittrack.ai.AiError
 import app.fittrack.ai.Gemini
@@ -176,14 +179,28 @@ fun FoodSheet(d: AppData, day: String, start: String, scope: CoroutineScope, sna
     }
 }
 
+@Composable
+private fun rememberPicture(jpeg: ByteArray?): ImageBitmap? = remember(jpeg) { jpeg?.let { b -> BitmapFactory.decodeByteArray(b, 0, b.size)?.asImageBitmap() } }
+
+@Composable
+private fun PhotoPreview(img: ImageBitmap, what: String, removeLabel: String, maxHeight: Dp, onRemove: () -> Unit) {
+    Box {
+        Image(img, contentDescription = what, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxWidth().heightIn(max = maxHeight).clip(RoundedCornerShape(16.dp)))
+        FilledTonalIconButton(onClick = onRemove, modifier = Modifier.align(Alignment.TopEnd).padding(8.dp)) { Icon(Icons.Filled.Close, contentDescription = removeLabel) }
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun FoodPane(d: AppData, day: String, openCamera: Boolean, startMeal: String?, scope: CoroutineScope, snack: SnackbarHostState, onClose: () -> Unit) {
+internal fun FoodPane(d: AppData, day: String, openCamera: Boolean, startMeal: String?, scope: CoroutineScope, snack: SnackbarHostState, onClose: () -> Unit) {
     val ctx = LocalContext.current
     val local = rememberCoroutineScope()
     var meal by remember { mutableStateOf(startMeal ?: if (day == Day.today()) mealNow() else "snack") }
     var photo by remember { mutableStateOf<ByteArray?>(null) }
-    val preview = remember(photo) { photo?.let { b -> BitmapFactory.decodeByteArray(b, 0, b.size)?.asImageBitmap() } }
+    val preview = rememberPicture(photo)
+    // The same meal from the side, to show how high the food is. Only ever sent along with [photo].
+    var side by remember { mutableStateOf<ByteArray?>(null) }
+    val sidePreview = rememberPicture(side)
     var text by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -198,6 +215,12 @@ private fun FoodPane(d: AppData, day: String, openCamera: Boolean, startMeal: St
         if (ok) local.launch { photo = withContext(Dispatchers.IO) { Photos.load(ctx, Photos.cameraUri(ctx)) }; if (photo == null) error = "That photo couldn't be read." }
     }
     fun shoot() = runCatching { camera.launch(Photos.cameraUri(ctx)) }
+    fun loadSide(uri: Uri) = local.launch {
+        val b = withContext(Dispatchers.IO) { Photos.load(ctx, uri) }
+        if (b != null) side = b else error = "That photo couldn't be read."
+    }
+    val sideCamera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok -> if (ok) loadSide(Photos.cameraUri(ctx, side = true)) }
+    val sideGallery = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> if (uri != null) loadSide(uri) }
     val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) local.launch { photo = withContext(Dispatchers.IO) { Photos.load(ctx, uri) }; if (photo == null) error = "That photo couldn't be read." }
     }
@@ -280,7 +303,7 @@ private fun FoodPane(d: AppData, day: String, openCamera: Boolean, startMeal: St
         busy = true
         job = local.launch {
             try {
-                val r = Gemini.ask(d, Prompts.food(d, day, text, meal, photo != null), photo)
+                val r = Gemini.ask(d, Prompts.food(d, day, text, meal, photo != null, photo != null && side != null), if (photo == null) emptyList() else listOfNotNull(photo, side))
                 val e = Estimate.from(r, photo != null)
                 if (e == null) error = r.optString("tip").ifBlank { "No food found. Try again." } else est = e
             } catch (x: AiError) {
@@ -337,6 +360,7 @@ private fun FoodPane(d: AppData, day: String, openCamera: Boolean, startMeal: St
                 Text("Barcode not found", fontWeight = FontWeight.SemiBold)
                 TextButton(onClick = {
                     notFound = false
+                    side = null
                     text = "Packaged food: read the nutrition label and log one serving"
                     shoot()
                 }) { Text("Photo of the label") }
@@ -344,9 +368,19 @@ private fun FoodPane(d: AppData, day: String, openCamera: Boolean, startMeal: St
         }
     }
     preview?.let { img ->
-        Box {
-            Image(img, contentDescription = "Your meal photo", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxWidth().heightIn(max = 240.dp).clip(RoundedCornerShape(16.dp)))
-            FilledTonalIconButton(onClick = { photo = null }, modifier = Modifier.align(Alignment.TopEnd).padding(8.dp)) { Icon(Icons.Filled.Close, contentDescription = "Remove photo") }
+        PhotoPreview(img, "Your meal photo", "Remove photo", 240.dp) { photo = null; side = null }
+        if (sidePreview != null) {
+            PhotoPreview(sidePreview, "Your side photo", "Remove side photo", 160.dp) { side = null }
+        } else {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                FilledTonalButton(onClick = { runCatching { sideCamera.launch(Photos.cameraUri(ctx, side = true)) } }, modifier = Modifier.weight(1f).height(48.dp)) {
+                    Icon(Icons.Filled.PhotoCamera, contentDescription = null, modifier = Modifier.size(20.dp))
+                    Text("  Add side photo")
+                }
+                FilledTonalIconButton(onClick = { sideGallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, modifier = Modifier.size(48.dp)) {
+                    Icon(Icons.Filled.PhotoLibrary, contentDescription = "Side photo from gallery")
+                }
+            }
         }
     }
     OutlinedTextField(

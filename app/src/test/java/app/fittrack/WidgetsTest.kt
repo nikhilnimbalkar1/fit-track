@@ -21,6 +21,17 @@ import app.fittrack.data.Food
 import app.fittrack.data.Profile
 import app.fittrack.data.Weigh
 import app.fittrack.data.addWater
+import app.fittrack.data.Lift
+import app.fittrack.data.SetLog
+import app.fittrack.data.SetSpec
+import app.fittrack.data.SetType
+import app.fittrack.data.Store
+import app.fittrack.data.WorkoutPlan
+import app.fittrack.data.WorkoutState
+import app.fittrack.data.doneRows
+import app.fittrack.data.progressOf
+import app.fittrack.data.tickSet
+import app.fittrack.data.withRows
 import app.fittrack.widget.FoodWaterBody
 import app.fittrack.widget.WaterBody
 import kotlinx.coroutines.runBlocking
@@ -145,5 +156,25 @@ class WidgetsTest {
         assertEquals(1, one.days.getValue(today).water)
         // Taking one away never goes below none.
         assertEquals(0, addWater(addWater(one, today, -1), today, -1).days.getValue(today).water)
+    }
+
+    @Test
+    fun doneOnTheWorkoutWidgetTakesTheNextOpenSet() = runBlocking {
+        val rows = listOf(SetSpec(SetType.Warmup), SetSpec(), SetSpec(SetType.Drop))
+        val plan = WorkoutPlan("A", "Push", listOf(withRows(Lift("bp", "Bench", 3, "8–10", 20.0, rest = 90), rows)), warmup = false)
+        // The middle set was done first; the widget goes on with the warm-up, then the drop set.
+        val w = tickSet(WorkoutState(programOn = false, plans = listOf(plan)), "A", "bp", 2, today, SetLog(9, 20.0))
+        Store.update(ctx) { sample().copy(workout = w) }
+        val id = object : androidx.glance.GlanceId {}
+        val none = androidx.glance.action.actionParametersOf()
+        app.fittrack.widget.DoneSetAction().onAction(ctx, id, none)
+        val one = Store.data.value!!.workout
+        assertEquals(listOf(0, 1), doneRows(progressOf(one, "A"), "bp"))
+        assertTrue("a rest after the warm-up", one.restEnd != null)
+        app.fittrack.widget.DoneSetAction().onAction(ctx, id, none)
+        assertEquals(3, progressOf(Store.data.value!!.workout, "A").sets["bp"])
+        app.fittrack.widget.FinishAction().onAction(ctx, id, none)
+        val s = Store.data.value!!.workout.sessions.last()
+        assertEquals(listOf(SetType.Warmup, SetType.Normal, SetType.Drop), s.lifts.single().sets.map { it.type })
     }
 }

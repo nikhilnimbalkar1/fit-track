@@ -97,6 +97,7 @@ fun liftsOf(w: WorkoutState, letter: String, day: String = Day.today()): List<Li
         .map { l -> l.copy(kg = w.kg[l.id] ?: l.kg) }
         .map { applyPhase(it, phaseOn(w, day), w.step) }
         .map { l -> extra[l.id]?.let { l.copy(sets = (l.sets + it).coerceIn(1, 20)) } ?: l }
+        .map { l -> w.progress[letter]?.rows?.get(l.id)?.let { withRows(l, it) } ?: l }
 }
 
 /** The plan's own lift that [id] stands in for, if it is a swap. */
@@ -180,7 +181,7 @@ fun deletePlan(w: WorkoutState, letter: String): WorkoutState {
 
 /** Changes sets, reps and rest of one exercise in a saved workout. */
 fun editLift(w: WorkoutState, letter: String, liftId: String, sets: Int, reps: String, rest: Int) = withPlan(w, letter) { p ->
-    p.copy(lifts = p.lifts.map { if (it.id == liftId) it.copy(sets = sets.coerceIn(1, 20), reps = reps.trim().ifEmpty { it.reps }.take(14), rest = rest.coerceIn(0, 600)) else it })
+    p.copy(lifts = p.lifts.map { if (it.id == liftId) withRows(it, List(sets.coerceIn(1, 20)) { i -> rowsOf(it).getOrElse(i) { SetSpec() } }).copy(reps = reps.trim().ifEmpty { it.reps }.take(14), rest = rest.coerceIn(0, 600)) else it })
 }
 
 /** Moves an exercise up (-1) or down (+1) in its workout. Moving out of a superset takes it out of the superset. */
@@ -286,13 +287,6 @@ fun toggleDay(w: WorkoutState, letter: String, weekday: Int): WorkoutState {
 /** Sets what [weekday] holds: a workout, or rest when null. The weekly schedule turns on. */
 fun setDay(w: WorkoutState, weekday: Int, letter: String?): WorkoutState = setSchedule(w, weekday, letter).copy(scheduleOn = true)
 
-/** One more set of [liftId] in today's session only (or one fewer, down to the sets already done). */
-fun extraSet(w: WorkoutState, letter: String, liftId: String, by: Int, today: String): WorkoutState =
-    withProgress(w, letter, today) { p ->
-        val n = ((p.extra[liftId] ?: 0) + by).coerceAtLeast(-19)
-        p.copy(extra = if (n == 0) p.extra - liftId else p.extra + (liftId to n))
-    }
-
 /** Consecutive lifts of one superset or tri-set form a block. */
 fun blocks(lifts: List<Lift>): List<List<Lift>> {
     val out = mutableListOf<MutableList<Lift>>()
@@ -313,14 +307,19 @@ sealed interface Next {
 fun setsDone(p: Progress, lift: Lift) = p.sets[lift.id] ?: 0
 fun anyDone(p: Progress) = p.warm.isNotEmpty() || p.sets.values.any { it > 0 } || p.rounds > 0 || p.fin
 
-/** The next set in a block: in a superset or tri-set, the move with the fewest sets done, so the moves alternate. */
+/** The next set in a block: the one the person chose, or in a superset or tri-set the move with the fewest sets done, so the moves alternate. */
 private fun nextIn(block: List<Lift>, p: Progress): Next.Lifting? {
     val open = block.filter { setsDone(p, it) < it.sets && it.id !in p.skipped }
     if (open.isEmpty()) return null
-    val lift = open.minBy { setsDone(p, it) }
+    val chosen = p.focusSet?.let { k -> open.firstOrNull { it.id == p.focus && k in 1..it.sets && !setIsDone(p, it.id, k) } }
+    val lift = chosen ?: open.minBy { setsDone(p, it) }
     val partner = open.filter { it.id != lift.id }.minByOrNull { setsDone(p, it) }
-    return Next.Lifting(lift, setsDone(p, lift) + 1, partner)
+    return Next.Lifting(lift, if (chosen != null) p.focusSet!! else firstOpen(p, lift), partner)
 }
+
+/** The next set to lift, whether or not the warm-up or the finisher comes first; null when every set is done or skipped. */
+fun nextLift(w: WorkoutState, letter: String, day: String = Day.today()): Next.Lifting? =
+    nextUp(w, letter, day) as? Next.Lifting ?: blocks(liftsOf(w, letter, day)).firstNotNullOfOrNull { nextIn(it, progressOf(w, letter)) }
 
 /**
  * What to do next: the move the person chose, if it isn't finished; otherwise the warm-up (until the first set is lifted),
@@ -348,27 +347,19 @@ fun nextUp(w: WorkoutState, letter: String, day: String = Day.today()): Next {
 
 /** Makes [id] (an exercise, a warm-up move or "fin") the one to do now; it's unskipped if it was skipped. */
 fun focusOn(w: WorkoutState, letter: String, id: String, today: String): WorkoutState =
-    withProgress(w, letter, today) { it.copy(focus = id, skipped = it.skipped - id, hold = null) }.copy(setStart = null)
+    withProgress(w, letter, today) { it.copy(focus = id, focusSet = null, skipped = it.skipped - id, hold = null) }.copy(setStart = null)
 
 /** What to prefill for set [setNo]: the last set today, else the same set last time, else the bottom of the rep range. */
 fun defaultSet(w: WorkoutState, letter: String, lift: Lift, setNo: Int): SetLog {
-    val kgToday = lift.load ?: lift.kg
-    val low = repRange(lift.reps)?.first ?: 10
-    progressOf(w, letter).logs[lift.id]?.lastOrNull()?.let { return it.copy(sec = null) }
-    val last = w.sessions.lastOrNull { s -> s.lifts.any { it.id == lift.id && it.sets.isNotEmpty() } }?.lifts?.first { it.id == lift.id }?.sets
-    if (last != null) {
-        val s = last.getOrElse(setNo - 1) { last.last() }
-        return if (kotlin.math.abs(s.kg - kgToday) < 1e-9) s.copy(sec = null) else SetLog(low, kgToday)
-    }
-    return SetLog(low, kgToday)
+    val kg = kgAt(lift, setNo, w.step)
+    carriedSet(progressOf(w, letter), lift, setNo)?.let { return it.copy(sec = null) }
+    val last = previousSet(w, lift, setNo)?.takeIf { kotlin.math.abs(it.kg - kg) < 1e-9 }
+    return last?.copy(sec = null, type = SetType.Normal) ?: SetLog(repRange(repsAt(lift, setNo))?.first ?: 10, kg)
 }
 
 /** The set to beat: the one just logged for [lift] today, else the same set last time. */
-fun lastSet(w: WorkoutState, letter: String, lift: Lift, setNo: Int): SetLog? {
-    progressOf(w, letter).logs[lift.id]?.lastOrNull()?.let { return it }
-    val last = w.sessions.lastOrNull { s -> s.lifts.any { it.id == lift.id && it.sets.isNotEmpty() } }?.lifts?.first { it.id == lift.id }?.sets ?: return null
-    return last.getOrElse(setNo - 1) { last.last() }
-}
+fun lastSet(w: WorkoutState, letter: String, lift: Lift, setNo: Int): SetLog? =
+    carriedSet(progressOf(w, letter), lift, setNo) ?: previousSet(w, lift, setNo)
 
 /** Acting on another day's workout makes it today's; the plan after it shifts to match. */
 private fun WorkoutState.activate(letter: String, today: String): WorkoutState =
@@ -376,15 +367,8 @@ private fun WorkoutState.activate(letter: String, today: String): WorkoutState =
 
 fun withProgress(w: WorkoutState, letter: String, today: String, change: (Progress) -> Progress): WorkoutState {
     val a = w.activate(letter, today)
-    val p = change(progressOf(a, letter)).let { if (it.startedAt == null && anyDone(it)) it.copy(startedAt = System.currentTimeMillis()) else it }
+    val p = change(progressOf(a, letter)).let { if (it.startedAt == null && anyDone(it)) it.copy(startedAt = System.currentTimeMillis(), base = planOf(a, letter)?.lifts) else it }
     return a.copy(progress = a.progress + (letter to p))
-}
-
-/** Sets 1..k of [lift] done, each with its log; missing logs are filled with the defaults. */
-private fun Progress.doneTo(w: WorkoutState, letter: String, lift: Lift, k: Int, last: SetLog?): Progress {
-    val logs = logs[lift.id].orEmpty().take(k).toMutableList()
-    while (logs.size < k) logs += if (logs.size == k - 1 && last != null) last else logs.lastOrNull() ?: defaultSet(w, letter, lift, logs.size + 1)
-    return copy(sets = sets + (lift.id to k), logs = this.logs + (lift.id to logs), skipped = skipped - lift.id)
 }
 
 /** Seconds since the set was started; null if it wasn't, or if it ran so long it was clearly forgotten. */
@@ -417,7 +401,7 @@ fun tick(w: WorkoutState, letter: String, today: String, log: SetLog? = null, no
         is Next.Lifting -> {
             val base = log ?: defaultSet(w, letter, n.lift, n.setNo).copy(sec = null)
             val timed = if (base.sec == null) base.copy(sec = setSeconds(w, now)) else base
-            withProgress(w, letter, today) { it.doneTo(w, letter, n.lift, n.setNo, timed).copy(hold = null) }.copy(setStart = null, setEnd = null)
+            withProgress(w, letter, today) { it.withSet(w, letter, n.lift, n.setNo, timed).copy(hold = null, focusSet = null) }.copy(setStart = null, setEnd = null)
         }
         is Next.Fin -> withProgress(w, letter, today) { it.copy(fin = true, hold = null) }
         Next.Done -> return w
@@ -449,26 +433,9 @@ fun skip(w: WorkoutState, letter: String, today: String): WorkoutState = when (v
 fun toggleWarm(w: WorkoutState, letter: String, id: String, today: String) =
     withProgress(w, letter, today) { if (id in it.warm) it.copy(warm = it.warm - id) else it.copy(warm = it.warm + id, skipped = it.skipped - id) }
 
-/** Tapping an open set k ticks sets 1..k. */
-fun tickSetsTo(w: WorkoutState, letter: String, lift: Lift, k: Int, today: String) =
-    withProgress(w, letter, today) { it.doneTo(w, letter, lift, k, null) }
-
-/** Unticks set k and the ones after it. */
-fun untickFrom(w: WorkoutState, letter: String, lift: Lift, k: Int, today: String) =
-    withProgress(w, letter, today) {
-        val n = (k - 1).coerceAtLeast(0)
-        it.copy(sets = it.sets + (lift.id to n), logs = it.logs + (lift.id to it.logs[lift.id].orEmpty().take(n)))
-    }
-
 /** Changes the reps and kg of done set k (1-based). */
 fun editSet(w: WorkoutState, letter: String, lift: Lift, k: Int, log: SetLog, today: String) =
-    withProgress(w, letter, today) { p ->
-        val q = if (setsDone(p, lift) < k) p.doneTo(w, letter, lift, k, log) else p
-        val logs = q.logs[lift.id].orEmpty().toMutableList()
-        while (logs.size < k) logs += logs.lastOrNull() ?: defaultSet(w, letter, lift, logs.size + 1)
-        logs[k - 1] = log
-        q.copy(logs = q.logs + (lift.id to logs))
-    }
+    withProgress(w, letter, today) { it.withSet(w, letter, lift, k, log) }
 
 fun toggleSkip(w: WorkoutState, letter: String, id: String, today: String) =
     withProgress(w, letter, today) { if (id in it.skipped) it.copy(skipped = it.skipped - id) else it.copy(skipped = it.skipped + id) }
@@ -500,7 +467,7 @@ fun addCustom(w: WorkoutState, letter: String, name: String, sets: Int, reps: St
 /** Takes an exercise out of a saved workout (any exercise, the built-in ones too). */
 fun removeCustom(w: WorkoutState, letter: String, id: String): WorkoutState {
     val m = withPlan(w, letter) { p -> p.copy(lifts = tidyGroups(p.lifts.filter { it.id != id })) }
-    val p = m.progress[letter]?.let { it.copy(sets = it.sets - id, skipped = it.skipped - id, logs = it.logs - id, extra = it.extra - id) }
+    val p = m.progress[letter]?.let { it.copy(sets = it.sets - id, skipped = it.skipped - id, logs = it.logs - id, extra = it.extra - id, at = it.at - id, rows = it.rows - id) }
     return m.copy(progress = if (p == null) m.progress else m.progress + (letter to p))
 }
 
@@ -511,7 +478,7 @@ fun swapLift(w: WorkoutState, baseId: String, swap: Swap?): WorkoutState {
     return m.copy(plans = m.plans!!.map { p ->
         p.copy(lifts = p.lifts.map { l ->
             if (baseIdOf(l.id) != baseId) l
-            else if (swap == null) (original?.copy(sets = l.sets, reps = l.reps, rest = l.rest, group = l.group) ?: l)
+            else if (swap == null) (original?.copy(sets = l.sets, reps = l.reps, rest = l.rest, group = l.group, rows = l.rows) ?: l)
             else l.copy(id = baseId + "~" + (swap.ex ?: swap.name), name = swap.name, ex = swap.ex, anim = swap.anim, tip = "")
         })
     })
@@ -525,7 +492,8 @@ fun liftLogs(w: WorkoutState, letter: String, day: String): List<LiftLog> {
         if (n <= 0) null else {
             val logs = p.logs[l.id].orEmpty().take(n).toMutableList()
             while (logs.size < n) logs += logs.lastOrNull() ?: SetLog(repRange(l.reps)?.first ?: 10, l.load ?: l.kg)
-            LiftLog(l.id, l.name, logs)
+            val rows = doneRows(p, l.id)
+            LiftLog(l.id, l.name, logs.mapIndexed { i, s -> s.copy(type = rowAt(l, (rows.getOrNull(i) ?: i) + 1).type) })
         }
     }
 }
@@ -543,7 +511,10 @@ fun finishWorkout(d: AppData, letter: String, today: String, now: Long = System.
     val suggest = w.suggest.toMutableMap()
     for (l in lifts) {
         val ll = logs.firstOrNull { it.id == l.id } ?: continue
-        if (readyForMore(l, ll.sets)) suggest[l.id] = roundKg(l.kg + w.step)
+        // Only ordinary sets at the working weight tell whether it's time for more.
+        val plain = rowsOf(l).count { it.plain }
+        val counted = ll.sets.filterIndexed { i, _ -> rowAt(l, (doneRows(p, l.id).getOrNull(i) ?: i) + 1).plain }
+        if (plain > 0 && readyForMore(l.copy(sets = plain, rows = null), counted)) suggest[l.id] = roundKg(l.kg + w.step)
     }
     val nw = w.copy(
         letter = next,
@@ -558,7 +529,7 @@ fun finishWorkout(d: AppData, letter: String, today: String, now: Long = System.
         suggest = suggest,
         programStart = w.programStart ?: if (w.programOn) today else null,
     )
-    val ex = logs.map { l -> ExLog(l.name, l.sets.size, l.sets.first().reps, l.sets.maxOf { it.kg }) }
+    val ex = logs.map { l -> ExLog(l.name, l.sets.size, (l.sets.firstOrNull { it.type != SetType.Warmup } ?: l.sets.first()).reps, l.sets.maxOf { it.kg }) }
     val act = Activity(newId(), "gym", planName(w, letter), minutes, "mod", metKcal("gym", "mod", minutes, currentKg(d)), now, ex, "workout")
     return d.copy(workout = nw).withDay(today) { it.copy(act = it.act + act) }
 }
@@ -566,13 +537,14 @@ fun finishWorkout(d: AppData, letter: String, today: String, now: Long = System.
 /** A short line for notifications and the widget: what comes next. */
 fun nextLabel(n: Next): String = when (n) {
     is Next.WarmUp -> "Warm-up: ${n.warm.name}"
-    is Next.Lifting -> "${n.lift.name}, set ${n.setNo} of ${n.lift.sets}"
+    is Next.Lifting -> "${n.lift.name}, ${setTitle(n.lift, n.setNo).replaceFirstChar { it.lowercase() }}"
     is Next.Fin -> "Finisher: ${n.finisher.minutes} minutes"
     Next.Done -> "All done. Finish the workout to log it."
 }
 
-/** Seconds to rest after this set: none mid-superset, the lift's rest once the round is done. */
+/** Seconds to rest after this set: none mid-superset or right before a drop set, the lift's rest once the round is done. */
 fun restAfter(p: Progress, n: Next.Lifting): Int {
-    val roundDone = n.partner == null || setsDone(p, n.partner) >= n.setNo
+    if (n.partner == null && n.setNo < n.lift.sets && rowAt(n.lift, n.setNo + 1).type == SetType.Drop && !setIsDone(p, n.lift.id, n.setNo + 1)) return 0
+    val roundDone = n.partner == null || setsDone(p, n.partner) > setsDone(p, n.lift)
     return if (roundDone) n.lift.rest else 0
 }

@@ -82,11 +82,13 @@ data class Lift(
     val ex: String? = null,
     /** In a deload week: the lighter weight to use today. The working weight stays in [kg]. */
     val load: Double? = null,
+    /** The sets one by one, when they aren't all alike: their types and own targets. Null means [sets] ordinary sets; see [rowsOf]. */
+    val rows: List<SetSpec>? = null,
 )
 
-/** One logged set; [sec] is how long the set took, when it was timed. */
+/** One logged set; [sec] is how long the set took, when it was timed. [type] is filled in when the workout is finished. */
 @Serializable
-data class SetLog(val reps: Int, val kg: Double, val sec: Int? = null)
+data class SetLog(val reps: Int, val kg: Double, val sec: Int? = null, val type: SetType = SetType.Normal)
 
 @Serializable
 data class LiftLog(val id: String, val name: String, val sets: List<SetLog>)
@@ -108,6 +110,14 @@ data class Progress(
     val focus: String? = null,
     /** An exercise (its id) or the warm-up ("warm") that was just finished: the next one waits until the person starts it. */
     val hold: String? = null,
+    /** Which sets are done (from 0, matching [logs]), only for a lift whose done sets aren't simply the first ones. */
+    val at: Map<String, List<Int>> = emptyMap(),
+    /** The sets of a lift as changed for this session only; they replace the planned ones and [extra]. */
+    val rows: Map<String, List<SetSpec>> = emptyMap(),
+    /** The set of [focus] (from 1) the person chose to do now. */
+    val focusSet: Int? = null,
+    /** The workout's exercises when its first set or move was done, to tell what was added or taken out on the way. */
+    val base: List<Lift>? = null,
 )
 
 @Serializable
@@ -183,6 +193,15 @@ data class Tip(val title: String = "", val text: String = "")
 @Serializable
 data class Tips(val key: String, val headline: String, val tips: List<Tip>, val at: Long)
 
+/** How wide the person's usual dishes are, rim to rim in cm: the scale for judging portions in a photo. Null until entered. */
+@Serializable
+data class Dishes(val plateCm: Int? = null, val thaliCm: Int? = null, val bowlCm: Int? = null) {
+    companion object {
+        /** Widths a dish can have; anything else is a slip of the finger and isn't saved. */
+        val WIDTHS = 5..60
+    }
+}
+
 /** Times are minutes after midnight. */
 @Serializable
 data class Settings(
@@ -210,6 +229,17 @@ data class Settings(
     val sounds: Boolean = true,
     /** The clock ticking each second while a rest, set or finisher timer runs. */
     val ticks: Boolean = true,
+    val dishes: Dishes = Dishes(),
+    /** Show FitTrack before [gateApps] open until today's workout is done. */
+    val gateOn: Boolean = false,
+    /** Package names of the apps behind the gate. */
+    val gateApps: Set<String> = emptySet(),
+    /** Draw today's status on the lock screen wallpaper. */
+    val lockOn: Boolean = false,
+    /** File name of the photo behind the status, in the app's own storage; null for the plain Paper background. */
+    val lockPhoto: String? = null,
+    /** Show today's workout as a list of sets instead of the set ring. */
+    val workoutList: Boolean = false,
 )
 
 @Serializable

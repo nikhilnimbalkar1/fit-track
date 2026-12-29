@@ -135,7 +135,7 @@ private fun WorkoutBody(context: Context, d: AppData) {
             is Next.WarmUp -> { WTitle(n.warm.name); if (roomy) WDetail(n.warm.amount) }
             is Next.Lifting -> {
                 WTitle(n.lift.name)
-                WDetail("Set ${n.setNo} of ${n.lift.sets}")
+                WDetail(app.fittrack.data.setTitle(n.lift, n.setNo))
             }
             is Next.Fin -> { WTitle("Finisher"); if (roomy) WDetail("${n.finisher.minutes} min") }
             Next.Done -> WTitle("All sets done")

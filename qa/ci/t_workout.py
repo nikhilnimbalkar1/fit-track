@@ -188,9 +188,9 @@ def e11():
     tap("Finish workout", scroll=True); time.sleep(0.8); shot("finish-early"); dump("finish early"); may_tap("Finish", wait=2) or may_tap("Only today", wait=2); time.sleep(1.5)
     s = W()["sessions"][-1]
     note("E12-short", s["minutes"] < 5, f"a workout of a few seconds with one set is saved as {s['minutes']} minutes, {s['sets']} sets, {data()['days'][MON]['act'][-1]['kcal']} kcal")
-    shot("done-early"); tap("Do another workout"); time.sleep(0.8); shot("choose-another"); dump("choose another"); tap("Workout B"); time.sleep(1); shot("second-workout"); dump("second workout")
+    shot("done-early"); tap("Do another workout"); time.sleep(0.8); shot("choose-another"); dump("choose another"); tap("Workout B"); time.sleep(1); top(); shot("second-workout"); dump("second workout")
     note("E11-second", see("Workout B"), "Do another workout, B: " + " | ".join(words()[:10]))
-    tap("Change", exact=False); time.sleep(0.8); tap("Workout A"); time.sleep(1); dump("changed back to A"); note("E13", None, "changed back to A after it was finished: " + " | ".join(words()[:12]))
+    top(); tap("Change", exact=False); time.sleep(0.8); tap("Workout A"); time.sleep(1); dump("changed back to A"); note("E13", None, "changed back to A after it was finished: " + " | ".join(words()[:12]))
 
 
 def e12():

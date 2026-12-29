@@ -54,13 +54,19 @@ def by_files(version="2.6"):
 
 
 def open_page():
-    launch(3)
-    if see("Usage access", exact=True) or see("Status on lock screen", exact=True):
-        return  # the app came back where it was
-    tab("Today")
-    tap("Open menu"); tap("Settings"); time.sleep(1)
-    tap("Hard to ignore", scroll=True)
-    time.sleep(1)
+    """To Settings > Hard to ignore, from wherever the app comes back."""
+    launch(2.5)
+    for _ in range(8):
+        if see("Status on lock screen", exact=True):
+            return
+        if see("Appearance", exact=True) and see("Hard to ignore", exact=True):
+            tap("Hard to ignore"); time.sleep(1)
+        elif see("Open menu", exact=True):
+            tap("Open menu"); tap("Settings"); time.sleep(1)
+        else:
+            back()
+            if PKG not in front(): launch(2)
+    raise RuntimeError("couldn't get to Hard to ignore: " + " | ".join(words()))
 
 
 def allow(title, tag):

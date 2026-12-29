@@ -74,12 +74,29 @@ def h2():
 
 
 def h3():
-    tab("Progress"); tap("Strength"); time.sleep(1); shot("strength"); dump("Strength")
-    chips = []
-    for _ in range(3): up(700)
-    shot("strength-2"); dump("Strength, further down"); up(); shot("strength-3"); dump("Strength, end")
-    for n in ("Plank", "Dead bug", "Side plank", "Push-up", "Chin-up", "Glute bridge", "Dumbbell floor press", "Goblet squat"):
-        if may_tap(n, wait=0.4): time.sleep(0.8); note("H3", None, f"strength of {n}: " + " | ".join(w for w in words() if "kg" in w or "max" in w or "best" in w)[:260])
+    """Each lift's page checked against the sessions in the file."""
+    ses = data()["workout"]["sessions"]; tab("Progress"); tap("Strength"); time.sleep(1); shot("strength"); dump("Strength")
+    tap("Last week"); time.sleep(0.8); shot("strength-last-week"); dump("muscles, last week"); note("H3-week", not see("No muscles", exact=False), "last week's muscles: " + " | ".join(words())[90:560])
+    for _ in range(5):
+        if see("Goblet squat", exact=True): break
+        up(600)
+    up(300); b = find("Goblet squat")[0]; y = (b[1] + b[3]) // 2; done = []; shot("strength-lifts")
+    for _ in range(14):
+        new = [(t, b) for t, c, b, n in items(PKG) if t and abs((b[1] + b[3]) // 2 - y) < 40 and t not in done and b[0] > 40 and b[2] < 1040]
+        for t, b in new:
+            done.append(t); click((b[0] + b[2]) // 2, y); time.sleep(0.9); ws = words()
+            mine = [x for s in ses for l in s["lifts"] if l["name"] == t for x in l["sets"]]
+            rm = max([x["kg"] * (1 + x["reps"] / 30) for x in mine] or [0]); big = max(mine, key=lambda x: (x["kg"], x["reps"])) if mine else None
+            i = next((k for k, w in enumerate(ws) if w == t), 0)
+            note("H3", None, f"{t}: by hand best {big and (big['kg'], big['reps'])}, 1-rep max {rm:.1f}; the page: " + " | ".join(w for w in ws[i + 1:] if any(q in w for q in ("kg", "max", "best", "×", "sec", ":", "last", "first", "reps")))[:260])
+            if not rm: shot("strength-" + t.lower().replace(" ", "-")[:20])
+        if not new: break
+        swipe_left(y, 500)
+    log("lifts seen", done)
+    for _ in range(8):
+        if see("Personal bests"): break
+        up(700)
+    up(700); shot("personal-bests"); dump("Personal bests"); up(); shot("strength-end"); dump("Strength, end")
 
 
 def h4():

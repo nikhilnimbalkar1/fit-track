@@ -1,7 +1,6 @@
 [
- {"name": "goals 3", "api": 35, "script": "t_more", "args": "I1"},
- {"name": "home 1b", "api": 35, "script": "t_home", "args": "C3 C4"},
- {"name": "sideways", "api": 35, "script": "t_looks", "args": "landscape"},
- {"name": "stress 1b", "api": 35, "script": "t_stress", "args": "O2"},
- {"name": "double taps", "api": 35, "script": "t_double", "args": ""}
+ {"name": "home 3b", "api": 35, "script": "t_home", "args": "E6"},
+ {"name": "gate allowed by hand Android 15", "api": 35, "script": "t_gate", "args": "files"},
+ {"name": "gate allowed by hand Android 16", "api": 36, "script": "t_gate", "args": "files"},
+ {"name": "strength page", "api": 35, "script": "t_more", "args": "H3"}
 ]

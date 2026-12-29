@@ -68,8 +68,10 @@ def c8():
 def e6():
     """Warm-up, drop and failure sets in a workout: what counts."""
     d = fix.base(T); a = d["workout"]["plans"][0]; a["warmup"] = False; a["finisher"] = None; a["lifts"] = a["lifts"][:1]; write_data(d); launch(2.5, fresh=True); tab("Workout"); tap("List"); time.sleep(0.6); up(300)
-    for n, w in (("Set 1 of 4", "Warm-up set"), ("Set 2 of 4", "Drop set"), ("Set 3 of 4", "Failure set")):
-        tap(n, scroll=True); time.sleep(0.7); shot("types-" + n[4]); log(n, " | ".join(words())[-260:]); may_tap(w, wait=1) or may_tap(w.replace(" set", ""), wait=1, exact=False) or back(); time.sleep(0.6)
+    for i, w in enumerate(("Warm-up", "Drop set", "To failure")):
+        rows = [c for t, c, b, n in items(PKG) if re.fullmatch(r"Set \d+ of \d+", c or "")]
+        if not rows: up(300); rows = [c for t, c, b, n in items(PKG) if re.fullmatch(r"Set \d+ of \d+", c or "")]
+        n = rows[0] if i < 2 else rows[-1]; log("rows", rows, "choosing", n, "for", w); tap(n, scroll=True); time.sleep(0.7); shot(f"types-{i + 1}"); may_tap(w, wait=1) or back(); time.sleep(0.8); log("now", " | ".join(words())[:400])
     shot("types"); dump("typed sets")
     for _ in range(4): may_tap("Done", wait=2, scroll=True); time.sleep(0.6); may_tap("Skip rest", wait=1) or may_tap("Skip", wait=1)
     shot("types-done"); top(); dump("typed sets, all done"); p = data()["workout"]["progress"].get("A") or {}; note("E6", None, f"a warm-up, a drop and a failure set: rows {p.get('rows')}, logs {p.get('logs')}, sets {p.get('sets')}")

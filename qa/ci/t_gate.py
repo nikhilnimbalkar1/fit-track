@@ -176,8 +176,15 @@ def main(how="files"):
     note("P1-restricted", None, f"installed by {how}: " + str(o))
 
     if how == "files" and "allow" not in o["SYSTEM_ALERT_WINDOW"].lower():
-        # App info, three dots, Allow restricted settings.
-        sh(f"am start -a android.settings.APPLICATION_DETAILS_SETTINGS -d package:{PKG}"); time.sleep(3)
+        # App info the way a person gets there, by holding the icon; then three dots, Allow restricted settings.
+        home(); time.sleep(1); sh("input swipe 540 1750 540 300 250"); time.sleep(2.5)
+        shot("all-apps")
+        if see("FitTrack", exact=True):
+            tap("FitTrack", long=True); time.sleep(1); shot("icon-held"); dump("icon held")
+            may_tap("App info", exact=False, wait=2); time.sleep(2.5)
+        if not see("Force stop", exact=True):
+            log("not by the icon, in front:", front())
+            sh(f"am start -f 0x10008000 -a android.settings.APPLICATION_DETAILS_SETTINGS -d package:{PKG}"); time.sleep(3)
         shot("app-info"); dump("App info")
         if may_tap("More options", wait=3) or may_tap("More", wait=2):
             time.sleep(1); shot("app-info-menu"); dump("its menu")
@@ -185,18 +192,26 @@ def main(how="files"):
                 time.sleep(2); shot("restricted-allowed"); dump("after allowing")
         log("ops now", ops())
         open_page()
-        for title, tag in (("Usage access", "usage2"), ("Display over other apps", "overlay2")):
-            try:
-                allow(title, tag)
-            except StopIteration:
-                continue
-            if see("FitTrack", exact=True) and not any(see(w) for w in SWITCHES):
-                may_tap("FitTrack"); time.sleep(2)
-            for w in SWITCHES:
-                if see(w, exact=False):
-                    tap(w, exact=False); time.sleep(2); break
-            shot(f"{tag}-tapped"); dump(f"{tag} after tapping")
-            open_page()
+        for title, tag, op in (("Usage access", "usage2", "GET_USAGE_STATS"), ("Display over other apps", "overlay2", "SYSTEM_ALERT_WINDOW")):
+            for go in range(2):
+                try:
+                    allow(title, f"{tag}-{go + 1}")
+                except StopIteration:
+                    log("no Allow button for", title); break
+                if see("Force stop", exact=True):
+                    note(f"P1-{tag}-page", False, f"Allow for {title} opens the App info page that Settings was left on, not the permission")
+                    open_page(); continue
+                if see("FitTrack", exact=True) and not any(see(w) for w in SWITCHES):
+                    may_tap("FitTrack"); time.sleep(2); shot(f"{tag}-fittrack"); dump(f"{tag} FitTrack")
+                for w in SWITCHES:
+                    if see(w, exact=False):
+                        tap(w, exact=False); time.sleep(2); break
+                shot(f"{tag}-tapped"); dump(f"{tag} after tapping")
+                got = "allow" in ops()[op].lower()
+                note(f"P1-{tag}", got, f"{title} by hand after Allow restricted settings: {ops()[op]}")
+                open_page()
+                if got: break
+        shot("page-after-both"); dump("Hard to ignore after both")
         log("ops now", ops())
         note("P1-unlocked", None, "after Allow restricted settings: " + str(ops()))
 

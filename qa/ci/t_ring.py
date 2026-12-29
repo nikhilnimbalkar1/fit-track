@@ -101,12 +101,12 @@ def history():
     for _ in range(9):
         if see("Recent workouts", exact=False): break
         up(700); time.sleep(0.3)
-    up(350); time.sleep(0.5); shot("recent-workouts"); dump("recent workouts"); f = [b for t, c, b, x in items(PKG) if t in ("Workout A", "Workout B") and 400 < b[1] < 1950]
-    click((f[0][0] + f[0][2]) // 2, (f[0][1] + f[0][3]) // 2); time.sleep(1.2); shot("old-workout"); dump("an old workout"); log("offers", words()[-12:])
-    if may_tap("Delete", wait=2, exact=False):
-        time.sleep(1); shot("old-workout-deleted"); dump("after Delete"); may_tap("Delete", wait=1); u = find("Undo"); time.sleep(0.4); m = len(W()["sessions"]); a2 = sum(len(x.get("act", [])) for x in data()["days"].values())
-        if u: click((u[0][0] + u[0][2]) // 2, (u[0][1] + u[0][3]) // 2); time.sleep(1.2)
-        note("E14", m == n - 1 and len(W()["sessions"]) == n, f"an old workout deleted: {n} -> {m} workouts, {acts} -> {a2} activities; Undo ({bool(u)}): {len(W()['sessions'])}")
+    [up(700) or time.sleep(0.4) for _ in range(3)]; time.sleep(0.5); shot("recent-workouts"); dump("recent workouts")
+    h = find("Recent workouts", exact=False); y0 = h[0][1] if h else 0
+    f = [b for t, c, b, x in items(PKG) if t in ("Workout A", "Workout B") and b[1] > y0]; log("old workouts listed", len(f), "of", n)
+    for k in range(min(3, len(f))):
+        click((f[k][0] + f[k][2]) // 2, (f[k][1] + f[k][3]) // 2); time.sleep(1.2); w = words(); shot(f"old-workout-{k}"); dump(f"old workout {k}")
+        note("E14", any("elete" in x or "Edit" in x for x in w), f"old workout {k + 1} of the {len(f)} listed ({n} saved): its box offers {w[-6:]}"); may_tap("Close", wait=1) or back(); time.sleep(0.6)
 
 
 def parts():

@@ -1,4 +1,8 @@
 [
- {"name": "odd reps on the next exercise", "api": 35, "script": "t_type", "args": "F5d"},
- {"name": "goals 7", "api": 35, "script": "t_more", "args": "I1"}
+ {
+  "name": "old workouts 2",
+  "api": 35,
+  "script": "t_ring",
+  "args": "E14"
+ }
 ]

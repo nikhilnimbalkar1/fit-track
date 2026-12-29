@@ -374,6 +374,23 @@ def which_tab():
     return "?"
 
 
+def fab():
+    """The big "Log food" button at the bottom right of Food. Screen readers get no name for it, so it's found by its place."""
+    for n in tree().iter("node"):
+        b = bounds(n)
+        if n.get("clickable") == "true" and n.get("package") == PKG and b[0] > 480 and 1650 < b[1] < 2120 and b[2] - b[0] > 250 and not any(x.get("text") or x.get("content-desc") for x in n.iter("node")):
+            log("tap the Log food button (it has no name) at", b)
+            click((b[0] + b[2]) // 2, (b[1] + b[3]) // 2)
+            time.sleep(1.5)
+            return True
+    if find("Log food"):
+        return tap("Log food")
+    log("no nameless button found, tapping where it is")
+    click(835, 1905)
+    time.sleep(1.5)
+    return True
+
+
 def set_date(text):
     """Sets the phone's date and time, given as '2026-12-29 20:00:00' in the phone's own time zone."""
     m, dd = text[5:7], text[8:10]

@@ -1,5 +1,5 @@
 """Every screen once: what it says and how it looks."""
-import time
+import json, time
 import lib
 from lib import *
 
@@ -26,6 +26,7 @@ def main(mode="light"):
     dump("welcome")
     setup(shots=True)
     shot("after-setup")
+    print("@@DATA " + json.dumps(data(), ensure_ascii=False), flush=True)
     for t in ("Today", "Workout", "Food", "Progress"):
         tab(t)
         whole(t)

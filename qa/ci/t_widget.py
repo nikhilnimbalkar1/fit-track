@@ -23,53 +23,46 @@ def placed():
 
 
 def place(label, first=False):
+    """Puts one of the widgets on the home screen the way a person does: hold the home screen, Widgets, FitTrack, the widget, Add."""
     before = len(placed())
-    home()
-    sh("input swipe 540 1000 540 1000 1300")
-    time.sleep(1.5)
+    for attempt in range(4):
+        home()
+        sh("input swipe 540 900 540 900 1500")
+        time.sleep(1.5)
+        if see("Widgets", exact=True, wait=2): break
+        log("holding the home screen brought no menu, again")
     if first: shot("long-press-home"); dump("long press on home")
-    if not may_tap("Widgets", exact=True, wait=4):
-        raise RuntimeError("no Widgets entry: " + " | ".join(words(None)))
+    tap("Widgets")
     time.sleep(2.5)
     if first: shot("widget-picker"); dump("widget picker")
-    # Find FitTrack in the picker, by its search field when there is one.
-    if not see("FitTrack", exact=True):
-        fs = fields()
-        if fs:
-            fill(0, "FitTrack")
-            time.sleep(2)
-        else:
-            may_tap("Search", exact=False)
-            time.sleep(1)
-            typed("FitTrack")
-            time.sleep(2)
-    for _ in range(12):
-        if see("FitTrack", exact=True): break
-        up(900)
-    if first: shot("picker-fittrack"); dump("picker, FitTrack")
-    if not see(label, exact=False):
-        may_tap("FitTrack")
-        time.sleep(2)
-    for _ in range(5):
-        if see(label, exact=False): break
-        up(600)
-    if first: shot("picker-widgets"); dump("picker, the widgets")
-    # The widget's own cell: its name with its size under it.
-    cells = [(b, n) for t, c, b, n in items() if (t == label or c.startswith(label))]
-    if not cells:
-        raise RuntimeError(f"{label} isn't in the picker: " + " | ".join(words(None)))
-    b = cells[0][0]
-    x, y = (b[0] + b[2]) // 2, (b[1] + b[3]) // 2
-    click(x, max(300, y - 90))
+    fill(0, "FitTrack")
     time.sleep(1.5)
+    keyboard_away()
+    time.sleep(1)
+    # The app's row, which has the names of its widgets under it, opens the list of them.
+    rows = [b for t, c, b, n in items() if "Next exercise" in t and "," in t]
+    if rows:
+        b = rows[0]
+        click((b[0] + b[2]) // 2, b[1] - 10)
+        time.sleep(2.5)
+    if first: shot("picker-widgets"); dump("picker, the widgets")
+    cell = None
+    for _ in range(5):
+        cells = [b for t, c, b, n in items() if t == label or c == label or c.startswith(label + " ")]
+        if cells:
+            cell = cells[0]; break
+        up(600)
+    if not cell:
+        raise RuntimeError(f"{label} isn't in the picker: " + " | ".join(words(None)))
+    x, y = (cell[0] + cell[2]) // 2, max(320, cell[1] - 110)
+    click(x, y)
+    time.sleep(1.8)
     if first: shot("picker-tapped"); dump("after tapping the widget")
-    added = False
     for w in ("Add", "Add to home screen", "Add to Home screen"):
-        if see(w, exact=True):
-            tap(w); added = True; break
-    if not added:
-        # Older launchers: hold the preview and drop it on the home screen.
-        sh(f"input draganddrop {x} {max(300, y - 90)} 540 700 2500")
+        if may_tap(w, wait=1): break
+    else:
+        # Older home screens: hold the preview and drop it on the page.
+        sh(f"input draganddrop {x} {y} 540 700 2500")
     time.sleep(3)
     ok = len(placed()) > before
     log("placed", label, ok, placed())
@@ -114,8 +107,7 @@ def main(version="2.6", then="-"):
     # Log a food by its calories.
     launch(2)
     tab("Food")
-    tap("Log food")
-    time.sleep(1.5)
+    fab()
     fill(0, "Lunch 650")
     keyboard_away()
     tap("Log it", scroll=True)

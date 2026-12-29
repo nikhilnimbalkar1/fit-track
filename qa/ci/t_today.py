@@ -40,7 +40,7 @@ def main():
     note("P3-memory", None, f"app left on Food on Tuesday, opened from its icon on Wednesday 08:00: tab {t}, day {f}")
     # What a food logged without looking at the day does.
     if t == "Food":
-        tap("Log food"); time.sleep(1.2)
+        fab()
         shot("wed-sheet")
         dump("the sheet on Wednesday")
         fill(0, "Poha 300"); keyboard_away(); tap("Log it", scroll=True)

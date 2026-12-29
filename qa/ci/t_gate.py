@@ -37,9 +37,9 @@ def by_files(version="2.6"):
         shot("unknown-apps"); dump("unknown apps")
         for w in ("Allow from this source",):
             may_tap(w, exact=False)
-        time.sleep(1)
-        shot("unknown-apps-allowed")
-        back(); time.sleep(2)
+        # The question whether to install comes up by itself; Back would cancel it.
+        if not see("Install", exact=True, wait=6):
+            back(); time.sleep(2)
         shot("install-2"); dump("installer 2")
     for w in ("Install", "Update", "Install anyway"):
         if may_tap(w, wait=3): break

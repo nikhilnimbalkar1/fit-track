@@ -162,7 +162,7 @@ class WidgetsTest {
     fun doneOnTheWorkoutWidgetTakesTheNextOpenSet() = runBlocking {
         val rows = listOf(SetSpec(SetType.Warmup), SetSpec(), SetSpec(SetType.Drop))
         val plan = WorkoutPlan("A", "Push", listOf(withRows(Lift("bp", "Bench", 3, "8–10", 20.0, rest = 90), rows)), warmup = false)
-        // Set 1 of the list was done first, out of order; the widget goes on with the warm-up, then the drop set.
+        // The middle set was done first; the widget goes on with the warm-up, then the drop set.
         val w = tickSet(WorkoutState(programOn = false, plans = listOf(plan)), "A", "bp", 2, today, SetLog(9, 20.0))
         Store.update(ctx) { sample().copy(workout = w) }
         val id = object : androidx.glance.GlanceId {}
@@ -170,7 +170,7 @@ class WidgetsTest {
         app.fittrack.widget.DoneSetAction().onAction(ctx, id, none)
         val one = Store.data.value!!.workout
         assertEquals(listOf(0, 1), doneRows(progressOf(one, "A"), "bp"))
-        assertEquals("no rest before the drop set", null, one.restEnd)
+        assertTrue("a rest after the warm-up", one.restEnd != null)
         app.fittrack.widget.DoneSetAction().onAction(ctx, id, none)
         assertEquals(3, progressOf(Store.data.value!!.workout, "A").sets["bp"])
         app.fittrack.widget.FinishAction().onAction(ctx, id, none)

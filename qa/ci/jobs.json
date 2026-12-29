@@ -1,3 +1,6 @@
 [
- {"name": "odd reps and Undo 2", "api": 35, "script": "t_type", "args": ""}
+ {"name": "way round, left by Home, Android 15", "api": 35, "script": "t_allow", "args": "home"},
+ {"name": "way round, left by Back, Android 15", "api": 35, "script": "t_allow", "args": "back"},
+ {"name": "way round, left by Home, Android 16", "api": 36, "script": "t_allow", "args": "home"},
+ {"name": "way round, left by Back, Android 16", "api": 36, "script": "t_allow", "args": "back"}
 ]

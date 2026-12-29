@@ -26,6 +26,7 @@ class FakeCamera(private val ctx: Context) : ActivityResultRegistry(), ActivityR
         // Every test has its own cache folder, but FileProvider remembers the first one it saw.
         val cache = androidx.core.content.FileProvider::class.java.getDeclaredField("sCache").apply { isAccessible = true }.get(null) as MutableMap<*, *>
         synchronized(cache) { cache.clear() }
+        app.fittrack.ai.Photos.decode = { _, uri -> android.graphics.BitmapFactory.decodeFile(photoFile(uri.lastPathSegment!!).path) }
     }
 
     /** The file each camera shot was written to, in order. */
@@ -55,12 +56,7 @@ class FakeCamera(private val ctx: Context) : ActivityResultRegistry(), ActivityR
     private fun photoFile(name: String) = File(File(ctx.cacheDir, "photos").apply { mkdirs() }, name)
 
     /** Why a photo didn't show up, for a failing test's message. */
-    fun trouble(): String = "launches $launches, shots $shots, picks $picks; " + listOf("meal.jpg", "side.jpg").joinToString { n ->
-        runCatching {
-            val uri = app.fittrack.ai.Photos.cameraUri(ctx, n == "side.jpg")
-            android.graphics.ImageDecoder.decodeBitmap(android.graphics.ImageDecoder.createSource(ctx.contentResolver, uri)).run { "$n $width x $height" }
-        }.getOrElse { "$n ${it.stackTraceToString().take(3000)}" }
-    }
+    fun trouble(): String = "opened $launches times, shots $shots, picks $picks"
 
     /** Shows [content] with this camera in place of the phone's. */
     @Composable

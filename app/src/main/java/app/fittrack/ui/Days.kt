@@ -1,5 +1,7 @@
 package app.fittrack.ui
 
+import java.time.LocalTime
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
@@ -38,6 +40,23 @@ fun rememberToday(): String {
         }
     }
     return day
+}
+
+/** The hour of the day, for the greeting: read again on coming back to the app, and as it changes. */
+@Composable
+fun rememberHour(): Int {
+    var hour by remember { mutableIntStateOf(LocalTime.now().hour) }
+    LifecycleResumeEffect(Unit) {
+        hour = LocalTime.now().hour
+        onPauseOrDispose { }
+    }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(DAY_CHECK_MS)
+            hour = LocalTime.now().hour
+        }
+    }
+    return hour
 }
 
 /** Goes up each time a tab is opened anew: tapped, opened from a widget, or come back to after a while. */

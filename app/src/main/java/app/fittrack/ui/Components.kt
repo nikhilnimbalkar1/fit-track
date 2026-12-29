@@ -446,7 +446,7 @@ fun StatTile(label: String, value: String, modifier: Modifier = Modifier, note: 
     val bg = if (highlight) c.primaryContainer else c.surfaceContainer
     val fg = if (highlight) c.onPrimaryContainer else c.onSurface
     val soft = if (highlight) c.onPrimaryContainer else c.onSurfaceVariant
-    FitCard(modifier, onClick = onClick, color = bg, padding = 16.dp) {
+    Tight { FitCard(modifier, onClick = onClick, color = bg, padding = 16.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (icon != null) {
                 Icon(icon, contentDescription = null, tint = if (highlight) fg else c.primary, modifier = Modifier.size(18.dp))
@@ -456,7 +456,7 @@ fun StatTile(label: String, value: String, modifier: Modifier = Modifier, note: 
         }
         Text(value, style = MaterialTheme.typography.displaySmall.copy(fontSize = 26.sp, lineHeight = 32.sp), color = fg, maxLines = 1, modifier = Modifier.padding(top = 6.dp))
         if (note != null) Text(note, style = MaterialTheme.typography.bodySmall, color = soft, maxLines = 2, overflow = TextOverflow.Ellipsis)
-    }
+    } }
 }
 
 /** A pill-shaped label for one small fact, like "Deload week". */
@@ -482,7 +482,7 @@ fun Empty(icon: ImageVector, title: String) {
 
 /** A few numbers side by side, each with a small label under it: in place of "51 min · 23 sets · 5 rounds". */
 @Composable
-fun Stats(items: List<Pair<String, String>>, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.onSurface, soft: Color = MaterialTheme.colorScheme.onSurfaceVariant) {
+fun Stats(items: List<Pair<String, String>>, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.onSurface, soft: Color = MaterialTheme.colorScheme.onSurfaceVariant) = Tight(1.3f) {
     Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         items.forEach { (value, label) ->
             Column(Modifier.weight(1f)) {

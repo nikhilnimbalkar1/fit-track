@@ -143,6 +143,14 @@ fun unevenSchedule(w: WorkoutState): Boolean {
 fun toggleTraining(w: WorkoutState, weekday: Int): WorkoutState =
     setSchedule(w, weekday, if (weekday in w.schedule) null else letters(w).firstOrNull()).copy(scheduleOn = true)
 
+/** Whether the workouts take turns over the training days, or every day keeps a workout of its own. */
+fun setTurns(w: WorkoutState, on: Boolean): WorkoutState {
+    val ls = letters(w)
+    // Days that were only switched on or off have no workout of their own yet.
+    val own = if (on || ls.all { it in w.schedule.values }) w.schedule else w.schedule.keys.sorted().mapIndexed { i, d -> d to ls[i % ls.size] }.toMap()
+    return w.copy(turns = on, schedule = own, scheduleOn = true)
+}
+
 /** A rest day in the weekly schedule (not a finished workout). */
 fun isRestDay(w: WorkoutState, day: String, today: String): Boolean =
     w.scheduleOn && letterOn(w, day, today) == null && !(day == today && doneToday(w, today))

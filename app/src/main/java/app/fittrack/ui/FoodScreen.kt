@@ -1,14 +1,13 @@
 package app.fittrack.ui
 
+import app.fittrack.data.GoalWay
 import app.fittrack.data.firstDay
 import androidx.compose.material.icons.filled.CalendarMonth
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -51,10 +50,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -90,7 +85,6 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import kotlin.math.abs
-import kotlin.math.min
 
 fun timeOf(t: Long): String = if (t <= 0) "" else DateTimeFormatter.ofPattern("h:mm a").format(Instant.ofEpochMilli(t).atZone(ZoneId.systemDefault()))
 
@@ -251,26 +245,15 @@ private fun FoodScreenIn(d: AppData, snack: SnackbarHostState, request: String?,
 @Composable
 private fun Hero(t: Totals, tg: Int, pl: Plan, burned: Int) {
     val left = tg - t.kcal
-    val over = left < 0
     val c = MaterialTheme.colorScheme
     FitCard {
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(Modifier.size(200.dp), contentAlignment = Alignment.Center) {
-                val track = c.onSurface.copy(alpha = 0.08f)
-                val fill = if (over) c.error else c.primary
-                val share = if (tg > 0) min(1f, t.kcal.toFloat() / tg) else 0f
-                Canvas(Modifier.fillMaxSize()) {
-                    val stroke = 18.dp.toPx()
-                    val tl = Offset(stroke / 2, stroke / 2)
-                    val sz = Size(size.width - stroke, size.height - stroke)
-                    drawArc(track, -90f, 360f, false, topLeft = tl, size = sz, style = Stroke(stroke, cap = StrokeCap.Round))
-                    if (share > 0f) drawArc(fill, -90f, 360f * share, false, topLeft = tl, size = sz, style = Stroke(stroke, cap = StrokeCap.Round))
-                }
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            CalorieRing(t.kcal, tg, 200.dp, 18.dp, gain = pl.way == GoalWay.Gain) {
+                Tight { Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(fmt(abs(left)), style = MaterialTheme.typography.displayMedium, color = c.onSurface)
-                    Text(if (over) "kcal over" else "kcal left", style = MaterialTheme.typography.titleSmall, color = c.onSurfaceVariant)
+                    Text(if (left < 0) "kcal over" else "kcal left", style = MaterialTheme.typography.titleSmall, color = c.onSurfaceVariant)
                     Text("${fmt(t.kcal)} / ${fmt(tg)}", style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
-                }
+                } }
             }
             Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 MacroBar("Protein", t.p, pl.prot, Modifier.weight(1f))

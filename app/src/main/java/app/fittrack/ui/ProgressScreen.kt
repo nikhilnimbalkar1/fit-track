@@ -99,14 +99,17 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 
 @Composable
-fun ProgressScreen(d: AppData, snack: SnackbarHostState, weigh: Boolean = false, onRequestHandled: () -> Unit = {}, start: String = "body") = Domain(Tab.Progress) { ProgressScreenIn(d, snack, weigh, onRequestHandled, start) }
+fun ProgressScreen(d: AppData, snack: SnackbarHostState, weigh: Weighing? = null, onRequestHandled: () -> Unit = {}, start: String = "body") = Domain(Tab.Progress) { ProgressScreenIn(d, snack, weigh, onRequestHandled, start) }
+
+/** Opening Progress for the weight, from Today or the widget: to look at it, or ready to type a new one. */
+enum class Weighing { Look, Type }
 
 /** Where the weight card is in the list, for "Weigh in" elsewhere in the app. */
 private const val AT_WEIGHT = 3
 
 /** ProgressScreen in its part's colour; [Domain] above sets it. */
 @Composable
-private fun ProgressScreenIn(d: AppData, snack: SnackbarHostState, weigh: Boolean, onRequestHandled: () -> Unit, start: String) {
+private fun ProgressScreenIn(d: AppData, snack: SnackbarHostState, weigh: Weighing?, onRequestHandled: () -> Unit, start: String) {
     val ctx = LocalContext.current
     val nav = LocalNav.current
     val today = today()
@@ -129,15 +132,17 @@ private fun ProgressScreenIn(d: AppData, snack: SnackbarHostState, weigh: Boolea
     val report = remember(d, today) { weekReport(d, weekStart(today), today) }
 
     var section by rememberSaveable { mutableStateOf(start) }
-    // "Weigh in" on Today or the widget: the weight field, ready to type in, wherever Progress was left.
+    // Asked for the weight: the Body page, wherever Progress was left, and the weight field ready to type in.
     LaunchedEffect(weigh) {
-        if (!weigh) return@LaunchedEffect
+        if (weigh == null) return@LaunchedEffect
         section = "body"
         withFrameNanos { }
-        list.scrollToItem(AT_WEIGHT)
-        withFrameNanos { }
-        runCatching { focus.requestFocus() }
-        keyboard?.show()
+        list.scrollToItem(if (weigh == Weighing.Type) AT_WEIGHT else 0)
+        if (weigh == Weighing.Type) {
+            withFrameNanos { }
+            runCatching { focus.requestFocus() }
+            keyboard?.show()
+        }
         onRequestHandled()
     }
     fun setWeight(day: String, kg: Double, message: String) = nav.scope.launch {

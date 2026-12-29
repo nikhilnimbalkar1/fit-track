@@ -234,10 +234,10 @@ fun BigButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, 
 }
 
 @Composable
-fun MacroBar(name: String, value: Int, target: Int, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.primary) {
+fun MacroBar(name: String, value: Int, target: Int, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.primary) = Tight {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(name, style = MaterialTheme.typography.labelMedium)
-        Text("$value / $target g", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+        Text("$value / $target g", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1)
         LinearProgressIndicator(
             progress = { if (target > 0) (value.toFloat() / target).coerceIn(0f, 1f) else 0f },
             modifier = Modifier.fillMaxWidth().padding(top = 4.dp).height(6.dp).clip(RoundedCornerShape(3.dp)),

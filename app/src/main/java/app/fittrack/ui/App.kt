@@ -162,8 +162,8 @@ class Nav(
     val scope: CoroutineScope,
     /** Opens the side menu. */
     val menu: () -> Unit = {},
-    /** Opens the Progress tab's Body page with the weight field ready. */
-    val weigh: () -> Unit = {},
+    /** Opens the Progress tab's Body page, with the weight field ready to type in if true. */
+    val weigh: (Boolean) -> Unit = {},
 )
 
 val LocalNav = compositionLocalOf { Nav({}, {}, {}, {}, {}, CoroutineScope(Dispatchers.Main)) }
@@ -200,7 +200,7 @@ fun App(launches: MutableStateFlow<String?>, source: StateFlow<AppData?> = Store
     val routes = stack.split('|').filter { it.isNotEmpty() }
     var foodRequest by remember { mutableStateOf<String?>(null) }
     var workoutRequest by remember { mutableStateOf<String?>(null) }
-    var weighRequest by remember { mutableStateOf(false) }
+    var weighRequest by remember { mutableStateOf<Weighing?>(null) }
     val launch by launches.collectAsStateWithLifecycle()
     val appScope = rememberCoroutineScope()
     // Every tab and every open page keeps its own saved state (scroll position, chosen section, filters), so going
@@ -226,7 +226,7 @@ fun App(launches: MutableStateFlow<String?>, source: StateFlow<AppData?> = Store
             workout = { req -> open(TAB_WORKOUT); workoutRequest = req },
             scope = appScope,
             menu = { appScope.launch { drawer.open() } },
-            weigh = { open(TAB_PROGRESS); weighRequest = true },
+            weigh = { type -> open(TAB_PROGRESS); weighRequest = if (type) Weighing.Type else Weighing.Look },
         )
     }
     LaunchedEffect(launch) {
@@ -234,7 +234,7 @@ fun App(launches: MutableStateFlow<String?>, source: StateFlow<AppData?> = Store
             ACTION_ADD_FOOD -> nav.food("food")
             ACTION_CAMERA -> nav.food("camera")
             ACTION_WORKOUT -> nav.tab(TAB_WORKOUT)
-            ACTION_WEIGH -> nav.weigh()
+            ACTION_WEIGH -> nav.weigh(true)
             ACTION_REPORT -> { tab = TAB_PROGRESS; stack = "report" }
             else -> launch?.removePrefix(ACTION_ADD_MEAL)?.takeIf { it != launch && it in MEALS }?.let { nav.food(it) }
         }
@@ -333,7 +333,7 @@ fun App(launches: MutableStateFlow<String?>, source: StateFlow<AppData?> = Store
                                         TAB_TODAY -> TodayScreen(d, snack)
                                         TAB_WORKOUT -> WorkoutScreen(d, snack, workoutRequest, onRequestHandled = { workoutRequest = null })
                                         TAB_FOOD -> FoodScreen(d, snack, foodRequest, onRequestHandled = { foodRequest = null })
-                                        else -> ProgressScreen(d, snack, weighRequest, onRequestHandled = { weighRequest = false })
+                                        else -> ProgressScreen(d, snack, weighRequest, onRequestHandled = { weighRequest = null })
                                     }
                                 }
                             }

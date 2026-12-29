@@ -44,12 +44,43 @@ def start(name):
     log("Android", sh("getprop ro.build.version.release"), "API", sh("getprop ro.build.version.sdk"), sh("getprop ro.build.fingerprint"))
     sh("settings put global auto_time 0; settings put global auto_time_zone 0")
     sh("cmd alarm set-timezone Asia/Kolkata || setprop persist.sys.timezone Asia/Kolkata")
+    # The emulator's own home screen can hang while it starts on a slow machine; its message would cover the app.
+    sh("settings put global hide_error_dialogs 1")
     # The size and density of the phone in question: 1080 by 2340 at 450 dpi, so 384 by 832 dp.
     sh("wm size 1080x2340; wm density 450")
     sh("settings put system screen_off_timeout 1800000; svc power stayon true; locksettings set-disabled true")
     sh("input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard")
+    settle()
     connect()
+    calm()
     log("date", sh("date"), "launcher", sh("cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME | tail -1"))
+
+
+def settle(limit=90):
+    """Waits until the emulator has finished starting: its processors are no longer all busy."""
+    end = time.time() + limit
+    while time.time() < end:
+        a = [int(x) for x in sh("head -1 /proc/stat").split()[1:9]]
+        time.sleep(2)
+        b = [int(x) for x in sh("head -1 /proc/stat").split()[1:9]]
+        busy = 1 - (b[3] - a[3]) / max(1, sum(b) - sum(a))
+        if busy < 0.35:
+            log(f"settled, processors {busy:.0%} busy")
+            return
+    log("still busy, going on")
+
+
+def calm():
+    """Closes "... isn't responding" messages of other apps."""
+    for _ in range(4):
+        ws = [(t, b) for t, c, b, n in items("android")]
+        if not any("responding" in t or "keeps stopping" in t for t, b in ws):
+            return
+        log("closing a message:", " | ".join(t for t, b in ws))
+        b = next((b for t, b in ws if t in ("Wait", "Close app", "Close")), None)
+        if not b: return
+        click((b[0] + b[2]) // 2, (b[1] + b[3]) // 2)
+        time.sleep(1.5)
 
 
 # --- screenshots and what's on screen -------------------------------------------------------------------------------
@@ -162,6 +193,8 @@ def tap(text, exact=True, wait=6, scroll=False, pkg=None, long=False, quiet=Fals
             end = time.time() + 1.5
             continue
         if time.time() >= end:
+            calm()
+            if find(text, exact, pkg): continue
             raise RuntimeError(f"'{text}' isn't on screen: " + " | ".join(words()))
         time.sleep(0.4)
 

@@ -70,6 +70,8 @@ def month(today, n=35, food_every_day=True, with_today=False):
     d["days"], d["weights"] = days, weights
     d["workout"]["sessions"] = sessions
     d["workout"]["programStart"] = add(today, -n)
+    if with_today and sessions and sessions[-1]["day"] == today:
+        d["workout"].update(due=add(today, 1), letter="B" if sessions[-1]["letter"] == "A" else "A")  # what finishing a workout leaves behind
     d["regulars"] = [{"id": 11, "name": "Chai with sugar", "kcal": 90, "p": 2, "c": 12, "f": 3}, {"id": 12, "name": "Whey protein", "kcal": 120, "p": 24, "c": 3, "f": 2}]
     d["meals"] = [{"id": 21, "name": "My breakfast", "parts": [{"n": "Poha", "kcal": 270, "p": 6, "c": 45, "f": 8}, {"n": "Chai with sugar", "kcal": 90, "p": 2, "c": 12, "f": 3}]}]
     return d

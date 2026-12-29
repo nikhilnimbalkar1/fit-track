@@ -1,8 +1,7 @@
 [
- {"name": "gate over 11 apps, stays, Android 15", "api": 35, "script": "t_gate2", "args": "apps"},
- {"name": "gate over 11 apps, stays, Android 16", "api": 36, "script": "t_gate2", "args": "apps"},
- {"name": "gate and second screens, Android 15", "api": 35, "script": "t_gate2", "args": "late"},
- {"name": "gate and second screens, Android 16", "api": 36, "script": "t_gate2", "args": "late"},
- {"name": "home 2b", "api": 35, "script": "t_home", "args": "C5 C6"},
- {"name": "reminders 6", "api": 35, "script": "t_alarms", "args": "K1s K2"}
+ {"name": "goals 3", "api": 35, "script": "t_more", "args": "I1"},
+ {"name": "home 1b", "api": 35, "script": "t_home", "args": "C3 C4"},
+ {"name": "sideways", "api": 35, "script": "t_looks", "args": "landscape"},
+ {"name": "stress 1b", "api": 35, "script": "t_stress", "args": "O2"},
+ {"name": "double taps", "api": 35, "script": "t_double", "args": ""}
 ]

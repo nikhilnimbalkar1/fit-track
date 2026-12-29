@@ -55,7 +55,7 @@ def go(name):
 
 
 def walk(tag, pages=2):
-    launch(3)
+    launch(3); rotate() if tag == "landscape" else None
     for t in ("Today", "Workout", "Food", "Progress"):
         go(t); page(f"{tag}-{t.lower()}", pages + (1 if t in ("Today", "Workout") else 0))
     go("Progress")
@@ -66,7 +66,7 @@ def walk(tag, pages=2):
     if may_tap("List", wait=2): time.sleep(0.8); page(f"{tag}-list", 2); may_tap("Ring", wait=1)
     go("Food"); time.sleep(0.5)
     if may_tap("Log food", wait=1) or fab(): time.sleep(1); shot(f"{tag}-sheet"); log("sheet:", " | ".join(words())[:500]); scan(f"{tag}-sheet"); fill(0, "2 rotis, dal, a bowl of curd") if fields() else None; time.sleep(1); shot(f"{tag}-sheet-typed"); keyboard_away(); may_tap("Add from the food list", exact=False, wait=2); time.sleep(1); shot(f"{tag}-estimate"); scan(f"{tag}-estimate"); back(); back()
-    launch(2)
+    launch(2); rotate() if tag == "landscape" else None
     for item in ("Profile", "Plan", "Weekly report", "Settings"):
         go("Today"); time.sleep(0.3)
         for _ in range(3): sh("input swipe 400 500 400 1100 150")

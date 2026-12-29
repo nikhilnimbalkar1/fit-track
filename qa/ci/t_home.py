@@ -26,6 +26,14 @@ def c3():
     tab("Today"); top(); tap("Weigh in"); time.sleep(1.5); shot("weigh-in"); f = [(b, n.get("focused")) for b, n in fields()]; kb = "mInputShown=true" in sh("dumpsys input_method | grep mInputShown"); note("C3-weigh", kb, f"Weigh in opens {which_tab()}; the field for the weight at {f}, keyboard up: {kb}")
 
 
+    # Progress was left on another of its three pages.
+    tap("Strength"); time.sleep(0.8); tab("Today"); top(); tap("Weigh in"); time.sleep(1.5); shot("weigh-in-after-strength"); note("C3-weigh-2", see("Today's weight", exact=False), f"Progress was left on Strength, then Weigh in on Today: {' | '.join(words())[:170]}")
+    # An older day chosen in Food earlier.
+    from t_today import food_day
+    tab("Food"); tap("Sun 3 Jan", exact=False); time.sleep(0.6); a = food_day(); tab("Today"); time.sleep(0.5); tab("Food"); time.sleep(0.8); b = food_day(); shot("food-other-day"); tap("More water"); time.sleep(0.6); w = {k: v["water"] for k, v in data()["days"].items()}; home(); launch(2); c = food_day() if which_tab() == "Food" else which_tab()
+    note("P3-picked", "Today" in b, f"Sunday looked at in Food ({a}), then Today, then Food again: it shows {b}; a glass of water added then goes to {w}; after leaving and opening the app again: {c}")
+
+
 def card():
     ws = words(); i = next((k for k, w in enumerate(ws) if w in ("Weigh in",)), 0); return " | ".join(ws[i + 1:i + 14])
 

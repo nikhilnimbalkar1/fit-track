@@ -25,7 +25,7 @@ def o2():
     """Android ends the process while something is half done."""
     menu("Plan"); tap("Workout A", scroll=True); time.sleep(0.8); kill(); launch(3); note("O2-page", None, f"process ended on a workout's page; it comes back on {' | '.join(words())[:140]}")
     write_data(fix.base(T)); launch(2.5, fresh=True); tab("Today"); tap("Activity", scroll=True); time.sleep(0.8); may_tap("Run", wait=1); may_tap("60", wait=1); kill(); launch(3); note("O2-activity", None, f"process ended in Log activity with Run 60 min: {' | '.join(words())[:260]}")
-    write_data(fix.base(T)); launch(2.5, fresh=True); tab("Workout"); tap("Start set", scroll=True) if not see("Start set") else tap("Start set"); time.sleep(4); kill(); time.sleep(6); launch(3); note("O2-set", None, f"process ended during a timed set; 10 s later: {' | '.join(words()[:16])}"); shot("set-after-kill"); up(600); dump("the set after it")
+    d = fix.base(T); d["workout"]["plans"][0]["warmup"] = False; write_data(d); launch(2.5, fresh=True); tab("Workout"); up(500); tap("Start set", scroll=True); time.sleep(4); shot("set-before-kill"); kill(); time.sleep(6); launch(3); note("O2-set", None, f"process ended during a timed set; 10 s later: {' | '.join(words()[:16])}"); shot("set-after-kill"); up(600); dump("the set after it")
     sh("settings put global always_finish_activities 1"); write_data(fix.base(T)); launch(2.5, fresh=True); tab("Food"); fab(); fill(0, "2 rotis, dal"); keyboard_away(); tap("Camera"); time.sleep(4); shot("camera-open"); log("camera:", " | ".join(words(None))[-200:]); f = sh("dumpsys activity activities | grep -m1 topResumedActivity").strip()[-70:]
     for w in ("Shutter", "Take photo", "SHUTTER"):
         if may_tap(w, wait=2, pkg=None, exact=False): break

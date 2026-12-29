@@ -83,6 +83,7 @@ object Ranges {
     val PLATE = 5.0..60.0
     val MINUTES = 1.0..600.0
     val WATER = 1.0..20.0
+    val STEPS = 1000.0..40000.0
 
     // Of one set: the weight on the bar, and how many reps or seconds.
     val LOAD = 0.0..999.0

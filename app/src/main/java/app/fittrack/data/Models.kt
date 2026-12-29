@@ -270,6 +270,8 @@ data class AppData(
     val aiSpeed: String = "fast",
     /** False until the guided setup is finished (also for data from before it existed). */
     val setupDone: Boolean = false,
+    /** What was filled in when the app closed halfway through the first setup. */
+    val setup: SetupDraft? = null,
     val steps: StepState = StepState(),
 )
 

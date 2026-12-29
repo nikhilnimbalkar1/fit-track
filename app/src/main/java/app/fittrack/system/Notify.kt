@@ -51,6 +51,10 @@ object Notify {
         NotificationManagerCompat.from(context).areNotificationsEnabled() &&
             (Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED)
 
+    /** Whether reminders can show: notifications as a whole can be on with this kind switched off in Android's settings. */
+    fun remindersOn(context: Context): Boolean =
+        allowed(context) && context.getSystemService(NotificationManager::class.java)?.getNotificationChannel(CH_REMIND)?.importance != NotificationManager.IMPORTANCE_NONE
+
     fun open(context: Context, action: String, code: Int): PendingIntent =
         PendingIntent.getActivity(
             context, code,

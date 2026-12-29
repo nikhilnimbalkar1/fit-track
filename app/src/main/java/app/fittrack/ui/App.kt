@@ -257,7 +257,10 @@ fun App(launches: MutableStateFlow<String?>, source: StateFlow<AppData?> = Store
     CompositionLocalProvider(LocalNav provides nav, LocalToday provides today) {
         val first = data
         if (first != null && !first.setupDone) {
-            SetupScreen(first)
+            Box(Modifier.fillMaxSize()) {
+                SetupScreen(first, snack)
+                SnackbarHost(snack, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().imePadding().padding(bottom = 96.dp))
+            }
             return@CompositionLocalProvider
         }
         // The side menu: everything that isn't one of the four tabs. It slides in only over a tab, not over a page.
@@ -418,6 +421,7 @@ private fun Route(r: String, d: AppData, snack: SnackbarHostState) {
         "report" -> ReportScreen(d, parts.getOrNull(1))
         "history" -> if (parts.size > 1) SessionScreen(d, snack, parts[1].toLongOrNull() ?: 0) else HistoryScreen(d)
         "settings" -> SettingsScreen(d, snack, section = parts.getOrNull(1))
+        "setup" -> SetupScreen(d, snack, onClose = LocalNav.current.pop)
         "activity" -> ActivityScreen(d, snack)
         else -> Text("Not found")
     }

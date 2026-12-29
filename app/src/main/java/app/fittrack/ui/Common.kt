@@ -1,5 +1,6 @@
 package app.fittrack.ui
 
+import kotlin.math.max
 import android.os.SystemClock
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -190,7 +191,7 @@ fun StepValue(value: String, what: String, typed: Typed?, style: TextStyle, modi
 /** Types a number, with the old one selected so the first key replaces it. */
 @Composable
 private fun TypeDialog(what: String, start: String, typed: Typed, onDismiss: () -> Unit) {
-    var text by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue(start, TextRange(0, start.length))) }
+    var text by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(start.filter { it.isDigit() || it == '.' }.let { TextFieldValue(it, TextRange(0, it.length)) }) }
     var tried by rememberSaveable { mutableStateOf(false) }
     val focus = remember { FocusRequester() }
     val save = {
@@ -205,7 +206,7 @@ private fun TypeDialog(what: String, start: String, typed: Typed, onDismiss: () 
         title = { Text(what.replaceFirstChar { it.uppercase() }) },
         text = {
             OutlinedTextField(
-                text, { v -> text = v.copy(text = if (typed.whole) digits(v.text, 4) else decimal(v.text, 6)) }, singleLine = true, isError = wrong,
+                text, { v -> text = v.copy(text = if (typed.whole) digits(v.text, wholeDigits(typed.range)) else decimal(v.text, 6)) }, singleLine = true, isError = wrong,
                 supportingText = if (wrong) ({ Text(rangeText(typed.range, typed.unit)) }) else null,
                 keyboardOptions = KeyboardOptions(keyboardType = if (typed.whole) KeyboardType.Number else KeyboardType.Decimal, imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { save() }),
@@ -309,13 +310,16 @@ fun NumberField(
     var typing by remember { mutableStateOf(false) }
     val wrong = !inRange(value, range, optional) && (tried || (!typing && value.isNotBlank()))
     OutlinedTextField(
-        value, { onChange(if (whole) digits(it, 4) else decimal(it, 5)) }, label = { Text(label) }, singleLine = true, isError = wrong,
+        value, { onChange(if (whole) digits(it, wholeDigits(range)) else decimal(it, 5)) }, label = { Text(label) }, singleLine = true, isError = wrong,
         placeholder = placeholder?.let { { Text(it) } }, supportingText = if (wrong) ({ Text(rangeText(range, unit)) }) else null,
         keyboardOptions = KeyboardOptions(keyboardType = if (whole) KeyboardType.Number else KeyboardType.Decimal, imeAction = if (onDone != null) ImeAction.Done else ImeAction.Default),
         keyboardActions = KeyboardActions(onDone = onDone?.let { { it() } }),
         modifier = modifier.then(if (focus != null) Modifier.focusRequester(focus) else Modifier).onFocusChanged { typing = it.isFocused },
     )
 }
+
+/** How many digits to let through: enough to see that a number is too big, rather than have it cut to one that isn't. */
+private fun wholeDigits(range: ClosedFloatingPointRange<Double>) = max(4, "${range.endInclusive.toInt()}".length)
 
 /** Text in a narrow place, such as a row of seven days or three tiles side by side, grows less than the rest: whole words matter more there. */
 @Composable

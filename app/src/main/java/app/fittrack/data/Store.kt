@@ -138,8 +138,8 @@ object Store {
         Widgets.refresh(context)
     }
 
-    /** A backup without the API key. */
-    fun export(d: AppData): String = STORE_JSON.encodeToString(AppData.serializer(), d.copy(apiKey = ""))
+    /** A backup without the API key, which a half-filled setup can hold too. */
+    fun export(d: AppData): String = STORE_JSON.encodeToString(AppData.serializer(), d.copy(apiKey = "", setup = null))
 
     /**
      * Replaces the data with a backup, and returns the change so it can be taken back. What belongs to this phone stays:
@@ -150,6 +150,8 @@ object Store {
         val c = change(context) { cur ->
             b.data.copy(
                 apiKey = cur.apiKey, model = cur.model,
+                // A backup is someone's data already, also one from before there was a guided setup.
+                setupDone = true, setup = null,
                 settings = b.data.settings.copy(backupUri = cur.settings.backupUri, lastBackup = cur.settings.lastBackup, backupFailedOn = cur.settings.backupFailedOn, lockPhoto = cur.settings.lockPhoto),
             )
         }

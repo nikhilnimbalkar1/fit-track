@@ -267,7 +267,7 @@ fun ListRow(
 fun SwitchItem(shape: Shape, title: String, subtitle: String?, checked: Boolean, icon: ImageVector? = null, onChange: (Boolean) -> Unit) {
     GroupItem(shape, onClick = { onChange(!checked) }, role = Role.Switch) {
         if (icon != null) {
-            IconBadge(icon, tint = MaterialTheme.colorScheme.onSecondaryContainer, background = MaterialTheme.colorScheme.secondaryContainer)
+            IconBadge(icon, tint = MaterialTheme.colorScheme.onSecondaryContainer, background = MaterialTheme.colorScheme.secondaryContainer, size = 44.dp)
             Spacer(Modifier.width(16.dp))
         }
         Column(Modifier.weight(1f)) {

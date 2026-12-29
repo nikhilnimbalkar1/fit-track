@@ -1,8 +1,28 @@
 package app.fittrack.ui
 
+import app.fittrack.system.Notify
+import app.fittrack.data.withProgram
+import app.fittrack.data.withKit
+import app.fittrack.data.setupDraft
+import app.fittrack.data.profile
+import app.fittrack.data.prefill
+import app.fittrack.data.goalWay
+import app.fittrack.data.hasWorkouts
+import app.fittrack.data.hasData
+import app.fittrack.data.applySetup
+import app.fittrack.data.SetupDraft
+import app.fittrack.data.Ranges
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.Lifecycle
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material.icons.filled.SettingsBackupRestore
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.ui.unit.sp
 import android.Manifest
-import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -24,12 +44,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -37,14 +53,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.FitnessCenter
-import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Inventory2
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.AlertDialog
@@ -62,7 +74,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -73,178 +84,157 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
 import app.fittrack.data.AppData
 import app.fittrack.data.Day
 import app.fittrack.data.PROGRAMS
 import androidx.compose.material.icons.filled.Add
-import app.fittrack.data.Profile
 import app.fittrack.data.Store
-import app.fittrack.data.Weigh
-import app.fittrack.data.applyProgram
 import app.fittrack.data.dec2
 import app.fittrack.data.fmt
-import app.fittrack.data.kg1
-import app.fittrack.data.letters
 import app.fittrack.data.plan
-import app.fittrack.data.planName
-import app.fittrack.data.plansOf
 import app.fittrack.system.Reminders
 import app.fittrack.system.Sounds
-import app.fittrack.system.Timers
 import kotlinx.coroutines.launch
-import java.time.DayOfWeek
-import java.time.format.TextStyle
-import java.util.Locale
 
 private const val STEPS = 7
 
-/** True when there's anything worth keeping: logs, weigh-ins, finished workouts or a name. */
-fun hasData(d: AppData) = d.days.isNotEmpty() || d.weights.isNotEmpty() || d.workout.sessions.isNotEmpty() || d.profile.name.isNotBlank()
-
 /**
- * The guided first-time setup: welcome (start fresh or keep data), you, your goal, training plan and days,
- * daily habits, look and sounds, the AI key, and a short tour. Nothing is saved until the last step.
+ * The guided setup: welcome (start fresh, keep the data or restore a backup), you, your goal, training plan and days, daily
+ * habits, look and sounds, and the AI key. Nothing is saved until the last step. The first time, what's filled in is kept
+ * when the app closes; opened from Settings it has [onClose] and leaves everything as it was.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun SetupScreen(d: AppData, startStep: Int = 0) {
+fun SetupScreen(d: AppData, snack: SnackbarHostState? = null, startStep: Int? = null, onClose: (() -> Unit)? = null) {
     val ctx = LocalContext.current
     val nav = LocalNav.current
-    var step by rememberSaveable { mutableIntStateOf(startStep) }
-    val p = d.profile
     val fresh = !hasData(d)
-    // The draft, prefilled from what's there.
-    var name by rememberSaveable { mutableStateOf(p.name) }
-    var sex by rememberSaveable { mutableStateOf(p.sex) }
-    var age by rememberSaveable { mutableStateOf(p.age?.toString() ?: "") }
-    var height by rememberSaveable { mutableStateOf(if (fresh) "" else kg1(p.heightCm)) }
-    var weight by rememberSaveable { mutableStateOf(if (fresh) "" else kg1(d.weights.maxByOrNull { it.day }?.kg ?: p.startKg)) }
-    var goal by rememberSaveable { mutableStateOf(if (fresh) "" else kg1(p.goalKg)) }
-    var rate by rememberSaveable { mutableStateOf(p.rate) }
-    var act by rememberSaveable { mutableStateOf(p.activity) }
-    val hasPlans = d.workout.plans != null && letters(d.workout).isNotEmpty() && !fresh
-    var program by rememberSaveable { mutableStateOf(if (hasPlans) "keep" else "ab") }
-    var days by rememberSaveable { mutableStateOf(listOf(1, 3, 5)) }
-    var rotate by rememberSaveable { mutableStateOf(false) }
-    var kit by rememberSaveable { mutableStateOf("db") }
-    var water by rememberSaveable { mutableIntStateOf(d.settings.waterGoal) }
-    var remindMeals by rememberSaveable { mutableStateOf(d.settings.remindMeals) }
-    var remindWorkout by rememberSaveable { mutableStateOf(d.settings.remindWorkout) }
-    var remindWater by rememberSaveable { mutableStateOf(d.settings.remindWater) }
-    var remindWeigh by rememberSaveable { mutableStateOf(d.settings.remindWeigh) }
-    var theme by rememberSaveable { mutableStateOf(d.settings.theme) }
-    var mode by rememberSaveable { mutableStateOf(d.settings.mode) }
-    var sounds by rememberSaveable { mutableStateOf(d.settings.sounds) }
-    var ticks by rememberSaveable { mutableStateOf(d.settings.ticks) }
-    var screenOn by rememberSaveable { mutableStateOf(d.settings.keepScreenOn) }
-    var key by rememberSaveable { mutableStateOf(d.apiKey) }
+    val start = remember { (if (onClose == null) setupDraft(d) else prefill(d)).let { if (startStep == null) it else it.copy(step = startStep) } }
+    var s by rememberSaveable(stateSaver = jsonSaver<SetupDraft>()) { mutableStateOf(start) }
+    val step = s.step
+    var tried by rememberSaveable(step) { mutableStateOf(false) }
     var showKey by remember { mutableStateOf(false) }
-    var wiping by remember { mutableStateOf(false) }
+    var wiping by rememberSaveable { mutableStateOf(false) }
+    var leaving by rememberSaveable { mutableStateOf(false) }
     val notifyPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    val restore = rememberRestore { change ->
+        nav.tab(TAB_TODAY)
+        if (fresh) snack?.say("Backup restored")
+        else if (snack?.undoable(ctx, "Backup restored", change, long = true) == true) settle(ctx, Store.load(ctx))
+    }
 
-    val profile = Profile(
-        name = name.trim().take(40), sex = sex, age = age.toIntOrNull()?.takeIf { it in 13..99 },
-        heightCm = height.toDoubleOrNull()?.takeIf { it in 100.0..250.0 } ?: p.heightCm,
-        startKg = weight.toDoubleOrNull()?.takeIf { it in 25.0..350.0 } ?: p.startKg,
-        goalKg = goal.toDoubleOrNull()?.takeIf { it in 25.0..350.0 } ?: p.goalKg,
-        activity = act, rate = rate, ownKcal = p.ownKcal, eatBack = p.eatBack,
-    )
+    // The first time there's nothing to go back to, so what's filled in is kept if the app closes halfway.
+    fun keep() {
+        if (onClose == null) nav.scope.launch { Store.update(ctx) { if (it.setupDone) it else it.copy(setup = s) } }
+    }
+    LaunchedEffect(step) { if (step > 0) keep() }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { if (step > 0) keep() }
+
+    val profile = s.profile(d.profile)
     val canNext = when (step) {
-        1 -> name.isNotBlank() && sex.isNotEmpty() && height.toDoubleOrNull()?.let { it in 100.0..250.0 } == true
-        2 -> weight.toDoubleOrNull()?.let { it in 25.0..350.0 } == true && goal.toDoubleOrNull()?.let { it in 25.0..350.0 } == true
-        3 -> program in listOf("keep", "empty") || rotate || days.isNotEmpty()
+        1 -> s.name.isNotBlank() && s.sex.isNotEmpty() && inRange(s.age, Ranges.AGE, optional = true) && inRange(s.height, Ranges.HEIGHT)
+        2 -> inRange(s.weight, Ranges.KG) && inRange(s.goal, Ranges.KG)
+        3 -> !s.readyMade || s.everyDay || s.days.isNotEmpty()
         else -> true
     }
 
     fun finish() {
+        // Asked while this page is still there to get the answer.
+        if ((s.remindMeals || s.remindWorkout || s.remindWater || s.remindWeigh) && Build.VERSION.SDK_INT >= 33 && !Notify.allowed(ctx)) {
+            runCatching { notifyPermission.launch(Manifest.permission.POST_NOTIFICATIONS) }
+        }
         nav.scope.launch {
-            val today = Day.today()
-            val nd = Store.update(ctx) { cur ->
-                val w = if (program == "keep") cur.workout.let { if (rotate) it.copy(scheduleOn = false) else it }
-                else applyProgram(cur.workout, program, if (rotate) null else days)
-                val kg = profile.startKg
-                cur.copy(
-                    profile = if (fresh || cur.weights.isEmpty()) profile.copy(startKg = kg) else profile.copy(startKg = cur.profile.startKg),
-                    weights = if (cur.weights.none { it.day == today }) (cur.weights + Weigh(today, kg)).sortedBy { it.day } else cur.weights,
-                    workout = w,
-                    settings = cur.settings.copy(
-                        waterGoal = water, remindMeals = remindMeals, remindWorkout = remindWorkout, remindWater = remindWater, remindWeigh = remindWeigh,
-                        theme = theme, mode = mode, sounds = sounds, ticks = ticks, keepScreenOn = screenOn,
-                    ),
-                    apiKey = key.trim(),
-                    setupDone = true,
-                )
-            }
-            Reminders.reschedule(ctx, nd)
-            if ((remindMeals || remindWorkout || remindWater || remindWeigh) && Build.VERSION.SDK_INT >= 33 &&
-                ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-            ) runCatching { notifyPermission.launch(Manifest.permission.POST_NOTIFICATIONS) }
+            val x = Store.change(ctx) { applySetup(it, s, Day.today()) }
             nav.tab(TAB_TODAY)
+            // A new plan ends the timers of the one before.
+            if (x.after.workout != x.before.workout) settle(ctx, x.after) else Reminders.reschedule(ctx, x.after)
+            if (!fresh && snack?.undoable(ctx, "Saved", x) == true) settle(ctx, Store.load(ctx))
         }
     }
 
-    BackHandler(enabled = step > 0) { step-- }
+    fun next() {
+        if (!canNext) tried = true
+        else if (step == STEPS) finish()
+        else s = s.copy(step = step + 1)
+    }
+
+    /** Out of the setup with everything as it was. */
+    fun leave() {
+        Sounds.on = d.settings.sounds
+        Sounds.ticks = d.settings.ticks
+        if (onClose != null) onClose() else nav.scope.launch { Store.update(ctx) { it.copy(setupDone = true, setup = null) } }
+    }
+    val canLeave = onClose != null || !fresh
+    val close = { if (s.copy(step = 0) != prefill(d)) leaving = true else leave() }
+
+    BackHandler(enabled = step > 0) { s = s.copy(step = step - 1) }
     val c = MaterialTheme.colorScheme
+    val low = lowScreen()
     Surface(color = c.surface, modifier = Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
-            if (step > 0) {
-                Row(Modifier.padding(start = 4.dp, end = 20.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = { step-- }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
-                    LinearProgressIndicator(
-                        progress = { step / STEPS.toFloat() }, strokeCap = StrokeCap.Round, gapSize = 0.dp, drawStopIndicator = {},
-                        modifier = Modifier.weight(1f).height(8.dp),
-                    )
-                    Text("$step of $STEPS", style = MaterialTheme.typography.labelLarge, color = c.onSurfaceVariant, modifier = Modifier.padding(start = 12.dp))
+        Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
+            if (step > 0 || canLeave) {
+                Row(Modifier.padding(horizontal = 4.dp).padding(top = if (low) 0.dp else 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (step > 0) {
+                        IconButton(onClick = { s = s.copy(step = step - 1) }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
+                        LinearProgressIndicator(
+                            progress = { step / STEPS.toFloat() }, strokeCap = StrokeCap.Round, gapSize = 0.dp, drawStopIndicator = {},
+                            modifier = Modifier.weight(1f).height(8.dp),
+                        )
+                        Text("$step of $STEPS", style = MaterialTheme.typography.labelLarge, color = c.onSurfaceVariant, modifier = Modifier.padding(horizontal = 12.dp))
+                    } else Spacer(Modifier.weight(1f))
+                    if (canLeave) IconButton(onClick = close) { Icon(Icons.Filled.Close, contentDescription = "Leave the setup") }
                 }
             }
-            AnimatedContent(step, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "setup", modifier = Modifier.weight(1f)) { s ->
+            AnimatedContent(step, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "setup", modifier = Modifier.weight(1f)) { at ->
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    when (s) {
+                    when (at) {
                         0 -> {
-                            Spacer(Modifier.height(32.dp))
-                            Box(Modifier.size(88.dp).background(c.primaryContainer, CircleShape), contentAlignment = Alignment.Center) {
-                                Icon(Icons.Filled.FitnessCenter, contentDescription = null, tint = c.onPrimaryContainer, modifier = Modifier.size(44.dp))
+                            if (!low) {
+                                Spacer(Modifier.height(if (canLeave) 8.dp else 32.dp))
+                                BigIcon(Icons.Filled.FitnessCenter)
                             }
-                            Text("Welcome to FitTrack", style = MaterialTheme.typography.headlineLarge.copy(fontSize = 40.sp, lineHeight = 46.sp))
+                            BigTitle("Welcome to FitTrack")
                             if (!fresh) {
                                 Text("You already have data in the app", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))
+                                Choice("Keep my data", null, Icons.Filled.Inventory2, false) { s = s.copy(step = 1) }
                                 Choice("Start fresh", "Deletes all data", Icons.Filled.DeleteForever, false) { wiping = true }
-                                Choice("Keep my data", null, Icons.Filled.Inventory2, false) { step = 1 }
                             }
+                            Choice("Restore a backup", null, Icons.Filled.SettingsBackupRestore, false, restore)
                         }
                         1 -> {
                             Title("About you")
-                            OutlinedTextField(name, { name = it.take(40) }, label = { Text("Your name") }, singleLine = true, keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words), modifier = Modifier.fillMaxWidth())
-                            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                                listOf("m" to "Male", "f" to "Female").forEachIndexed { i, (k, label) ->
-                                    SegmentedButton(selected = sex == k, onClick = { sex = k }, shape = SegmentedButtonDefaults.itemShape(i, 2), modifier = Modifier.heightIn(min = 52.dp)) { Text(label) }
+                            OutlinedTextField(
+                                s.name, { s = s.copy(name = it.take(40)) }, label = { Text("Your name") }, singleLine = true, isError = tried && s.name.isBlank(),
+                                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words), modifier = Modifier.fillMaxWidth(),
+                            )
+                            Column {
+                                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                                    listOf("m" to "Male", "f" to "Female").forEachIndexed { i, (k, label) ->
+                                        SegmentedButton(selected = s.sex == k, onClick = { s = s.copy(sex = k) }, shape = SegmentedButtonDefaults.itemShape(i, 2), modifier = Modifier.heightIn(min = 52.dp)) { Text(label, maxLines = 1) }
+                                    }
                                 }
+                                if (tried && s.sex.isEmpty()) Wrong("Choose one")
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                OutlinedTextField(age, { age = digits(it, 2) }, label = { Text("Age") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
-                                OutlinedTextField(height, { height = decimal(it, 5) }, label = { Text("Height, cm") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f))
+                                NumberField("Age", s.age, { s = s.copy(age = it) }, Ranges.AGE, "", Modifier.weight(1f), whole = true, optional = true, tried = tried)
+                                NumberField("Height, cm", s.height, { s = s.copy(height = it) }, Ranges.HEIGHT, "cm", Modifier.weight(1f), tried = tried)
                             }
                         }
                         2 -> {
                             Title("Your goal")
                             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                OutlinedTextField(weight, { weight = decimal(it, 5) }, label = { Text("Weight now, kg") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f))
-                                OutlinedTextField(goal, { goal = decimal(it, 5) }, label = { Text("Goal, kg") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f))
+                                NumberField("Weight now, kg", s.weight, { s = s.copy(weight = it) }, Ranges.KG, "kg", Modifier.weight(1f), tried = tried)
+                                NumberField("Goal, kg", s.goal, { s = s.copy(goal = it) }, Ranges.KG, "kg", Modifier.weight(1f), tried = tried)
                             }
-                            Text("Pace", style = MaterialTheme.typography.titleSmall)
+                            if (inRange(s.weight, Ranges.KG) && inRange(s.goal, Ranges.KG)) PaceChips(goalWay(profile, profile.startKg), profile) { s = s.copy(rate = it) }
+                            Text("Activity outside workouts", style = MaterialTheme.typography.labelLarge)
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                PACES.forEach { r -> FilterChip(selected = rate == r, onClick = { rate = r }, label = { Text("${dec2(r)} kg a week") }, modifier = Modifier.heightIn(min = 44.dp)) }
+                                ACTIVITY.forEach { (v, label) -> FilterChip(selected = s.activity == v, onClick = { s = s.copy(activity = v) }, label = { Text(label) }, modifier = Modifier.heightIn(min = 44.dp)) }
                             }
-                            Text("Activity outside workouts", style = MaterialTheme.typography.titleSmall)
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                ACTIVITY.forEach { (v, label) -> FilterChip(selected = act == v, onClick = { act = v }, label = { Text(label) }, modifier = Modifier.heightIn(min = 44.dp)) }
-                            }
-                            if (canNext) {
+                            if (inRange(s.weight, Ranges.KG) && inRange(s.goal, Ranges.KG)) {
                                 val pl = plan(d.copy(profile = profile, weights = emptyList()))
                                 FitCard(color = c.primaryContainer) {
                                     Text("Your daily target", style = MaterialTheme.typography.labelLarge, color = c.onPrimaryContainer)
@@ -255,15 +245,16 @@ fun SetupScreen(d: AppData, startStep: Int = 0) {
                         }
                         3 -> {
                             Title("Your training")
-                            if (hasPlans) Choice("Keep my workouts", null, Icons.Filled.Inventory2, program == "keep") { program = "keep" }
+                            if (hasWorkouts(d)) Choice("Keep my workouts", null, Icons.Filled.Inventory2, s.program == SetupDraft.KEEP) { s = s.copy(program = SetupDraft.KEEP) }
                             Text("What can you train with?", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 4.dp))
-                            KitChips(kit, { kit = it })
-                            PROGRAMS.filter { it.kit == kit }.forEach { pr -> ProgramCard(pr, program == pr.key) { program = pr.key; days = pr.days } }
-                            Choice("I'll build my own", null, Icons.Filled.Add, program == "empty") { program = "empty" }
-                            if (program != "empty" && program != "keep") {
+                            KitChips(s.kit, { s = s.withKit(it) })
+                            PROGRAMS.filter { it.kit == s.kit }.forEach { pr -> ProgramCard(pr, s.program == pr.key) { s = s.withProgram(pr) } }
+                            Choice("I'll build my own", null, Icons.Filled.Add, s.program == SetupDraft.EMPTY) { s = s.copy(program = SetupDraft.EMPTY) }
+                            if (s.readyMade) {
                                 Text("Training days", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
-                                DayChips(days, { days = it }, enabled = !rotate)
-                                SwitchRow("Every day instead", rotate) { rotate = it }
+                                DayChips(s.days, { s = s.copy(days = it) }, enabled = !s.everyDay)
+                                if (tried && !canNext) Wrong("Choose at least one day")
+                                SwitchRow("Every day instead", s.everyDay) { s = s.copy(everyDay = it) }
                             }
                         }
                         4 -> {
@@ -272,54 +263,64 @@ fun SetupScreen(d: AppData, startStep: Int = 0) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Column(Modifier.weight(1f)) {
                                         Text("Water goal", style = MaterialTheme.typography.titleMedium)
-                                        Text("${dec2(water * d.settings.glassMl / 1000.0)} L a day", style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant)
+                                        Text("${dec2(s.water * d.settings.glassMl / 1000.0)} L a day", style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant)
                                     }
-                                    Stepper("$water", { water = (water - 1).coerceAtLeast(1) }, { water = (water + 1).coerceAtMost(20) }, "glasses", minusEnabled = water > 1)
+                                    Stepper(
+                                        "${s.water}", { s = s.copy(water = (s.water - 1).coerceAtLeast(1)) }, { s = s.copy(water = (s.water + 1).coerceAtMost(20)) }, "glasses",
+                                        minusEnabled = s.water > 1, plusEnabled = s.water < 20, typed = Typed(Ranges.WATER, "glasses", whole = true) { s = s.copy(water = it.toInt()) },
+                                    )
                                 }
                             }
-                            SwitchRow("Meal reminders", remindMeals) { remindMeals = it }
-                            SwitchRow("Workout reminder", remindWorkout) { remindWorkout = it }
-                            SwitchRow("Water reminders", remindWater) { remindWater = it }
-                            SwitchRow("Monday weigh-in", remindWeigh) { remindWeigh = it }
+                            Group {
+                                row { SwitchItem(it, "Meal reminders", null, s.remindMeals) { v -> s = s.copy(remindMeals = v) } }
+                                row { SwitchItem(it, "Workout reminder", null, s.remindWorkout) { v -> s = s.copy(remindWorkout = v) } }
+                                row { SwitchItem(it, "Water reminders", null, s.remindWater) { v -> s = s.copy(remindWater = v) } }
+                                row { SwitchItem(it, "Monday weigh-in", null, s.remindWeigh) { v -> s = s.copy(remindWeigh = v) } }
+                            }
                         }
                         5 -> {
                             Title("Look and sound")
                             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                                MODES.forEachIndexed { i, (k, label) -> SegmentedButton(selected = mode == k, onClick = { mode = k }, shape = SegmentedButtonDefaults.itemShape(i, MODES.size), modifier = Modifier.heightIn(min = 52.dp)) { Text(label) } }
+                                MODES.forEachIndexed { i, (k, label) -> SegmentedButton(selected = s.mode == k, onClick = { s = s.copy(mode = k) }, shape = SegmentedButtonDefaults.itemShape(i, MODES.size), modifier = Modifier.heightIn(min = 52.dp)) { Text(label, maxLines = 1) } }
                             }
-                            SwitchRow("Sounds", sounds) { sounds = it; Sounds.on = it; if (it) Sounds.click() }
-                            SwitchRow("Clock ticking", ticks) { ticks = it; Sounds.ticks = it; Sounds.tick() }
-                            SwitchRow("Keep screen on", screenOn) { screenOn = it }
+                            Group {
+                                row { SwitchItem(it, "Sounds", null, s.sounds) { v -> s = s.copy(sounds = v); Sounds.on = v; if (v) Sounds.click() } }
+                                row { SwitchItem(it, "Clock ticking", null, s.ticks) { v -> s = s.copy(ticks = v); Sounds.ticks = v; Sounds.tick() } }
+                                row { SwitchItem(it, "Keep screen on", null, s.keepScreenOn) { v -> s = s.copy(keepScreenOn = v) } }
+                            }
                         }
                         6 -> {
                             Title("Gemini key (optional)")
                             OutlinedTextField(
-                                key, { key = it.trim() }, label = { Text("Gemini API key") }, singleLine = true,
+                                s.key, { s = s.copy(key = it.trim()) }, label = { Text("Gemini API key") }, singleLine = true,
                                 visualTransformation = if (showKey) VisualTransformation.None else PasswordVisualTransformation(),
                                 trailingIcon = { IconButton(onClick = { showKey = !showKey }) { Icon(if (showKey) Icons.Filled.VisibilityOff else Icons.Filled.Visibility, contentDescription = if (showKey) "Hide key" else "Show key") } },
                                 modifier = Modifier.fillMaxWidth(),
                             )
-                            if (key.isNotBlank()) TextButton(onClick = { key = "" }) { Text("Remove the key") }
+                            if (s.key.isNotBlank()) TextButton(onClick = { s = s.copy(key = "") }) { Text("Remove the key") }
                         }
                         else -> {
-                            Spacer(Modifier.height(32.dp))
-                            Box(Modifier.size(88.dp).background(c.primaryContainer, CircleShape), contentAlignment = Alignment.Center) {
-                                Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = c.onPrimaryContainer, modifier = Modifier.size(44.dp))
+                            if (!low) {
+                                Spacer(Modifier.height(32.dp))
+                                BigIcon(Icons.Filled.CheckCircle)
                             }
-                            Text("You're set", style = MaterialTheme.typography.headlineLarge.copy(fontSize = 40.sp, lineHeight = 46.sp))
+                            BigTitle("You're set")
                         }
                     }
                 }
             }
             if (step > 0 || fresh) {
-                Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    if (step == 6 && key.isBlank()) BigButton("Skip", { step++ }, Modifier.weight(1f), tonal = true)
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = if (low) 8.dp else 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    val tall = if (low) 48.dp else 64.dp
+                    if (step == 6 && s.key.isBlank()) BigButton("Skip", ::next, Modifier.weight(1f), tonal = true, height = tall)
                     BigButton(
-                        when (step) { 0 -> "Let's go"; STEPS -> "Start using FitTrack"; else -> "Next" },
-                        { if (step == STEPS) finish() else step++ },
-                        Modifier.weight(1f),
-                        icon = if (step == STEPS) Icons.Filled.CheckCircle else Icons.AutoMirrored.Filled.ArrowForward,
-                        enabled = canNext,
+                        when {
+                            step == 0 -> "Let's go"
+                            step < STEPS -> "Next"
+                            onClose == null -> "Start using FitTrack"
+                            else -> "Save"
+                        },
+                        ::next, Modifier.weight(1f), icon = if (step == STEPS) Icons.Filled.CheckCircle else Icons.AutoMirrored.Filled.ArrowForward, height = tall,
                     )
                 }
             }
@@ -334,19 +335,41 @@ fun SetupScreen(d: AppData, startStep: Int = 0) {
                 TextButton(onClick = {
                     wiping = false
                     nav.scope.launch {
-                        Timers.cancel(ctx, Timers.REST)
-                        Timers.cancel(ctx, Timers.FINISHER)
                         Store.reset(ctx)
-                        Reminders.reschedule(ctx, AppData())
-                        name = ""; sex = ""; age = ""; height = ""; weight = ""; goal = ""; program = "ab"
-                        step = 1
+                        val now = Store.load(ctx)
+                        settle(ctx, now)
+                        s = prefill(now).copy(step = 1)
                     }
                 }) { Text("Delete everything") }
             },
             dismissButton = { TextButton(onClick = { wiping = false }) { Text("Cancel") } },
         )
     }
+    if (leaving) {
+        AlertDialog(
+            onDismissRequest = { leaving = false },
+            title = { Text("Leave the setup?") },
+            text = { Text("Your changes aren't saved.") },
+            confirmButton = { TextButton(onClick = { leaving = false; leave() }) { Text("Leave") } },
+            dismissButton = { TextButton(onClick = { leaving = false }) { Text("Stay") } },
+        )
+    }
 }
+
+@Composable
+private fun BigIcon(icon: ImageVector) {
+    val c = MaterialTheme.colorScheme
+    Box(Modifier.size(88.dp).background(c.primaryContainer, CircleShape), contentAlignment = Alignment.Center) {
+        Icon(icon, contentDescription = null, tint = c.onPrimaryContainer, modifier = Modifier.size(44.dp))
+    }
+}
+
+@Composable
+private fun BigTitle(title: String) = Tight { Text(title, style = MaterialTheme.typography.headlineLarge.copy(fontSize = 40.sp, lineHeight = 46.sp)) }
+
+/** What's still missing, under the choice it belongs to. */
+@Composable
+private fun Wrong(text: String) = Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(start = 16.dp, top = 4.dp))
 
 @Composable
 private fun Title(title: String) {

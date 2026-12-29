@@ -1,5 +1,17 @@
 package app.fittrack.ui
 
+import androidx.core.content.ContextCompat
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.compose.rememberLauncherForActivityResult
+import android.provider.Settings
+import android.os.SystemClock
+import android.os.Build
+import android.content.pm.PackageManager
+import android.content.Intent
+import android.content.ContextWrapper
+import android.app.Activity
+import android.Manifest
 import android.content.Context
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -50,17 +62,52 @@ fun NoticeCard(n: Notice, modifier: Modifier = Modifier) {
     }
 }
 
+/** Goes up each time the app comes to the front: permissions and Android's settings change outside it, so they're read again then. */
+@Composable
+fun rememberReturns(): Int {
+    var n by remember { mutableIntStateOf(0) }
+    LifecycleResumeEffect(Unit) {
+        n++
+        onPauseOrDispose { }
+    }
+    return n
+}
+
+/** An answer sooner than this came from Android itself, without asking the person. */
+private const val UNASKED_MS = 1500L
+
+private fun Context.activity(): Activity? = generateSequence(this) { (it as? ContextWrapper)?.baseContext }.filterIsInstance<Activity>().firstOrNull()
+
+/**
+ * Asks to allow notifications. After two refusals Android doesn't ask any more, and they can also be off in its settings:
+ * those open instead.
+ */
+@Composable
+fun rememberAskNotify(onAnswer: () -> Unit = {}): () -> Unit {
+    val ctx = LocalContext.current
+    var asked by remember { mutableLongStateOf(0L) }
+    fun settings() {
+        runCatching { ctx.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    }
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        val mayAsk = Build.VERSION.SDK_INT >= 33 && ctx.activity()?.shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS) == true
+        if (!ok && !mayAsk && SystemClock.elapsedRealtime() - asked < UNASKED_MS) settings()
+        onAnswer()
+    }
+    return {
+        if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            asked = SystemClock.elapsedRealtime()
+            runCatching { permission.launch(Manifest.permission.POST_NOTIFICATIONS) }
+        } else settings()
+    }
+}
+
 /** What needs the person now, for the top of Today: data that can't be saved, daily backups that stopped, a gate that can't show. */
 @Composable
 fun rememberNotices(d: AppData): List<Notice> {
     val ctx = LocalContext.current
     val nav = LocalNav.current
-    // Permissions and battery settings change outside the app, so they're read again on coming back.
-    var back by remember { mutableIntStateOf(0) }
-    LifecycleResumeEffect(Unit) {
-        back++
-        onPauseOrDispose { }
-    }
+    val back = rememberReturns()
     val store by Store.problem.collectAsStateWithLifecycle()
     val s = d.settings
     val gate = remember(back, s.gateOn, s.gateApps) { gateNotice(ctx, d) }

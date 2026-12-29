@@ -7,7 +7,12 @@ name = sys.argv[1]
 lib.start(name)
 ok = True
 try:
-    importlib.import_module(name).main(*sys.argv[2:])
+    mod = importlib.import_module(name)
+    if hasattr(mod, "main"):
+        mod.main(*sys.argv[2:])
+    else:
+        lib.only = sys.argv[2:]
+        mod.parts()
 except Exception:
     ok = False
     traceback.print_exc()

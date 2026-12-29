@@ -43,7 +43,7 @@ def main():
         fab()
         shot("wed-sheet")
         dump("the sheet on Wednesday")
-        fill(0, "Poha 300"); keyboard_away(); tap("Log it", scroll=True)
+        fill(0, "Poha 300 kcal"); keyboard_away(); tap("Log it", scroll=True)
         time.sleep(1.5)
         dd = data()["days"]
         note("P3-wrong-day", None, "a food logged then went to: " + ", ".join(f"{k}: {[x['name'] for x in v.get('food', [])]}" for k, v in dd.items()))

@@ -72,8 +72,56 @@ def allow(title, tag):
     log("front:", front())
 
 
+PACKS = {"Chrome": "com.android.chrome", "Calendar": "com.google.android.calendar", "Contacts": "com.google.android.contacts", "Messages": "com.google.android.apps.messaging"}
+
+
+def open_app(name):
+    sh(f"monkey -p {PACKS[name]} -c android.intent.category.LAUNCHER 1")
+
+
+def gated(limit=8):
+    """Seconds until the gate is in front, or None."""
+    t0 = time.time()
+    while time.time() - t0 < limit:
+        if "GateActivity" in front(): return round(time.time() - t0, 1)
+        time.sleep(0.2)
+    return None
+
+
+def gate_moves(chosen):
+    """What the gate's buttons do, and when it comes back."""
+    a = chosen[0]
+    home(); time.sleep(3); open_app(a); g = gated(); time.sleep(1)
+    dump("the gate")
+    back(); time.sleep(1.5); note("P1-back", None, f"Back on the gate leads to {front()}")
+    open_app(a); g = gated(); note("P1-again", g is not None, f"opening {a} again right away: gate after {g} s")
+    t = next((t for t, c, b, n in items(PKG) if t.startswith("Wait")), None)
+    log("the wait button says", t)
+    if t:
+        tap(t); time.sleep(2); shot("gate-waiting"); dump("waiting")
+        time.sleep(31); f1 = front(); shot("gate-after-wait"); note("P1-wait", "GateActivity" not in f1, f"after waiting 30 s in front is {f1}")
+        home(); time.sleep(2); open_app(a); g = gated(6); note("P1-pass", g is None, f"opened again within the pass: gate {'came after ' + str(g) + ' s' if g else 'stayed away'}")
+        if len(chosen) > 1:
+            home(); time.sleep(2); open_app(chosen[1]); g = gated(8); note("P1-other", g is not None, f"the other app {chosen[1]}: gate after {g} s"); shot("gate-other")
+            t2 = next((t for t, c, b, n in items(PKG) if "squat" in t.lower()), None); log("squat button:", t2)
+            if t2 and may_tap(t2, wait=2): time.sleep(2); shot("gate-squats"); dump("squats")
+            back(); time.sleep(1)
+    # From Recents, after the screen was off, after FitTrack is swiped away, and after its process is ended.
+    b = chosen[1] if len(chosen) > 1 else a
+    home(); time.sleep(1); sh("input keyevent KEYCODE_SLEEP"); time.sleep(3); sh("input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard"); time.sleep(2)
+    open_app(b); g = gated(); note("P1-screen", g is not None, f"after the screen was off, {b}: gate after {g} s")
+    home(); sh("input keyevent KEYCODE_APP_SWITCH"); time.sleep(2); shot("recents")
+    for _ in range(4): sh("input swipe 540 1100 540 100 200"); time.sleep(0.8)
+    home(); time.sleep(1); log("service after swiping apps away:", sh(f"dumpsys activity services {PKG} | grep -c GateService"))
+    open_app(b); g = gated(); note("P1-swiped", g is not None, f"after swiping FitTrack away in Recents, {b}: gate after {g} s")
+    home(); p = sh(f"pidof {PKG}"); sh(f"kill -9 {p}"); time.sleep(8); log("process after being killed:", sh(f"pidof {PKG}") or "gone")
+    open_app(b); g = gated(); note("P1-killed", g is not None, f"after Android ended FitTrack's process, {b}: gate after {g} s")
+    log("notifications", notifications())
+
+
 def main(how="files"):
     adb("uninstall", PKG)
+    set_date("2027-01-04 10:00:00")  # a Monday, with Workout A planned: on a rest day the gate stays away
     if how == "files":
         by_files()
         sh(f"pm grant {PKG} android.permission.POST_NOTIFICATIONS")
@@ -84,7 +132,7 @@ def main(how="files"):
     setup()
     open_page()
     shot("ignore-page"); dump("Hard to ignore")
-    tap("App gate", wait=3)
+    flip("App gate")
     time.sleep(1)
     shot("gate-on"); dump("gate switched on")
     # Which apps are there to choose?
@@ -149,11 +197,10 @@ def main(how="files"):
     d0 = data()
     log("gate settings", {k: v for k, v in d0["settings"].items() if "gate" in k.lower()}, "schedule", d0["workout"].get("schedule"), sh("date"))
     log("service:", sh(f"dumpsys activity services {PKG} | grep -E 'ServiceRecord|isForeground|startForegroundCount|createTime' | head"))
-    # A day with a workout: make sure of it by choosing one.
     home()
     for a in chosen:
         home(); time.sleep(6)
-        pk = {"Chrome": "com.android.chrome", "Calendar": "com.google.android.calendar", "Contacts": "com.google.android.contacts", "Messages": "com.google.android.apps.messaging"}[a]
+        pk = PACKS[a]
         t0 = time.time()
         sh(f"monkey -p {pk} -c android.intent.category.LAUNCHER 1")
         came = None
@@ -165,5 +212,7 @@ def main(how="files"):
         shot(f"gate-over-{a}"); dump(f"gate over {a}")
         note("P1-gate-" + a, came is not None, f"gate over {a}: " + (f"after {came:.1f} s" if came else f"never came, in front: {front()}"))
         log("blocked launches:", adb("logcat", "-d", "-t", "4000").count("Background activity launch blocked"))
+    if chosen:
+        gate_moves(chosen)
     print(adb("logcat", "-d", "-t", "3000", "ActivityTaskManager:W", "ActivityManager:W", "*:S")[-4000:], flush=True)
     crashes("in the gate test")

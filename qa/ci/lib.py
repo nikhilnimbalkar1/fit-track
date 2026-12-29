@@ -1,5 +1,5 @@
 """Helpers for driving FitTrack on an emulator: adb, taps by text, screenshots into the log, dates and app data."""
-import base64, io, json, os, re, subprocess, sys, time
+import base64, io, json, os, re, subprocess, sys, time, traceback
 import xml.etree.ElementTree as ET
 
 PKG = "app.fittrack"
@@ -168,6 +168,17 @@ def see(text, exact=False, wait=0, pkg=None):
 
 def click(x, y):
     sh(f"input tap {int(x)} {int(y)}")
+
+
+def flip(title):
+    """Turns the switch in the row with this title; a section may have the same title, so the lowest one counts."""
+    bs = [b for t, c, b, n in items(PKG) if t == title]
+    if not bs:
+        tap(title, scroll=True); return
+    b = max(bs, key=lambda x: x[1])
+    log(f"switch '{title}'")
+    click(930, (b[1] + b[3]) // 2)
+    time.sleep(1.2)
 
 
 def tap(text, exact=True, wait=6, scroll=False, pkg=None, long=False, quiet=False):
@@ -401,6 +412,7 @@ def set_date(text):
 
 
 def crashes(when=""):
+    """Whether FitTrack has crashed since the last look; prints why."""
     out = adb("logcat", "-d", "-b", "crash")
     mine = "\n".join(l for l in out.splitlines() if l.strip())
     if PKG in mine:
@@ -408,10 +420,94 @@ def crashes(when=""):
         print(mine[-6000:], flush=True)
         adb("logcat", "-b", "crash", "-c")
         return True
-    anr = sh("ls /data/anr 2>/dev/null")
-    if anr:
-        log("ANR files:", anr)
+    if when == "at the end":
+        for f in sh("ls /data/anr 2>/dev/null").split():
+            if PKG in sh(f"head -c 3000 /data/anr/{f}"):
+                log("!! FitTrack stopped responding:", f)
+                print(sh(f"head -c 6000 /data/anr/{f}"), flush=True)
     return False
+
+
+only = []
+
+
+def part(id, fn, start=None, launch_wait=2.5, tab_name=None):
+    """One check on its own: starts from the given data, and if a step can't be done, notes it with a screenshot and lets the next one go on."""
+    if only and not any(id.startswith(o) for o in only):
+        return
+    log(f"---- {id} {fn.__name__}")
+    try:
+        if start is not None:
+            write_data(start() if callable(start) else start)
+            launch(launch_wait)
+            if tab_name: tab(tab_name)
+        fn()
+    except Exception as e:
+        traceback.print_exc()
+        shot(f"{id}-stuck")
+        dump(f"{id} stuck")
+        note(id, None, f"COULDN'T FINISH {fn.__name__}: {type(e).__name__} {str(e)[:260]}")
+    if crashes(id):
+        note(id, False, "FitTrack crashed here")
+
+
+def rotate(on=True):
+    sh(f"settings put system accelerometer_rotation 0; settings put system user_rotation {1 if on else 0}")
+    time.sleep(2.2)
+
+
+def texts():
+    """The text fields on screen and what's in them."""
+    return [n.get("text", "") for b, n in fields()]
+
+
+def enabled(text, exact=True):
+    """Whether the button with this text can be pressed."""
+    for n in tree().iter("node"):
+        if n.get("clickable") == "true" or n.get("class") == "android.widget.Button":
+            ws = [x.get("text") or x.get("content-desc") for x in n.iter("node") if x.get("text") or x.get("content-desc")]
+            if any((w == text) if exact else (text.lower() in w.lower()) for w in ws):
+                return n.get("enabled") == "true"
+    return None
+
+
+def notifications():
+    """FitTrack's notifications that are showing: channel, title and text."""
+    out = sh("dumpsys notification --noredact")
+    got = []
+    for block in re.split(r"\n\s+NotificationRecord\(", out)[1:]:
+        if f"pkg={PKG}" not in block[:400]: continue
+        title = re.search(r"android.title=\S+ \((.*?)\)\n", block)
+        text = re.search(r"android.text=\S+ \((.*?)\)\n", block)
+        chan = re.search(r"channel=(\S+)", block)
+        got.append(f"[{chan.group(1) if chan else '?'}] {title.group(1) if title else '-'} / {text.group(1) if text else '-'}")
+    return sorted(set(got))
+
+
+def swipe_left(y, px=700):
+    sh(f"input swipe 900 {y} {900 - px} {y} 300")
+    time.sleep(0.6)
+
+
+def snack():
+    """The message at the bottom, when one is showing."""
+    for t, c, b, n in items(PKG):
+        if t == "Undo":
+            return True
+    return False
+
+
+def menu(item):
+    tap("Open menu"); time.sleep(0.4)
+    tap(item); time.sleep(1.2)
+
+
+def settings(item=None):
+    tab("Today")
+    top()
+    menu("Settings")
+    if item:
+        tap(item, scroll=True); time.sleep(1)
 
 
 def note(id, ok, text):

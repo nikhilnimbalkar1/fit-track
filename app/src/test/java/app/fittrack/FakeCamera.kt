@@ -22,6 +22,12 @@ import java.io.File
 class FakeCamera(private val ctx: Context) : ActivityResultRegistry(), ActivityResultRegistryOwner {
     override val activityResultRegistry: ActivityResultRegistry get() = this
 
+    init {
+        // Every test has its own cache folder, but FileProvider remembers the first one it saw.
+        val cache = androidx.core.content.FileProvider::class.java.getDeclaredField("sCache").apply { isAccessible = true }.get(null) as MutableMap<*, *>
+        synchronized(cache) { cache.clear() }
+    }
+
     /** The file each camera shot was written to, in order. */
     val shots = mutableListOf<String>()
     var picks = 0

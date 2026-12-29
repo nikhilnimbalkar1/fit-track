@@ -61,3 +61,10 @@ fun rememberDay(today: String = today()): MutableState<String> {
     }
     return day
 }
+
+/** Every day from [from] up to [to]. */
+fun daysFrom(from: String, to: String): List<String> {
+    val a = java.time.LocalDate.parse(from)
+    val n = java.time.temporal.ChronoUnit.DAYS.between(a, java.time.LocalDate.parse(to)).coerceAtLeast(0)
+    return (0..n).map { a.plusDays(it).toString() }
+}

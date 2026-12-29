@@ -98,11 +98,11 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 
 @Composable
-fun ProgressScreen(d: AppData, snack: SnackbarHostState, start: String = "body") = Domain(Tab.Progress) { ProgressScreenIn(d, snack, start) }
+fun ProgressScreen(d: AppData, snack: SnackbarHostState, weigh: Boolean = false, onRequestHandled: () -> Unit = {}, start: String = "body") = Domain(Tab.Progress) { ProgressScreenIn(d, snack, weigh, onRequestHandled, start) }
 
 /** ProgressScreen in its part's colour; [Domain] above sets it. */
 @Composable
-private fun ProgressScreenIn(d: AppData, snack: SnackbarHostState, start: String) {
+private fun ProgressScreenIn(d: AppData, snack: SnackbarHostState, weigh: Boolean, onRequestHandled: () -> Unit, start: String) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val today = Day.today()

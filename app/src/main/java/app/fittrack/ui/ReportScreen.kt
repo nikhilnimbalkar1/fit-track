@@ -1,5 +1,6 @@
 package app.fittrack.ui
 
+import app.fittrack.data.GoalWay
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -53,14 +54,21 @@ import app.fittrack.data.weekStart
 import kotlin.math.abs
 import kotlin.math.max
 
-/** Plain rules, no AI: up to two things to try next week. */
-fun nextWeekTips(r: WeekReport, sessionsPlanned: Int = 6): List<String> {
+/** Plain rules, no AI: up to two things to try next week. A week that has only just begun gets none. */
+fun nextWeekTips(r: WeekReport): List<String> {
     val out = mutableListOf<String>()
     if (r.daysLogged in 1..4) out += "You logged ${r.daysLogged} of 7 days. Logging every day, even roughly, is what makes the target work."
-    if (r.daysLogged > 0 && r.onTarget * 2 < r.daysLogged) out += "You went over on most days. Plan the evening meal first, so the day's last calories are already counted."
+    if (r.daysLogged > 0 && r.onTarget * 2 < r.daysLogged) out += when (r.way) {
+        GoalWay.Gain -> "Most days ended under the target. A shake or a handful of nuts between meals adds up."
+        GoalWay.Hold -> "Most days were well off the target. Keep meals close to the same size each day."
+        GoalWay.Lose -> "You went over on most days. Plan the evening meal first, so the day's last calories are already counted."
+    }
     if (r.daysLogged > 0 && r.avgProtein < r.proteinTarget * 0.85) out += "Protein averaged ${r.avgProtein} of ${r.proteinTarget} g. Add curd, paneer, eggs or a shake to two meals."
-    if (r.workouts < sessionsPlanned / 2) out += "${r.workouts} workout" + (if (r.workouts == 1) "" else "s") + " this week. Even a short session keeps the streak and the weights moving."
-    r.trendChange?.let { if (it > 0.2) out += "The trend went up ${kg1(it)} kg. A week like this happens; check the weekend days first." }
+    if (r.workouts * 2 < r.planned) out += "${r.workouts} workout" + (if (r.workouts == 1) "" else "s") + " this week. Even a short session keeps the streak and the weights moving."
+    r.trendChange?.let {
+        if (it > 0.2 && r.way == GoalWay.Lose) out += "The trend went up ${kg1(it)} kg. A week like this happens; check the weekend days first."
+        if (it < -0.2 && r.way == GoalWay.Gain) out += "The trend went down ${kg1(-it)} kg. Eat a little more, most of all on training days."
+    }
     if (r.waterGoal > 0 && r.waterAvg > 0 && r.waterAvg < r.waterGoal * 0.7) out += "Water averaged ${dec2(Math.round(r.waterAvg * 10) / 10.0)} glasses. Keep a bottle at your desk."
     if (out.isEmpty() && r.daysLogged > 0) out += "A solid week. Keep the same routine and let the trend do its work."
     return out.take(2)
@@ -73,17 +81,17 @@ fun ReportScreen(d: AppData, start0: String?) = Domain(Tab.Progress) { ReportScr
 @Composable
 private fun ReportScreenIn(d: AppData, start0: String?) {
     val nav = LocalNav.current
-    val today = Day.today()
+    val today = today()
     val thisWeek = weekStart(today)
     var start by rememberSaveable { mutableStateOf(start0 ?: thisWeek) }
-    val r = remember(d, start) { weekReport(d, start, today) }
+    val r = remember(d, start, today) { weekReport(d, start, today) }
     val pl = plan(d)
     val c = MaterialTheme.colorScheme
     ScreenScaffold("Weekly report", onBack = nav.pop, edgeToEdgeBottom = true) { item {
         FitCard(padding = 4.dp) { DayNav(
             if (start == thisWeek) "This week" else "${Day.short(start)} – ${Day.short(Day.add(start, 6))}",
             canBack = true, canForward = start < thisWeek,
-            onBack = { start = Day.add(start, -7) }, onForward = { start = Day.add(start, 7) },
+            onBack = { start = Day.add(start, -7) }, onForward = { start = Day.add(start, 7) }, step = "week",
         ) }
         Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             FitCard(color = c.primaryContainer, padding = 16.dp) {
@@ -101,7 +109,7 @@ private fun ReportScreenIn(d: AppData, start0: String?) {
                     val scale = max(pl.kcal * 1.3, (vals.maxOrNull() ?: 0).toDouble())
                     days.forEachIndexed { i, day ->
                         val v = vals[i]
-                        val over = v > 0 && v > target(d, day, pl)
+                        val over = v > 0 && v > target(d, day, pl) && pl.way != GoalWay.Gain
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(Day.weekday(day), modifier = Modifier.width(40.dp))
                             Box(Modifier.weight(1f).height(16.dp).clip(RoundedCornerShape(6.dp)).background(c.surfaceContainerHighest)) {
@@ -121,7 +129,8 @@ private fun ReportScreenIn(d: AppData, start0: String?) {
             FitCard {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("Training", style = MaterialTheme.typography.titleMedium)
-                    Stats(listOfNotNull("${r.workouts}" to "workouts", "${r.minutes}" to "min", fmt(r.burned) to "kcal", if (r.workSec > 0) mmss(r.workSec) to "timed" else null))
+                    Stats(listOfNotNull("${r.workouts}" to if (r.workouts == 1) "workout" else "workouts", "${r.minutes}" to "min", fmt(r.burned) to "kcal", if (r.workSec > 0) mmss(r.workSec) to "timed" else null))
+                    if (r.activities > 0) Stats(listOf("${r.activities}" to if (r.activities == 1) "activity" else "activities", "${r.activeMin}" to "min"))
                     run {
                         r.records.forEach { name ->
                             Row(verticalAlignment = Alignment.CenterVertically) {

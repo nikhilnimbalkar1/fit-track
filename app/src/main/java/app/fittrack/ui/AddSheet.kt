@@ -1,5 +1,11 @@
 package app.fittrack.ui
 
+import android.content.Context
+import java.io.File
+import kotlinx.serialization.Serializable
+import kotlinx.coroutines.withTimeoutOrNull
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.key
 import android.graphics.BitmapFactory
@@ -18,7 +24,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.style.TextOverflow
 import app.fittrack.data.FoodDb
 import app.fittrack.data.FoodRef
 import app.fittrack.data.FoodSearch
@@ -38,7 +43,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -68,7 +72,6 @@ import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -83,7 +86,6 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -103,25 +105,19 @@ import app.fittrack.ai.AiError
 import app.fittrack.ai.Gemini
 import app.fittrack.ai.Photos
 import app.fittrack.ai.Prompts
-import app.fittrack.data.Activity
 import app.fittrack.data.AppData
 import app.fittrack.data.Day
-import app.fittrack.data.ExLog
 import app.fittrack.data.Food
 import app.fittrack.data.FoodItem
-import app.fittrack.data.INTENSITY_NAMES
 import app.fittrack.data.MEALS
 import app.fittrack.data.MEAL_NAMES
 import app.fittrack.data.Regular
 import app.fittrack.data.Store
 import app.fittrack.data.Totals
-import app.fittrack.data.WORKOUT_TYPES
-import app.fittrack.data.currentKg
 import app.fittrack.data.dayLog
 import app.fittrack.data.fmt
 import app.fittrack.data.isRegular
 import app.fittrack.data.mealNow
-import app.fittrack.data.metKcal
 import app.fittrack.data.newId
 import app.fittrack.data.quickParse
 import app.fittrack.data.target
@@ -136,8 +132,10 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import kotlin.math.roundToInt
 
+@Serializable
 private data class EItem(val n: String, val q: String, val k0: Int, val kcal: Int, val p: Int, val c: Int, val f: Int)
 
+@Serializable
 private data class Estimate(val title: String, val items: List<EItem>, val tip: String, val conf: String, val src: String, val mult: Double = 1.0, val reg: Boolean = false) {
     fun scaled(i: EItem): FoodItem {
         val s = (if (i.k0 > 0) i.kcal.toDouble() / i.k0 else 1.0) * mult
@@ -162,6 +160,15 @@ private data class Estimate(val title: String, val items: List<EItem>, val tip: 
     }
 }
 
+/** How long to wait for the phone to get its barcode scanner ready. */
+private const val SCANNER_WAIT_MS = 20_000L
+
+/** Keeps a picture when Android closes the app behind the camera: the picture goes to a file, and the file's place is remembered. */
+private fun pictureSaver(context: Context, name: String) = Saver<ByteArray?, String>(
+    save = { b -> if (b == null) null else runCatching { File(context.cacheDir, name).apply { writeBytes(b) }.path }.getOrNull() },
+    restore = { p -> runCatching { File(p).readBytes() }.getOrNull() },
+)
+
 /** The sheet for logging food: search, voice, photo, barcode and saved meals. [start] is "food", "camera" or a meal key. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -173,7 +180,7 @@ fun FoodSheet(d: AppData, day: String, start: String, scope: CoroutineScope, sna
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text("Log food", style = MaterialTheme.typography.headlineSmall)
-            if (day != Day.today()) Text("Logging for ${Day.label(day)}", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
+            if (day != today()) Text("Logging for ${Day.label(day)}", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
             FoodPane(d, day, start == "camera", start.takeIf { it in MEALS }, scope, snack, onClose)
         }
     }
@@ -195,18 +202,21 @@ private fun PhotoPreview(img: ImageBitmap, what: String, removeLabel: String, ma
 internal fun FoodPane(d: AppData, day: String, openCamera: Boolean, startMeal: String?, scope: CoroutineScope, snack: SnackbarHostState, onClose: () -> Unit) {
     val ctx = LocalContext.current
     val local = rememberCoroutineScope()
-    var meal by remember { mutableStateOf(startMeal ?: if (day == Day.today()) mealNow() else "snack") }
-    var photo by remember { mutableStateOf<ByteArray?>(null) }
+    val today = today()
+    val once = rememberTaps()
+    // What's typed, chosen and photographed stays when the phone is turned or Android closes the app behind the camera.
+    var meal by rememberSaveable { mutableStateOf(startMeal ?: if (day == today) mealNow() else "snack") }
+    var photo by rememberSaveable(stateSaver = pictureSaver(ctx, "photo.jpg")) { mutableStateOf(null) }
     val preview = rememberPicture(photo)
     // The same meal from the side, to show how high the food is. Only ever sent along with [photo].
-    var side by remember { mutableStateOf<ByteArray?>(null) }
+    var side by rememberSaveable(stateSaver = pictureSaver(ctx, "side.jpg")) { mutableStateOf(null) }
     val sidePreview = rememberPicture(side)
-    var text by remember { mutableStateOf("") }
+    var text by rememberSaveable { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
-    var est by remember { mutableStateOf<Estimate?>(null) }
+    var est by rememberSaveable(stateSaver = jsonSaver<Estimate?>()) { mutableStateOf(null) }
     var job by remember { mutableStateOf<Job?>(null) }
-    var picking by remember { mutableStateOf<FoodRef?>(null) }
+    var picking by rememberSaveable { mutableStateOf<String?>(null) }
     var packaged by remember { mutableStateOf<Packaged?>(null) }
     var notFound by remember { mutableStateOf(false) }
     val foods by produceState<FoodSearch?>(null) { value = runCatching { FoodDb.load(ctx) }.getOrNull() }
@@ -230,30 +240,44 @@ internal fun FoodPane(d: AppData, day: String, openCamera: Boolean, startMeal: S
             error = null
         }
     }
-    LaunchedEffect(Unit) { if (openCamera) shoot() }
+    var shot by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        if (openCamera && !shot) shoot()
+        shot = true
+    }
 
     fun log(name: String, kcal: Int, p: Int?, c: Int?, f: Int?, items: List<FoodItem>, src: String, reg: Boolean) {
         val food = Food(newId(), name, kcal, p, c, f, meal, System.currentTimeMillis(), items, src)
         scope.launch {
-            Store.update(ctx, undoable = true) { cur ->
+            val done = Store.change(ctx) { cur ->
                 val next = cur.withDay(day) { l -> l.copy(food = l.food + food) }
                 if (reg && !isRegular(cur, name)) next.copy(regulars = next.regulars + Regular(newId(), name, kcal, p, c, f)) else next
             }
-            snack.undoable(ctx, "Added $name")
+            snack.undoable(ctx, "Added $name", done)
         }
         onClose()
     }
 
     fun scanBarcode() {
+        if (busy) return
         error = null
         notFound = false
-        local.launch {
+        busy = true
+        // Like an estimate, it can be stopped, and it gives up by itself when the phone never gets the scanner ready.
+        job = local.launch {
             try {
-                busy = true
-                val ready = runCatching { Barcodes.ready(ctx) }.getOrDefault(true)
+                val ready = withTimeoutOrNull(SCANNER_WAIT_MS) {
+                    try {
+                        Barcodes.ready(ctx)
+                    } catch (x: CancellationException) {
+                        throw x
+                    } catch (_: Exception) {
+                        true
+                    }
+                } ?: false
                 busy = false
                 if (!ready) {
-                    error = "Scanner still downloading. Try again soon."
+                    error = "The scanner isn't ready yet. Try again in a minute."
                     return@launch
                 }
                 val code = Barcodes.scan(ctx) ?: return@launch
@@ -323,7 +347,7 @@ internal fun FoodPane(d: AppData, day: String, openCamera: Boolean, startMeal: S
         EstimateView(d, day, e, onChange = { est = it }, onDiscard = { est = null }) {
             val tt = e.totals()
             val name = e.title + when (e.mult) { 1.0 -> ""; 0.5 -> " (½×)"; else -> " (${e.mult}×)" }
-            log(name, tt.kcal, tt.p, tt.c, tt.f, e.items.map { e.scaled(it) }, e.src, e.reg)
+            once { log(name, tt.kcal, tt.p, tt.c, tt.f, e.items.map { e.scaled(it) }, e.src, e.reg) }
         }
         return
     }
@@ -337,11 +361,10 @@ internal fun FoodPane(d: AppData, day: String, openCamera: Boolean, startMeal: S
             d.meals.forEach { m ->
                 AssistChip(
                     onClick = {
-                        scope.launch {
-                            Store.update(ctx, undoable = true) { logMeal(it, day, m, meal) }
-                            snack.undoable(ctx, "Added ${m.name}")
+                        once {
+                            scope.launch { snack.undoable(ctx, "Added ${m.name}", Store.change(ctx) { logMeal(it, day, m, meal) }) }
+                            onClose()
                         }
-                        onClose()
                     },
                     label = { ChipLabel(m.name, fmt(m.parts.sumOf { it.kcal })) },
                     leadingIcon = { Icon(Icons.Filled.Bookmark, contentDescription = null, modifier = Modifier.size(16.dp)) },
@@ -402,7 +425,7 @@ internal fun FoodPane(d: AppData, day: String, openCamera: Boolean, startMeal: S
         Text("From the food list", style = MaterialTheme.typography.labelLarge)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             suggestions.forEach { f ->
-                AssistChip(onClick = { picking = f }, label = { ChipLabel(f.n, "${f.k}") })
+                AssistChip(onClick = { picking = f.n }, label = { ChipLabel(f.n, "${f.k}") })
             }
         }
     }
@@ -431,7 +454,9 @@ internal fun FoodPane(d: AppData, day: String, openCamera: Boolean, startMeal: S
         TextButton(onClick = { estimate(useAi = true) }, modifier = Modifier.fillMaxWidth()) { Text("Ask Gemini instead") }
     }
 
-    picking?.let { f ->
+    val portion = picking?.let { n -> foods?.byName(n) }
+    if (portion != null) {
+        val f = portion
         PortionDialog(f, onDismiss = { picking = null }) { m ->
             picking = null
             val p = Parsed(f, m, f.n).item()
@@ -462,7 +487,7 @@ private fun SourceButton(label: String, icon: ImageVector, modifier: Modifier, o
 @Composable
 private fun PortionDialog(f: FoodRef, onDismiss: () -> Unit, onAdd: (Double) -> Unit) {
     val byWeight = f.unit == "g" || f.unit == "ml"
-    var m by remember { mutableStateOf(1.0) }
+    var m by rememberSaveable { mutableStateOf(1.0) }
     val step = if (byWeight) 10.0 / f.g else 0.5
     val kcal = (f.k * m).roundToInt()
     AlertDialog(
@@ -529,7 +554,8 @@ private fun EstimateView(d: AppData, day: String, e: Estimate, onChange: (Estima
             )
             IconButton(onClick = {
                 val rest = e.items.filterIndexed { j, _ -> j != i }
-                if (rest.isEmpty()) onDiscard() else onChange(e.copy(items = rest))
+                // The name says what's in it, so it's made anew from what's left.
+                if (rest.isEmpty()) onDiscard() else onChange(e.copy(items = rest, title = rest.joinToString(", ") { x -> x.n }))
             }) { Icon(Icons.Filled.Close, contentDescription = "Remove ${it.n}") }
         }
     }

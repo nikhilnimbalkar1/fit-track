@@ -1,5 +1,26 @@
 package app.fittrack.ui
 
+import app.fittrack.data.kg1
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.KeyboardActions
+import kotlinx.serialization.encodeToString
+import app.fittrack.data.STORE_JSON
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.runtime.remember
+import android.os.SystemClock
 import androidx.compose.ui.unit.sp
 import app.fittrack.system.Sounds
 import androidx.compose.foundation.layout.Arrangement
@@ -50,11 +71,11 @@ fun SectionTitle(text: String, modifier: Modifier = Modifier, action: (@Composab
 }
 
 @Composable
-fun DayNav(label: String, canBack: Boolean, canForward: Boolean, onBack: () -> Unit, onForward: () -> Unit) {
+fun DayNav(label: String, canBack: Boolean, canForward: Boolean, onBack: () -> Unit, onForward: () -> Unit, step: String = "day") {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = onBack, enabled = canBack) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Previous day") }
+        IconButton(onClick = onBack, enabled = canBack) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Previous $step") }
         Text(label, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
-        IconButton(onClick = onForward, enabled = canForward) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Next day") }
+        IconButton(onClick = onForward, enabled = canForward) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Next $step") }
     }
 }
 
@@ -121,3 +142,67 @@ fun KeyValue(key: String, value: String) {
 
 fun digits(s: String, max: Int = 4) = s.filter { it.isDigit() }.take(max)
 fun decimal(s: String, max: Int = 6) = s.replace(',', '.').filter { it.isDigit() || it == '.' }.take(max)
+
+/** Lets one tap through and ignores the next for a moment, so a quick double tap doesn't log twice. */
+class Taps {
+    private var last = 0L
+
+    operator fun invoke(run: () -> Unit) {
+        val now = SystemClock.uptimeMillis()
+        if (last > 0 && now - last < GAP_MS) return
+        last = now
+        run()
+    }
+
+    companion object {
+        /** Tests set this to 0: they tap faster than people do. */
+        var GAP_MS = 600L
+    }
+}
+
+@Composable
+fun rememberTaps(): Taps = remember { Taps() }
+
+/** A window with little height, such as a phone on its side: headers and bars take less of it. */
+@Composable
+fun lowScreen(): Boolean = LocalConfiguration.current.screenHeightDp < 480
+
+/** Keeps [T] as JSON when the phone is turned or Android closes the app in the background. */
+internal inline fun <reified T> jsonSaver(): Saver<T, String> = Saver(
+    save = { STORE_JSON.encodeToString(it) },
+    restore = { runCatching { STORE_JSON.decodeFromString<T>(it) }.getOrNull() },
+)
+
+/** Whether [text] is a number in [range]; [optional] fields may stay empty. */
+fun inRange(text: String, range: ClosedFloatingPointRange<Double>, optional: Boolean = false): Boolean =
+    if (text.isBlank()) optional else text.toDoubleOrNull()?.let { it in range } ?: false
+
+/** "25 to 350 kg", for under a field that holds something else. */
+fun rangeText(range: ClosedFloatingPointRange<Double>, unit: String): String = "${kg1(range.start)} to ${kg1(range.endInclusive)} $unit".trim()
+
+/**
+ * A field for a number that has to be in [range]. A wrong one is told under the field once the person has left it, or
+ * after they tried to save ([tried]), never while they're still typing the first digits.
+ */
+@Composable
+fun NumberField(
+    label: String, value: String, onChange: (String) -> Unit, range: ClosedFloatingPointRange<Double>, unit: String, modifier: Modifier = Modifier,
+    whole: Boolean = false, optional: Boolean = false, tried: Boolean = false, placeholder: String? = null, focus: FocusRequester? = null, onDone: (() -> Unit)? = null,
+) {
+    var typing by remember { mutableStateOf(false) }
+    val wrong = !inRange(value, range, optional) && (tried || (!typing && value.isNotBlank()))
+    OutlinedTextField(
+        value, { onChange(if (whole) digits(it, 4) else decimal(it, 5)) }, label = { Text(label) }, singleLine = true, isError = wrong,
+        placeholder = placeholder?.let { { Text(it) } }, supportingText = if (wrong) ({ Text(rangeText(range, unit)) }) else null,
+        keyboardOptions = KeyboardOptions(keyboardType = if (whole) KeyboardType.Number else KeyboardType.Decimal, imeAction = if (onDone != null) ImeAction.Done else ImeAction.Default),
+        keyboardActions = KeyboardActions(onDone = onDone?.let { { it() } }),
+        modifier = modifier.then(if (focus != null) Modifier.focusRequester(focus) else Modifier).onFocusChanged { typing = it.isFocused },
+    )
+}
+
+/** Text in a narrow place, such as a row of seven days or three tiles side by side, grows less than the rest: whole words matter more there. */
+@Composable
+fun Tight(max: Float = 1.15f, content: @Composable () -> Unit) {
+    val d = LocalDensity.current
+    CompositionLocalProvider(LocalDensity provides if (d.fontScale > max) Density(d.density, max) else d, content = content)
+}

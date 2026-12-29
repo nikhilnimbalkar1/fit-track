@@ -98,6 +98,68 @@ class FoodTest {
     }
 
     @Test
+    fun namesWithAndInside() {
+        assertEquals("Mac and cheese" to 1.0, one("mac and cheese"))
+        assertEquals("Mac and cheese" to 2.0, one("2 bowls of mac & cheese"))
+        assertEquals("Mac and cheese" to 1.0, one("Mac n cheese"))
+        assertEquals("Roti with ghee" to 2.0, one("2 roti with ghee"))
+        assertEquals("Dal chawal" to 1.0, one("dal and rice"))
+        assertEquals("Chai with sugar" to 1.0, one("tea with milk and sugar"))
+        fun names(t: String) = fs.parse(t).let { r -> r.items.map { it.food.n } to r.unknown }
+        assertEquals(listOf("White bread", "Butter") to emptyList<String>(), names("bread and butter"))
+        assertEquals(listOf("Oats with milk", "Banana", "Honey") to emptyList<String>(), names("oats with milk and banana with honey"))
+        assertEquals(listOf("Cheese slice") to listOf("mac"), names("cheese and mac"))
+    }
+
+    @Test
+    fun onlyWholeWordsCount() {
+        assertEquals("Water" to 1.0, one("water"))
+        assertEquals("Water" to 2.0, one("2 glasses of water"))
+        assertEquals("Coconut water" to 1.0, one("coconut water"))
+        assertEquals("Watermelon" to 1.0, one("water melon"))
+        assertEquals("Fresh coconut" to 1.0, one("coconut"))
+        assertNull(fs.best("mac"))
+        assertNull("lemon isn't lemon rice", fs.best("lemon"))
+        assertNull("peas aren't peas paneer", fs.best("peas"))
+        assertEquals("Water", fs.search("water").first().n)
+        assertTrue("typing still finds longer names", fs.search("water").any { it.n == "Watermelon" })
+        // Every food is found by its own name and by each of its other names.
+        for (f in fs.foods) for (n in listOf(f.n) + f.a) assertTrue(n, fs.best(n) != null && fs.parse(n).unknown.isEmpty())
+    }
+
+    @Test
+    fun amountsInWords() {
+        val rice = "Steamed rice"
+        assertEquals(rice to 1.5, one("1 1/2 cups rice"))
+        assertEquals(rice to 1.5, one("1½ cups of rice"))
+        assertEquals(rice to 1.5, one("one and a half cups of rice"))
+        assertEquals(rice to 2.5, one("2 and a half bowls rice"))
+        assertEquals(rice to 0.75, one("3/4 cup rice"))
+        assertEquals("Dal tadka" to 0.5, one("half a bowl of dal"))
+        assertEquals("Boiled egg" to 12.0, one("a dozen eggs"))
+        assertEquals("Boiled egg" to 6.0, one("half a dozen eggs"))
+        assertEquals("Boiled egg" to 24.0, one("2 dozen eggs"))
+        assertEquals("Banana" to 2.0, one("a couple of bananas"))
+        assertEquals("Samosa" to 3.0, one("a few samosas"))
+        fun grams(t: String) = fs.parse(t).items.single().let { it.food.g * it.mult }
+        assertEquals(1000.0, grams("1 kg chicken"), 5.0)
+        assertEquals(1000.0, grams("1kg of chicken"), 5.0)
+        assertEquals(500.0, grams("0.5 kg chicken"), 5.0)
+        assertEquals(500.0, grams("half a litre of milk"), 2.0)
+        assertEquals(250.0, grams("250ml milk"), 2.0)
+        assertEquals(200.0, grams("chicken curry 200g"), 2.0)
+        assertEquals("Roti" to 3.0, one("roti x3"))
+        assertEquals("Roti" to 3.0, one("roti (3)"))
+        assertEquals("Roti" to 2.0, one("2x roti"))
+        assertEquals("Dal tadka" to 2.0, one("dal 2 bowls"))
+        assertEquals("Chicken 65" to 1.0, one("chicken 65"))
+        assertEquals("Roti" to 120.0, one("120 rotis"))
+        assertEquals("not quietly cut down to 30", listOf("1000 rotis"), fs.parse("1,000 rotis").unknown)
+        assertEquals(listOf("99999999999 rotis"), fs.parse("99999999999 rotis").unknown)
+        assertEquals(listOf("1/0 roti"), fs.parse("1/0 roti").unknown)
+    }
+
+    @Test
     fun search() {
         assertEquals("Roti", fs.search("roti").first().n)
         assertEquals("Paneer", fs.search("pan").first().n)

@@ -8,7 +8,9 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.roundToInt
 
 object Day {
@@ -29,6 +31,12 @@ object Day {
     fun weekday(day: String) = fmt(day, "EEE")
     fun initial(day: String) = fmt(day, "EEEEE")
     fun monthYear(day: String) = fmt(day, "MMM yyyy")
+
+    /** [short], with the year where the days next to it are from another one. */
+    fun short(day: String, year: Boolean) = if (year) fmt(day, "d MMM yyyy") else short(day)
+
+    /** Each 1 January after [from], up to [to]: where a long chart shows the year. */
+    fun newYears(from: String, to: String): List<String> = (from.take(4).toInt() + 1..to.take(4).toInt()).map { "$it-01-01" }.filter { it <= to }
 }
 
 private val numberFormat: NumberFormat = NumberFormat.getIntegerInstance(Locale("en", "IN"))
@@ -61,26 +69,74 @@ fun newId(): Long {
 /** The daily target, worked out as on the calorie page. */
 data class Plan(
     val kcal: Int, val calc: Int, val prot: Int, val fat: Int, val carb: Int,
-    val bmr: Int, val tdee: Int, val deficit: Int, val floor: Int, val cur: Double, val setup: Boolean,
+    val bmr: Int, val tdee: Int, val deficit: Int, val floor: Int, val cur: Double, val setup: Boolean, val way: GoalWay = GoalWay.Lose,
 )
 
 fun currentKg(d: AppData): Double = d.weights.maxByOrNull { it.day }?.kg ?: d.profile.startKg
 
+/** What a person can type for each number; anything else is told, not dropped. */
+object Ranges {
+    val AGE = 13.0..99.0
+    val HEIGHT = 100.0..250.0
+    val KG = 25.0..350.0
+    val KCAL = 800.0..6000.0
+    val PLATE = 5.0..60.0
+}
+
+/** Which way the weight still has to go. */
+enum class GoalWay { Lose, Hold, Gain }
+
+/**
+ * At the goal, or past it by a little, the weight should hold: day-to-day swings around the goal don't turn the target
+ * from eating less to eating more.
+ */
+fun goalWay(p: Profile, kg: Double): GoalWay {
+    val over = kg - p.goalKg
+    return when {
+        over > (if (p.startKg > p.goalKg + 0.5) 0.5 else 2.0) -> GoalWay.Lose
+        over < -(if (p.startKg < p.goalKg - 0.5) 0.5 else 2.0) -> GoalWay.Gain
+        else -> GoalWay.Hold
+    }
+}
+
+fun goalWay(d: AppData): GoalWay = goalWay(d.profile, trend(d.weights).lastOrNull()?.kg ?: d.profile.startKg)
+
+/** The fastest pace for putting weight on; more than this is mostly fat. */
+const val GAIN_MAX = 0.5
+
+/** The pace the target uses, in kg a week. */
+fun pace(p: Profile, way: GoalWay): Double = if (way == GoalWay.Gain) min(p.rate, GAIN_MAX) else p.rate
+
+/** How far from the start to the goal, 0 to 1. */
+fun goalShare(p: Profile, kg: Double): Double {
+    val whole = p.goalKg - p.startKg
+    return if (goalWay(p, kg) == GoalWay.Hold) 1.0 else if (abs(whole) < 0.05) 0.0 else ((kg - p.startKg) / whole).coerceIn(0.0, 1.0)
+}
+
+/** Whether a day's calories met the target: under it to lose weight, close to it to hold, and not much under it to gain. */
+fun onTarget(kcal: Int, target: Int, way: GoalWay): Boolean = when (way) {
+    GoalWay.Lose -> kcal <= target
+    GoalWay.Hold -> kcal in (target * 0.9).toInt()..(target * 1.05).toInt()
+    GoalWay.Gain -> kcal >= target * 0.95
+}
+
 fun plan(d: AppData): Plan {
     val p = d.profile
     val cur = currentKg(d)
+    val way = goalWay(d)
     val female = p.sex == "f"
     val age = p.age ?: 30
     val bmr = 10 * cur + 6.25 * p.heightCm - 5 * age + if (female) -161 else 5
     val tdee = bmr * p.activity
-    val deficit = p.rate * 7700 / 7
+    // 7,700 kcal is about a kilo: taken off the day to lose, added to gain.
+    val deficit = pace(p, way) * 7700 / 7 * when (way) { GoalWay.Lose -> 1; GoalWay.Hold -> 0; GoalWay.Gain -> -1 }
     val floor = if (female) 1200 else 1500
     val calc = max(floor, ((tdee - deficit) / 10).roundToInt() * 10)
     val kcal = p.ownKcal?.takeIf { it > 0 } ?: calc
     val prot = (p.goalKg * 1.8 / 5).roundToInt() * 5
     val fat = (kcal * 0.27 / 9).roundToInt()
     val carb = max(0, ((kcal - prot * 4 - fat * 9) / 4.0).roundToInt())
-    return Plan(kcal, calc, prot, fat, carb, bmr.roundToInt(), tdee.roundToInt(), deficit.roundToInt(), floor, cur, p.sex.isNotEmpty() && p.age != null)
+    return Plan(kcal, calc, prot, fat, carb, bmr.roundToInt(), tdee.roundToInt(), deficit.roundToInt(), floor, cur, p.sex.isNotEmpty() && p.age != null, way)
 }
 
 data class Totals(val kcal: Int, val p: Int, val c: Int, val f: Int)

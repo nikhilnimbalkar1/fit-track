@@ -37,17 +37,14 @@ private suspend fun <T> Task<T>.await(): T = suspendCancellableCoroutine { cont 
 }
 
 object Barcodes {
-    /** Makes sure Google Play services has the scanner, downloading it if needed (up to a minute). */
+    /** Makes sure Google Play services has the scanner, downloading it if needed. Whoever calls it decides how long to wait. */
     suspend fun ready(context: Context): Boolean {
         val modules = ModuleInstall.getClient(context)
         val scanner = GmsBarcodeScanning.getClient(context)
         if (modules.areModulesAvailable(scanner).await().areModulesAvailable()) return true
         modules.installModules(ModuleInstallRequest.newBuilder().addApi(scanner).build()).await()
-        repeat(60) {
-            if (modules.areModulesAvailable(scanner).await().areModulesAvailable()) return true
-            delay(1000)
-        }
-        return false
+        while (!modules.areModulesAvailable(scanner).await().areModulesAvailable()) delay(1000)
+        return true
     }
 
     /** Opens Google's scanner (no camera permission needed); null if the person backs out. */
@@ -83,7 +80,7 @@ object Barcodes {
         try {
             conn.connectTimeout = 15_000
             conn.readTimeout = 20_000
-            conn.setRequestProperty("User-Agent", "FitTrack/2.5.2 (Android; personal food log)")
+            conn.setRequestProperty("User-Agent", "FitTrack/${app.fittrack.BuildConfig.VERSION_NAME} (Android; personal food log)")
             val status = conn.responseCode
             if (status == 404) return@withContext null
             if (status !in 200..299) throw IOException("HTTP $status")

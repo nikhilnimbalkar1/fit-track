@@ -1,5 +1,17 @@
 package app.fittrack.ui
 
+import androidx.compose.material3.NavigationRailItemDefaults
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRail
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.background
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.material3.ModalNavigationDrawer
@@ -75,6 +87,8 @@ import kotlinx.coroutines.delay
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -85,7 +99,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import android.os.SystemClock
 import app.fittrack.ACTION_ADD_FOOD
 import app.fittrack.ACTION_CAMERA
 import app.fittrack.ACTION_ADD_MEAL
@@ -95,7 +111,12 @@ import app.fittrack.ACTION_WEIGH
 import app.fittrack.ACTION_WORKOUT
 import app.fittrack.data.AppData
 import app.fittrack.data.Change
+import app.fittrack.data.Day
 import app.fittrack.data.Store
+import app.fittrack.data.StoreProblem
+import app.fittrack.data.goOn
+import app.fittrack.data.rollOver
+import app.fittrack.data.sessionName
 import app.fittrack.system.AutoBackup
 import app.fittrack.system.Notify
 import app.fittrack.system.Reminders
@@ -126,6 +147,7 @@ const val TAB_PROGRESS = 3
  * Pages that open over the tabs, as plain strings so they survive rotation:
  * "profile", "goals", "coach", "settings", "settings/<section>", "report", "report/<monday>",
  * "library", "library/swap/<liftId>/<name>", "library/add/<letter>", "ex/<id>", "ex/<id>/swap/<liftId>/<name>", "ex/<id>/add/<letter>",
+ * "history" (every finished workout), "history/<time>" (one of them, to change or delete),
  * "plan" (saved workouts and the weekly schedule), "plan/<letter>" (one workout's editor), "plan/<letter>/<liftId>" (one exercise's sets), "programs" (ready-made plans).
  */
 class Nav(
@@ -140,6 +162,8 @@ class Nav(
     val scope: CoroutineScope,
     /** Opens the side menu. */
     val menu: () -> Unit = {},
+    /** Opens the Progress tab's Body page with the weight field ready. */
+    val weigh: () -> Unit = {},
 )
 
 val LocalNav = compositionLocalOf { Nav({}, {}, {}, {}, {}, CoroutineScope(Dispatchers.Main)) }
@@ -163,11 +187,20 @@ fun App(launches: MutableStateFlow<String?>, source: StateFlow<AppData?> = Store
     LaunchedEffect(data?.settings?.sounds, data?.settings?.ticks) {
         data?.settings?.let { Sounds.on = it.sounds; Sounds.ticks = it.ticks }
     }
+    val today = rememberToday()
+    // How often each tab was opened anew: see [LocalFresh].
+    val fresh = remember { mutableStateListOf(0, 0, 0, 0) }
+    var left by remember { mutableLongStateOf(0L) }
+    LifecycleResumeEffect(Unit) {
+        if (left > 0 && SystemClock.elapsedRealtime() - left > AWAY_MS) fresh.indices.forEach { fresh[it]++ }
+        onPauseOrDispose { left = SystemClock.elapsedRealtime() }
+    }
     var tab by rememberSaveable { mutableIntStateOf(TAB_TODAY) }
     var stack by rememberSaveable { mutableStateOf("") }
     val routes = stack.split('|').filter { it.isNotEmpty() }
     var foodRequest by remember { mutableStateOf<String?>(null) }
     var workoutRequest by remember { mutableStateOf<String?>(null) }
+    var weighRequest by remember { mutableStateOf(false) }
     val launch by launches.collectAsStateWithLifecycle()
     val appScope = rememberCoroutineScope()
     // Every tab and every open page keeps its own saved state (scroll position, chosen section, filters), so going
@@ -180,14 +213,20 @@ fun App(launches: MutableStateFlow<String?>, source: StateFlow<AppData?> = Store
             for (i in depth until now.size) saved.removeState(pageKey(i, now[i]))
             stack = now.take(depth).joinToString("|")
         }
+        fun open(t: Int) {
+            closeFrom(0)
+            tab = t
+            fresh[t]++
+        }
         Nav(
             push = { r -> stack = (stack.split('|').filter { it.isNotEmpty() } + r).joinToString("|") },
             pop = { closeFrom((stack.split('|').count { it.isNotEmpty() } - 1).coerceAtLeast(0)) },
-            tab = { t -> closeFrom(0); tab = t },
-            food = { req -> closeFrom(0); tab = TAB_FOOD; foodRequest = req },
-            workout = { req -> closeFrom(0); tab = TAB_WORKOUT; workoutRequest = req },
+            tab = { t -> open(t) },
+            food = { req -> open(TAB_FOOD); foodRequest = req },
+            workout = { req -> open(TAB_WORKOUT); workoutRequest = req },
             scope = appScope,
             menu = { appScope.launch { drawer.open() } },
+            weigh = { open(TAB_PROGRESS); weighRequest = true },
         )
     }
     LaunchedEffect(launch) {
@@ -195,7 +234,7 @@ fun App(launches: MutableStateFlow<String?>, source: StateFlow<AppData?> = Store
             ACTION_ADD_FOOD -> nav.food("food")
             ACTION_CAMERA -> nav.food("camera")
             ACTION_WORKOUT -> nav.tab(TAB_WORKOUT)
-            ACTION_WEIGH -> nav.tab(TAB_PROGRESS)
+            ACTION_WEIGH -> nav.weigh()
             ACTION_REPORT -> { tab = TAB_PROGRESS; stack = "report" }
             else -> launch?.removePrefix(ACTION_ADD_MEAL)?.takeIf { it != launch && it in MEALS }?.let { nav.food(it) }
         }
@@ -203,10 +242,19 @@ fun App(launches: MutableStateFlow<String?>, source: StateFlow<AppData?> = Store
     }
     val snack = remember { SnackbarHostState() }
     KeepScreenOn(data)
+    LaunchedEffect(today, data == null) {
+        if (data == null) return@LaunchedEffect
+        val c = Store.change(ctx) { rollOver(it, today) }
+        val s = c.after.workout.sessions.lastOrNull { it !in c.before.workout.sessions } ?: return@LaunchedEffect
+        val undone = snack.undoable(ctx, "${sessionName(c.after.workout, s)} saved to ${Day.label(s.day, today)}", c, long = true)
+        if (undone) Store.update(ctx) { goOn(it, s.letter, today) }
+    }
+    val problem by Store.problem.collectAsStateWithLifecycle()
+    LaunchedEffect(problem) { if (problem == StoreProblem.Full) snack.say("Not saved: the phone's storage is full") }
     BackHandler(enabled = routes.isNotEmpty() && !drawer.isOpen) { nav.pop() }
     BackHandler(enabled = drawer.isOpen) { appScope.launch { drawer.close() } }
     BackHandler(enabled = routes.isEmpty() && tab != TAB_TODAY) { tab = TAB_TODAY }
-    CompositionLocalProvider(LocalNav provides nav) {
+    CompositionLocalProvider(LocalNav provides nav, LocalToday provides today) {
         val first = data
         if (first != null && !first.setupDone) {
             SetupScreen(first)
@@ -228,10 +276,30 @@ fun App(launches: MutableStateFlow<String?>, source: StateFlow<AppData?> = Store
                 }
             },
         ) {
-        Box(Modifier.fillMaxSize()) {
+        val low = lowScreen()
+        // On its side, the phone's camera hole and buttons sit left and right of the page.
+        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
+            Row(Modifier.fillMaxSize()) {
+            // Little height: the tabs stand at the side.
+            if (low) NavigationRail(containerColor = MaterialTheme.colorScheme.surfaceContainer, windowInsets = WindowInsets.systemBars.only(WindowInsetsSides.Vertical)) {
+                TABS.forEachIndexed { i, t ->
+                    val tc = tabColors(TAB_PARTS[i])
+                    NavigationRailItem(
+                        selected = tab == i, onClick = { nav.tab(i) },
+                        icon = { Icon(if (tab == i) t.on else t.off, contentDescription = null) },
+                        label = { Tight { Text(t.label, maxLines = 1, fontWeight = if (tab == i) FontWeight.Bold else FontWeight.Medium) } },
+                        colors = NavigationRailItemDefaults.colors(
+                            selectedIconColor = tc.accent, selectedTextColor = tc.accent, indicatorColor = tc.soft,
+                            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant, unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        ),
+                    )
+                }
+            }
             Scaffold(
+                modifier = Modifier.weight(1f),
                 contentWindowInsets = WindowInsets(0, 0, 0, 0),
                 bottomBar = {
+                    if (low) return@Scaffold
                     // Each tab lights up in its own colour.
                     Column {
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -241,7 +309,7 @@ fun App(launches: MutableStateFlow<String?>, source: StateFlow<AppData?> = Store
                                 NavigationBarItem(
                                     selected = tab == i, onClick = { nav.tab(i) },
                                     icon = { Icon(if (tab == i) t.on else t.off, contentDescription = null) },
-                                    label = { Text(t.label, fontWeight = if (tab == i) FontWeight.Bold else FontWeight.Medium) },
+                                    label = { Tight { Text(t.label, maxLines = 1, fontWeight = if (tab == i) FontWeight.Bold else FontWeight.Medium) } },
                                     colors = NavigationBarItemDefaults.colors(
                                         selectedIconColor = tc.accent, selectedTextColor = tc.accent, indicatorColor = tc.soft,
                                         unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant, unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -253,22 +321,26 @@ fun App(launches: MutableStateFlow<String?>, source: StateFlow<AppData?> = Store
                 },
             ) { pad ->
                 val d = data
-                Box(Modifier.fillMaxSize().padding(bottom = pad.calculateBottomPadding())) {
+                val below = PaddingValues(bottom = pad.calculateBottomPadding())
+                Box(Modifier.fillMaxSize().padding(below).consumeWindowInsets(below)) {
                     if (d == null) {
                         CircularProgressIndicator(Modifier.align(Alignment.Center))
                     } else {
                         AnimatedContent(tab, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "tab") { t ->
-                            saved.SaveableStateProvider("tab$t") {
-                                when (t) {
-                                    TAB_TODAY -> TodayScreen(d, snack)
-                                    TAB_WORKOUT -> WorkoutScreen(d, snack, workoutRequest, onRequestHandled = { workoutRequest = null })
-                                    TAB_FOOD -> FoodScreen(d, snack, foodRequest, onRequestHandled = { foodRequest = null })
-                                    else -> ProgressScreen(d, snack)
+                            CompositionLocalProvider(LocalFresh provides fresh[t]) {
+                                saved.SaveableStateProvider("tab$t") {
+                                    when (t) {
+                                        TAB_TODAY -> TodayScreen(d, snack)
+                                        TAB_WORKOUT -> WorkoutScreen(d, snack, workoutRequest, onRequestHandled = { workoutRequest = null })
+                                        TAB_FOOD -> FoodScreen(d, snack, foodRequest, onRequestHandled = { foodRequest = null })
+                                        else -> ProgressScreen(d, snack, weighRequest, onRequestHandled = { weighRequest = false })
+                                    }
                                 }
                             }
                         }
                     }
                 }
+            }
             }
             val d = data
             if (d != null) {
@@ -281,7 +353,7 @@ fun App(launches: MutableStateFlow<String?>, source: StateFlow<AppData?> = Store
                     }
                 }
             }
-            SnackbarHost(snack, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = if (routes.isEmpty()) 80.dp else 8.dp))
+            SnackbarHost(snack, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().imePadding().padding(bottom = if (routes.isEmpty() && !low) 80.dp else 8.dp))
         }
         }
     }
@@ -344,6 +416,7 @@ private fun Route(r: String, d: AppData, snack: SnackbarHostState) {
         "programs" -> ProgramsScreen(d, snack)
         "ex" -> ExerciseScreen(d, snack, id = parts.getOrElse(1) { "" }, mode = parts.drop(2))
         "report" -> ReportScreen(d, parts.getOrNull(1))
+        "history" -> if (parts.size > 1) SessionScreen(d, snack, parts[1].toLongOrNull() ?: 0) else HistoryScreen(d)
         "settings" -> SettingsScreen(d, snack, section = parts.getOrNull(1))
         "activity" -> ActivityScreen(d, snack)
         else -> Text("Not found")

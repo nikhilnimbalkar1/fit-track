@@ -1,26 +1,24 @@
 package app.fittrack.ui
 
-import androidx.compose.ui.unit.sp
+import app.fittrack.data.firstDay
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -34,20 +32,12 @@ import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.WaterDrop
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.LocalFireDepartment
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ElevatedCard
-import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -69,11 +59,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import app.fittrack.data.Activity
 import app.fittrack.data.AppData
 import app.fittrack.data.Day
 import app.fittrack.data.Food
-import app.fittrack.data.INTENSITY_NAMES
 import app.fittrack.data.MEALS
 import app.fittrack.data.MEAL_NAMES
 import app.fittrack.data.Plan
@@ -86,12 +74,10 @@ import app.fittrack.data.logMeal
 import app.fittrack.data.mealFrom
 import app.fittrack.data.Store
 import app.fittrack.data.Totals
-import app.fittrack.data.WORKOUT_TYPES
 import app.fittrack.data.dayLog
 import app.fittrack.data.burned
 import app.fittrack.data.fmt
 import app.fittrack.data.isRegular
-import app.fittrack.data.kg1
 import app.fittrack.data.mealNow
 import app.fittrack.data.newId
 import app.fittrack.data.plan
@@ -118,17 +104,24 @@ private fun FoodScreenIn(d: AppData, snack: SnackbarHostState, request: String?,
     val openGoals = { nav.push("goals") }
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    val today = Day.today()
-    var day by rememberSaveable { mutableStateOf(today) }
-    if (day > today) day = today
-    var sheet by remember { mutableStateOf<String?>(null) }
-    var foodDetail by remember { mutableStateOf<Food?>(null) }
+    val today = today()
+    var day by rememberDay()
+    // Whatever opens over the page keeps the day it was opened for, also past midnight.
+    var sheet by rememberSaveable { mutableStateOf<String?>(null) }
+    var sheetDay by rememberSaveable { mutableStateOf(today) }
+    var opened by rememberSaveable { mutableStateOf<Long?>(null) }
+    var openedDay by rememberSaveable { mutableStateOf(today) }
     var editQuick by remember { mutableStateOf(false) }
-    var savingMeal by remember { mutableStateOf<String?>(null) }
+    var savingMeal by rememberSaveable { mutableStateOf<String?>(null) }
+    var picking by rememberSaveable { mutableStateOf(false) }
+    fun open(start: String, on: String = day) {
+        sheetDay = on
+        sheet = start
+    }
     LaunchedEffect(request) {
         if (request != null) {
             day = today
-            sheet = request
+            open(request, today)
             onRequestHandled()
         }
     }
@@ -139,11 +132,9 @@ private fun FoodScreenIn(d: AppData, snack: SnackbarHostState, request: String?,
     val quick = quickList(d, today)
 
     fun save(message: String, f: (AppData) -> AppData) {
-        scope.launch {
-            Store.update(ctx, undoable = true, change = f)
-            snack.undoable(ctx, message)
-        }
+        scope.launch { snack.undoable(ctx, message, Store.change(ctx, f)) }
     }
+    val once = rememberTaps()
     fun logFood(name: String, kcal: Int, p: Int?, c: Int?, f: Int?, items: List<app.fittrack.data.FoodItem>, src: String) {
         val meal = if (day == today) mealNow() else "snack"
         val food = Food(newId(), name, kcal, p, c, f, meal, System.currentTimeMillis(), items, src)
@@ -153,18 +144,16 @@ private fun FoodScreenIn(d: AppData, snack: SnackbarHostState, request: String?,
     ScreenScaffold(
         "Food",
         onMenu = LocalNav.current.menu,
-        floating = {
-            ExtendedFloatingActionButton(
-                onClick = { sheet = "food" },
-                icon = { Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(28.dp)) },
-                text = { Text("Log food", style = MaterialTheme.typography.titleMedium) },
-                modifier = Modifier.height(64.dp),
-            )
+        actions = {
+            if (day != today) TextButton(onClick = { day = today }) { Text("Today") }
+            IconButton(onClick = { picking = true }) { Icon(Icons.Filled.CalendarMonth, contentDescription = "Choose a day") }
         },
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 96.dp),
+        // Pinned under the list, so it never lies over the page's own buttons.
+        bottomBar = { BigButton("Log food", { open("food") }, Modifier.padding(horizontal = 16.dp, vertical = 8.dp), icon = Icons.Filled.Add, height = if (lowScreen()) 48.dp else 60.dp) },
         // The day strip sits in the saffron band, under the title.
         headerExtra = {
-            val days = (13 downTo 0).map { Day.add(today, -it.toLong()) }
+            val from = minOf(day, Day.add(today, -13), firstDay(d) ?: today)
+            val days = remember(from, today) { daysFrom(from, today) }
             DateStrip(days, day, today, onPick = { day = it }, badge = { x ->
                 val k = totals(dayLog(d, x).food).kcal
                 if (k > 0) (if (k >= 1000) dec2(Math.round(k / 100.0) / 10.0) + "k" else "$k") else null
@@ -190,13 +179,13 @@ private fun FoodScreenIn(d: AppData, snack: SnackbarHostState, request: String?,
                     quick, d.meals, editQuick, d.regulars.isNotEmpty() || d.meals.isNotEmpty(), onToggleEdit = { editQuick = !editQuick },
                     onMeal = { m ->
                         if (editQuick) save("Removed ${m.name}") { it.copy(meals = it.meals.filter { x -> x.id != m.id }) }
-                        else save("Added ${m.name}") { logMeal(it, day, m, if (day == today) mealNow() else "snack") }
+                        else once { save("Added ${m.name}") { logMeal(it, day, m, if (day == today) mealNow() else "snack") } }
                     },
                 ) { q ->
                     if (editQuick) {
                         if (q.regularId != null) save("Removed from favourites") { it.copy(regulars = it.regulars.filter { r -> r.id != q.regularId }) }
                     } else {
-                        logFood(q.name, q.kcal, q.p, q.c, q.f, q.items, "quick")
+                        once { logFood(q.name, q.kcal, q.p, q.c, q.f, q.items, "quick") }
                     }
                 }
             }
@@ -204,14 +193,15 @@ private fun FoodScreenIn(d: AppData, snack: SnackbarHostState, request: String?,
         item { Header("Meals", action = "${fmt(t.kcal)} kcal") }
         MEALS.forEach { m ->
             val list = log.food.filter { it.meal == m }.sortedBy { it.t }
-            item(key = m) { MealCard(m, list, d, onAdd = { sheet = m }, onSave = if (list.size > 1) ({ savingMeal = m }) else null) { foodDetail = it } }
+            item(key = m) { MealCard(m, list, d, onAdd = { open(m) }, onSave = if (list.size > 1) ({ savingMeal = m }) else null) { openedDay = day; opened = it.id } }
         }
     }
 
-    sheet?.let { s -> FoodSheet(d, day, s, scope, snack, onClose = { sheet = null }) }
+    sheet?.let { s -> FoodSheet(d, sheetDay, s, scope, snack, onClose = { sheet = null }) }
+    if (picking) DayPickerDialog(day, today, onDismiss = { picking = false }) { picking = false; day = it }
 
     savingMeal?.let { m ->
-        var name by remember { mutableStateOf("My " + MEAL_NAMES.getValue(m).lowercase()) }
+        var name by rememberSaveable { mutableStateOf("My " + MEAL_NAMES.getValue(m).lowercase()) }
         val foods = log.food.filter { it.meal == m }
         AlertDialog(
             onDismissRequest = { savingMeal = null },
@@ -232,45 +222,27 @@ private fun FoodScreenIn(d: AppData, snack: SnackbarHostState, request: String?,
         )
     }
 
-    foodDetail?.let { e ->
-        val reg = isRegular(d, e.name)
-        AlertDialog(
-            onDismissRequest = { foodDetail = null },
-            title = { Text(e.name) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("${fmt(e.kcal)} kcal", style = MaterialTheme.typography.displaySmall.copy(fontSize = 28.sp, lineHeight = 36.sp), fontWeight = FontWeight.Bold)
-                    Stats(listOfNotNull(e.p?.let { "$it g" to "protein" }, e.c?.let { "$it g" to "carbs" }, e.f?.let { "$it g" to "fat" }))
-                    if (e.items.size > 1) e.items.forEach { i ->
-                        Row(Modifier.fillMaxWidth()) {
-                            Column(Modifier.weight(1f)) {
-                                Text(i.n, fontWeight = FontWeight.SemiBold)
-                                if (i.q.isNotEmpty()) Text(i.q, style = MaterialTheme.typography.bodySmall)
-                            }
-                            Text(fmt(i.kcal))
-                        }
-                    }
-                    Row(Modifier.fillMaxWidth().clickable {
-                        foodDetail = null
-                        if (reg) save("Removed from favourites") { it.copy(regulars = it.regulars.filterNot { r -> r.name.equals(e.name, true) }) }
-                        else save("Added to favourites") { it.copy(regulars = it.regulars + Regular(newId(), e.name, e.kcal, e.p, e.c, e.f)) }
-                    }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(if (reg) Icons.Filled.Star else Icons.Filled.StarBorder, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                        Text(if (reg) "  In favourites" else "  Add to favourites")
-                    }
-                }
+    val food = opened?.let { id -> dayLog(d, openedDay).food.firstOrNull { it.id == id } }
+    if (food != null) {
+        val reg = isRegular(d, food.name)
+        FoodEditSheet(
+            food, reg, onDismiss = { opened = null },
+            onSave = { x ->
+                opened = null
+                save("Saved ${x.name}") { it.withDay(openedDay) { l -> l.copy(food = l.food.map { y -> if (y.id == x.id) x else y }) } }
             },
-            confirmButton = {
-                TextButton(onClick = {
-                    foodDetail = null
-                    logFood(e.name, e.kcal, e.p, e.c, e.f, e.items, "again")
-                }) { Icon(Icons.Filled.Refresh, contentDescription = null); Text(" Log again") }
+            onFavourite = {
+                opened = null
+                if (reg) save("Removed from favourites") { it.copy(regulars = it.regulars.filterNot { r -> r.name.equals(food.name, true) }) }
+                else save("Added to favourites") { it.copy(regulars = it.regulars + Regular(newId(), food.name, food.kcal, food.p, food.c, food.f)) }
             },
-            dismissButton = {
-                TextButton(onClick = {
-                    foodDetail = null
-                    save("Deleted ${e.name}") { it.withDay(day) { l -> l.copy(food = l.food.filter { x -> x.id != e.id }) } }
-                }) { Icon(Icons.Filled.Delete, contentDescription = null); Text(" Delete") }
+            onAgain = {
+                opened = null
+                logFood(food.name, food.kcal, food.p, food.c, food.f, food.items, "again")
+            },
+            onDelete = {
+                opened = null
+                save("Deleted ${food.name}") { it.withDay(openedDay) { l -> l.copy(food = l.food.filter { x -> x.id != food.id }) } }
             },
         )
     }

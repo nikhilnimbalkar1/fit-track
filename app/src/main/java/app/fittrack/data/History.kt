@@ -91,6 +91,12 @@ private fun keptQuietly(w: WorkoutState, letter: String, day: String): Set<Strin
 /** Without anything done for this long, a workout from an earlier day counts as over. */
 const val LEFT_MS = 6 * 3_600_000L
 
+/** Goes on after all with a workout from an earlier day that [rollOver] would close. */
+fun goOn(d: AppData, letter: String, today: String, now: Long = System.currentTimeMillis()): AppData {
+    val p = d.workout.progress[letter] ?: return d
+    return rollOver(d.copy(workout = d.workout.copy(progress = d.workout.progress + (letter to p.copy(last = now)))), today, now)
+}
+
 /**
  * Closes workouts left open on an earlier day: one with sets done is saved to the day it was done, one without loses its
  * ticks. A workout still under way at midnight goes on, whatever the new day has planned.

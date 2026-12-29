@@ -1,5 +1,19 @@
 package app.fittrack.ui
 
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.material3.TopAppBar
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.ime
+import java.time.LocalDate
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.material3.SelectableDates
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.DatePicker
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.layout.layout
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.material3.LocalContentColor
@@ -119,6 +133,27 @@ fun TabHeader(
     onTitle: Pair<String, () -> Unit>? = null,
 ) {
     val t = tabColors()
+    // On its side a phone has no height to spare: the title moves up between the buttons.
+    if (lowScreen()) {
+        Column(
+            modifier.fillMaxWidth().clip(RoundedCornerShape(bottomStart = 24.dp, bottomEnd = 24.dp)).background(t.band)
+                .statusBarsPadding().padding(start = 8.dp, end = 8.dp, bottom = 10.dp),
+        ) {
+            CompositionLocalProvider(LocalContentColor provides t.onBand) {
+                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (onMenu != null) IconButton(onClick = onMenu) { Icon(Icons.Filled.Menu, contentDescription = "Open menu") }
+                    Text(
+                        title, color = t.onBand, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.headlineSmall,
+                        modifier = Modifier.weight(1f).padding(horizontal = 4.dp)
+                            .then(if (onTitle != null) Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClickLabel = onTitle.first, onClick = onTitle.second) else Modifier),
+                    )
+                    actions()
+                }
+                if (extra != null) Column(Modifier.padding(start = 12.dp, end = 12.dp, top = 2.dp), content = extra)
+            }
+        }
+        return
+    }
     Column(
         modifier.fillMaxWidth().clip(RoundedCornerShape(bottomStart = 32.dp, bottomEnd = 32.dp)).background(t.band)
             .statusBarsPadding().padding(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 24.dp),
@@ -287,14 +322,22 @@ fun ScreenScaffold(
     content: LazyListScope.() -> Unit,
 ) {
     val state = listState ?: rememberLazyListState()
+    val low = lowScreen()
+    // With the keyboard open on a phone on its side there's room for the field alone.
+    val bar = bottomBar?.takeUnless { low && WindowInsets.ime.getBottom(LocalDensity.current) > 0 }
+    val pinned: @Composable () -> Unit = {
+        if (bar != null) Surface(color = MaterialTheme.colorScheme.surface) { Column(if (edgeToEdgeBottom) Modifier.navigationBarsPadding() else Modifier) { bar() } }
+    }
     if (onMenu != null && onBack == null) {
         // A tab: the header is a colour band at the top of the list and scrolls away with it.
         val dir = LocalLayoutDirection.current
         val side = contentPadding.calculateStartPadding(dir)
         Scaffold(
+            // The page ends above the keyboard, so the list scrolls the field being typed in into view.
+            modifier = Modifier.imePadding(),
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
             floatingActionButton = floating,
-            bottomBar = { if (bottomBar != null) Surface(color = MaterialTheme.colorScheme.surface) { Column { bottomBar(); if (edgeToEdgeBottom) Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars)) } } },
+            bottomBar = pinned,
             containerColor = MaterialTheme.colorScheme.surface,
         ) { pad ->
             Box(Modifier.fillMaxSize().padding(pad)) {
@@ -311,24 +354,23 @@ fun ScreenScaffold(
         }
         return
     }
-    val behavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState())
+    val top = rememberTopAppBarState()
+    val behavior = if (low) TopAppBarDefaults.enterAlwaysScrollBehavior(top) else TopAppBarDefaults.exitUntilCollapsedScrollBehavior(top)
     Scaffold(
-        modifier = Modifier.nestedScroll(behavior.nestedScrollConnection),
+        modifier = Modifier.imePadding().nestedScroll(behavior.nestedScrollConnection),
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
-            LargeTopAppBar(
-                title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                navigationIcon = {
-                    if (onBack != null) IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
-                    else if (onMenu != null) IconButton(onClick = onMenu) { Icon(Icons.Filled.Menu, contentDescription = "Open menu") }
-                },
-                actions = actions,
-                scrollBehavior = behavior,
-                colors = TopAppBarDefaults.largeTopAppBarColors(containerColor = MaterialTheme.colorScheme.surface, scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer),
-            )
+            val name: @Composable () -> Unit = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            val back: @Composable () -> Unit = {
+                if (onBack != null) IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
+                else if (onMenu != null) IconButton(onClick = onMenu) { Icon(Icons.Filled.Menu, contentDescription = "Open menu") }
+            }
+            val c = MaterialTheme.colorScheme
+            if (low) TopAppBar(name, navigationIcon = back, actions = actions, scrollBehavior = behavior, colors = TopAppBarDefaults.topAppBarColors(containerColor = c.surface, scrolledContainerColor = c.surfaceContainer))
+            else LargeTopAppBar(name, navigationIcon = back, actions = actions, scrollBehavior = behavior, colors = TopAppBarDefaults.largeTopAppBarColors(containerColor = c.surface, scrolledContainerColor = c.surfaceContainer))
         },
         floatingActionButton = floating,
-        bottomBar = { if (bottomBar != null) Surface(color = MaterialTheme.colorScheme.surface) { Column { bottomBar(); if (edgeToEdgeBottom) Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars)) } } },
+        bottomBar = pinned,
         containerColor = MaterialTheme.colorScheme.surface,
     ) { pad ->
         LazyColumn(Modifier.fillMaxSize().padding(pad), state = state, contentPadding = contentPadding, verticalArrangement = Arrangement.spacedBy(spacing)) {
@@ -337,6 +379,26 @@ fun ScreenScaffold(
         }
     }
 }
+
+/** A calendar to jump to any day up to [today]. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun DayPickerDialog(selected: String, today: String, onDismiss: () -> Unit, onPick: (String) -> Unit) {
+    fun ms(day: String) = LocalDate.parse(day).toEpochDay() * DAY_MS
+    val state = rememberDatePickerState(
+        initialSelectedDateMillis = ms(selected), yearRange = 2000..LocalDate.parse(today).year,
+        selectableDates = object : SelectableDates {
+            override fun isSelectableDate(utcTimeMillis: Long) = utcTimeMillis <= ms(today)
+        },
+    )
+    DatePickerDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = { TextButton(enabled = state.selectedDateMillis != null, onClick = { state.selectedDateMillis?.let { onPick(LocalDate.ofEpochDay(it / DAY_MS).toString()) } }) { Text("Open") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    ) { DatePicker(state, showModeToggle = false, title = null, modifier = Modifier.verticalScroll(rememberScrollState())) }
+}
+
+private const val DAY_MS = 86_400_000L
 
 /**
  * A row of day pills to pick a date, as calendar and fitness apps show.
@@ -347,6 +409,14 @@ fun DateStrip(days: List<String>, selected: String, today: String, onPick: (Stri
     val c = MaterialTheme.colorScheme
     val start = (days.indexOf(selected) - 2).coerceAtLeast(0)
     val state = rememberLazyListState(initialFirstVisibleItemIndex = start)
+    // The chosen day stays in view when it changes, and when turning the phone gives the row another width.
+    LaunchedEffect(selected, days.size) {
+        snapshotFlow { state.layoutInfo.viewportSize.width }.collect { w ->
+            val i = days.indexOf(selected)
+            val seen = state.layoutInfo.visibleItemsInfo.any { it.index == i && it.offset >= 0 && it.offset + it.size <= w }
+            if (w > 0 && i >= 0 && !seen) state.scrollToItem((i - 2).coerceAtLeast(0))
+        }
+    }
     LazyRow(state = state, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         itemsIndexed(days, key = { _, d -> d }) { _, day ->
             val on = day == selected

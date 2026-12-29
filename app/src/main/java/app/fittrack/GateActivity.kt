@@ -1,0 +1,83 @@
+package app.fittrack
+
+import android.content.Intent
+import android.graphics.Color
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import app.fittrack.data.Settings
+import app.fittrack.data.Store
+import app.fittrack.system.Gate
+import app.fittrack.system.SquatSensor
+import app.fittrack.ui.FitTheme
+import app.fittrack.ui.GateScreen
+import app.fittrack.ui.isDark
+
+/** The app gate's screen, shown over an app the person chose. Closing it returns to that app. */
+class GateActivity : ComponentActivity() {
+    private var app by mutableStateOf("")
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
+        super.onCreate(savedInstanceState)
+        app = intent.getStringExtra(APP).orEmpty()
+        setContent {
+            val d by Store.data.collectAsState()
+            LaunchedEffect(Unit) { Store.load(this@GateActivity) }
+            val s = d?.settings ?: Settings()
+            val dark = isDark(s, isSystemInDarkTheme())
+            LaunchedEffect(dark) {
+                val style = if (dark) SystemBarStyle.dark(Color.TRANSPARENT) else SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+                enableEdgeToEdge(style, style)
+            }
+            // Back leaves for the home screen, since going back to the app would only show this again.
+            BackHandler { home() }
+            FitTheme(s) {
+                d?.let { data ->
+                    key(app) {
+                        GateScreen(
+                            data, Gate.label(this, app), SquatSensor.available(this),
+                            onStart = {
+                                startActivity(Intent(this, MainActivity::class.java).setAction(ACTION_WORKOUT).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+                                finish()
+                            },
+                            onSquats = { Gate.squatsDone(); finish() },
+                            onWaited = { Gate.waited(app); finish() },
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        app = intent.getStringExtra(APP).orEmpty()
+    }
+
+    /** Leaving without choosing ends it, so the wait can't run out unseen. Opening the app again starts over. */
+    override fun onStop() {
+        super.onStop()
+        if (!isChangingConfigurations) finish()
+    }
+
+    private fun home() {
+        startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        finish()
+    }
+
+    companion object {
+        const val APP = "app"
+    }
+}

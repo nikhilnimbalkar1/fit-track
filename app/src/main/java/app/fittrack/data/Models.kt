@@ -220,6 +220,14 @@ data class Settings(
     /** The clock ticking each second while a rest, set or finisher timer runs. */
     val ticks: Boolean = true,
     val dishes: Dishes = Dishes(),
+    /** Show FitTrack before [gateApps] open until today's workout is done. */
+    val gateOn: Boolean = false,
+    /** Package names of the apps behind the gate. */
+    val gateApps: Set<String> = emptySet(),
+    /** Draw today's status on the lock screen wallpaper. */
+    val lockOn: Boolean = false,
+    /** File name of the photo behind the status, in the app's own storage; null for the plain Paper background. */
+    val lockPhoto: String? = null,
 )
 
 @Serializable

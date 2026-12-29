@@ -34,7 +34,7 @@ import java.time.ZoneId
 
 /** Daily and weekly reminders. Each alarm posts its notification only if it's still needed, then sets the next one. */
 object Reminders {
-    val KINDS = listOf("breakfast", "lunch", "dinner", "workout", "water", "weigh", "report", "backup")
+    val KINDS = listOf("breakfast", "lunch", "dinner", "workout", "water", "weigh", "report", "backup", "lock")
     private val WATER_HOURS = listOf(10, 12, 14, 16, 18, 20)
     const val ADD_WATER = "app.fittrack.ADD_WATER"
     private const val EXTRA_KIND = "kind"
@@ -49,6 +49,7 @@ object Reminders {
         "weigh" -> s.remindWeigh
         "report" -> s.remindReport
         "backup" -> s.backupUri != null
+        "lock" -> s.lockOn
         else -> false
     }
 
@@ -70,6 +71,8 @@ object Reminders {
             "water" -> WATER_HOURS.map { now.toLocalDate().atTime(it, 0) }.firstOrNull { it.isAfter(now) } ?: now.toLocalDate().plusDays(1).atTime(WATER_HOURS.first(), 0)
             "weigh" -> weekly(DayOfWeek.MONDAY, LocalTime.of(7, 30))
             "report" -> weekly(DayOfWeek.SUNDAY, LocalTime.of(20, 0))
+            // The lock screen starts the new day just after midnight.
+            "lock" -> daily(LocalTime.of(0, 1))
             else -> daily(LocalTime.of(3, 15))
         }
     }
@@ -111,7 +114,11 @@ object Reminders {
                 } else {
                     val kind = intent.getStringExtra(EXTRA_KIND) ?: return@launch
                     val d = Store.load(app)
-                    if (kind == "backup") AutoBackup.run(app) else remind(app, kind, d)
+                    when (kind) {
+                        "backup" -> AutoBackup.run(app)
+                        "lock" -> LockScreen.update(app)
+                        else -> remind(app, kind, d)
+                    }
                     schedule(app, kind, Store.load(app).settings)
                 }
             } finally {
@@ -185,6 +192,8 @@ class BootReceiver : BroadcastReceiver() {
             try {
                 val d = Store.load(app)
                 Reminders.reschedule(app, d)
+                Gate.sync(app, d)
+                LockScreen.update(app)
                 val now = System.currentTimeMillis()
                 d.workout.restEnd?.takeIf { it > now }?.let { Timers.start(app, Timers.REST, it, "Resting", "Rest's over", d.workout.restLabel) }
                 d.workout.finisherEnd?.takeIf { it > now }?.let { Timers.start(app, Timers.FINISHER, it, "Finisher", "Finisher's done", "Log your rounds.") }

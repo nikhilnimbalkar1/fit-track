@@ -69,6 +69,10 @@ The look is "Paper": a warm off-white page, Newsreader serif titles and Instrume
 - **Steps**: the phone's own step counter (no Google Fit needed), checked every 15 minutes in the background. A Today card shows steps against your goal, Progress shows the last 7 days, and steps over 5,000 a day can be added to calories burned (Settings → Workouts → Steps).
 - A weekly report with food, training, new bests, body trend and two plain tips for next week.
 
+**Hard to ignore** (Settings → Hard to ignore; both off until you switch them on)
+- **App gate**: choose apps, and until today's workout is done, opening one shows FitTrack first. Start the workout, do 10 squats (counted by the motion sensors, opens every chosen app for an hour) or wait 30 seconds (opens that app for 10 minutes). Rest days and finished days have no gate. It needs Usage access and Display over other apps, and shows a silent notification while it's on.
+- **Lock screen status**: a card on your lock screen wallpaper with today's workout, calories left and streak, over a photo you choose. It's redrawn when something changes and just after midnight.
+
 **Everywhere**
 - The Paper look in light, dark or pure black. The widgets follow it.
 - **Home-screen widgets**: *Food and water* shows calories left in a saffron tile, where Log food opens the camera and a tap anywhere else opens Log food, and water in a glass that fills as you drink, with + and − right on the widget. It fits 4×1 to 4×4; at 4×4 it adds today's meals, each with Add if nothing's logged yet. *Water* is the glass on its own, and *Next exercise* runs the workout.
@@ -99,11 +103,12 @@ To sign a release that installs over an existing copy, put the original `fittrac
 
 - `ScreensTest` draws every screen, sheet and dialog with sample data into `app/build/shots`, writes each screen's text next to it, and fails if any text joins facts with " · " or runs to a sentence of explanation (only the how-to steps, coach and report tips and a plan's exercise lists may be long).
 - `FlowsTest` taps through the main flows on real screens with the real store: finishing an exercise pauses until the next is started, a timed move logs itself when its countdown ends, a ready-made plan replaces the workouts, days are picked for your own workout, supersets are joined and split, and a finisher is chosen.
+- `GateTest` checks when the gate shows, its passes, squat counting on made-up sensor readings (and that walking and shaking don't count) and what the lock screen says. `NudgeTest` runs them with Android's own services and taps through the gate.
 - The other tests cover the plan and program logic, food parsing, reports, Gemini retries and the animation geometry.
 
 ## Code map
 
 - `data/`: models, the JSON store with undo, the workout plan and program, food search and parsing, reports.
 - `anim/`: the animation engine (two-bone IK, pose blending) and its Compose view.
-- `system/`: notifications, timers, reminders, auto backup, barcode lookup.
+- `system/`: notifications, timers, reminders, auto backup, barcode lookup, the app gate, the squat sensor and the lock screen.
 - `ui/`: Compose screens. `widget/`: Glance widgets.

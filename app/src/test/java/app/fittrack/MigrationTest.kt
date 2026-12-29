@@ -38,6 +38,7 @@ class MigrationTest {
         assertEquals(0, d.days["2026-12-14"]!!.water)
         assertTrue(d.meals.isEmpty())
         assertEquals("dynamic", d.settings.theme)
+        assertEquals("no dish widths until they're entered", app.fittrack.data.Dishes(), d.settings.dishes)
         assertTrue(d.workout.programOn)
         assertNull(d.workout.programStart)
         assertEquals(1.0, d.workout.step, 1e-9)

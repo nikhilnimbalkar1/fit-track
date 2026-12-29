@@ -89,9 +89,9 @@ object Gemini {
 
     private fun lessStrict(t: String) = when (t) { "minimal" -> "low"; "low", "budget0" -> "none"; else -> null }
 
-    internal fun body(prompt: String, image: ByteArray?, thinking: String): String {
+    internal fun body(prompt: String, images: List<ByteArray>, thinking: String): String {
         val parts = JSONArray().put(JSONObject().put("text", prompt))
-        if (image != null) {
+        for (image in images) {
             parts.put(JSONObject().put("inline_data", JSONObject().put("mime_type", "image/jpeg").put("data", Base64.encodeToString(image, Base64.NO_WRAP))))
         }
         val config = JSONObject().put("responseMimeType", "application/json")
@@ -128,10 +128,11 @@ object Gemini {
 
     private fun errorMessage(r: Reply): String = runCatching { JSONObject(r.body).getJSONObject("error").getString("message") }.getOrDefault("")
 
-    suspend fun ask(d: AppData, prompt: String, image: ByteArray? = null): JSONObject = withContext(Dispatchers.IO) {
+    /** Asks [prompt] about [images] (JPEGs, sent in this order after the text). */
+    suspend fun ask(d: AppData, prompt: String, images: List<ByteArray> = emptyList()): JSONObject = withContext(Dispatchers.IO) {
         val key = d.apiKey.trim()
         if (key.isEmpty()) throw AiError("Add your Gemini API key in Settings → AI assistant first.")
-        val timeout = if (image != null) 60_000 else 40_000
+        val timeout = if (images.isNotEmpty()) 60_000 else 40_000
         val speed = d.aiSpeed
 
         val primary = clean(d.model).ifEmpty { DEFAULT_MODEL }
@@ -150,7 +151,7 @@ object Gemini {
             var attempt = 0
             attempts@ while (attempt < tries) {
                 val r = try {
-                    transport.generate(model, key, body(prompt, image, thinking), timeout)
+                    transport.generate(model, key, body(prompt, images, thinking), timeout)
                 } catch (e: IOException) {
                     networkFailures++
                     if (networkFailures >= 2) throw AiError("Couldn't reach Gemini. Check your internet connection and try again.")

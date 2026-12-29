@@ -183,6 +183,15 @@ data class Tip(val title: String = "", val text: String = "")
 @Serializable
 data class Tips(val key: String, val headline: String, val tips: List<Tip>, val at: Long)
 
+/** How wide the person's usual dishes are, rim to rim in cm: the scale for judging portions in a photo. Null until entered. */
+@Serializable
+data class Dishes(val plateCm: Int? = null, val thaliCm: Int? = null, val bowlCm: Int? = null) {
+    companion object {
+        /** Widths a dish can have; anything else is a slip of the finger and isn't saved. */
+        val WIDTHS = 5..60
+    }
+}
+
 /** Times are minutes after midnight. */
 @Serializable
 data class Settings(
@@ -210,6 +219,7 @@ data class Settings(
     val sounds: Boolean = true,
     /** The clock ticking each second while a rest, set or finisher timer runs. */
     val ticks: Boolean = true,
+    val dishes: Dishes = Dishes(),
 )
 
 @Serializable

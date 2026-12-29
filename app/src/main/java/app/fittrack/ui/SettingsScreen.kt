@@ -84,6 +84,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
@@ -93,6 +96,7 @@ import app.fittrack.data.AppData
 import app.fittrack.data.DEFAULT_MODEL
 import app.fittrack.data.DEFAULT_FALLBACK_MODEL
 import app.fittrack.data.Day
+import app.fittrack.data.Dishes
 import app.fittrack.data.Settings
 import app.fittrack.data.Store
 import app.fittrack.data.dec2
@@ -424,6 +428,19 @@ private fun FoodPage(d: AppData, snack: SnackbarHostState) {
             }
         }
         item {
+            Group(title = "Dish widths") {
+                row {
+                    GroupItem(it) {
+                        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            WidthField("Plate", s.dishes.plateCm, Modifier.weight(1f)) { v -> set.run { x -> x.copy(dishes = x.dishes.copy(plateCm = v)) } }
+                            WidthField("Thali", s.dishes.thaliCm, Modifier.weight(1f)) { v -> set.run { x -> x.copy(dishes = x.dishes.copy(thaliCm = v)) } }
+                            WidthField("Bowl", s.dishes.bowlCm, Modifier.weight(1f)) { v -> set.run { x -> x.copy(dishes = x.dishes.copy(bowlCm = v)) } }
+                        }
+                    }
+                }
+            }
+        }
+        item {
             Group(title = "Saved meals") {
                 if (d.meals.isEmpty()) row { ListRow(it, "None yet") }
                 d.meals.forEach { m ->
@@ -448,6 +465,20 @@ private fun FoodPage(d: AppData, snack: SnackbarHostState) {
             }
         }
     }
+}
+
+/** A dish's width in cm, saved as it's typed. Blank, or a width no dish has (shown as an error), saves none. */
+@Composable
+private fun WidthField(label: String, cm: Int?, modifier: Modifier, onChange: (Int?) -> Unit) {
+    var text by remember { mutableStateOf(cm?.toString().orEmpty()) }
+    fun width(t: String) = t.toIntOrNull()?.takeIf { it in Dishes.WIDTHS }
+    OutlinedTextField(
+        text, { v -> text = digits(v, 2); onChange(width(text)) },
+        label = { Text(label) }, suffix = { Text("cm") }, singleLine = true,
+        isError = text.isNotEmpty() && width(text) == null,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
+        modifier = modifier,
+    )
 }
 
 @Composable

@@ -55,6 +55,20 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import android.os.Looper
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.performTextReplacement
+import app.fittrack.ai.Gemini
+import app.fittrack.ai.GeminiTransport
+import app.fittrack.ai.Reply
+import app.fittrack.data.Dishes
+import app.fittrack.ui.FoodPane
+import kotlinx.coroutines.MainScope
+import org.json.JSONArray
+import org.json.JSONObject
 
 /**
  * Taps through the main flows on real screens, with the real store underneath: what the person sees after each tap
@@ -382,5 +396,121 @@ class FlowsTest {
         assertTrue(!seen("Push / Pull / Legs"))
         tap("Bodyweight")
         assertTrue(seen("HIIT circuits"))
+    }
+
+    @Test
+    fun dishWidthsAreSavedAsTheyAreTypedAndASlipSavesNone() {
+        seed(AppData(setupDone = true, settings = Settings(sounds = false)))
+        show { d -> app.fittrack.ui.SettingsScreen(d, SnackbarHostState(), "food") }
+        fun type(field: String, v: String) {
+            rule.onNode(hasText(field) and hasSetTextAction()).performTextReplacement(v)
+            settle()
+        }
+        type("Plate", "26")
+        type("Bowl", "12")
+        waitFor("both widths") { it.settings.dishes == Dishes(plateCm = 26, bowlCm = 12) }
+        type("Plate", "2")
+        waitFor("no plate for 2 cm") { it.settings.dishes == Dishes(bowlCm = 12) }
+        type("Plate", "")
+        type("Bowl", "")
+        waitFor("nothing saved") { it.settings.dishes == Dishes() }
+    }
+
+    /** Opens Log food with the camera, over a Gemini that records what it's sent and always answers with one roti. */
+    private fun logByPhoto(d: AppData, sent: MutableList<String>, camera: FakeCamera) {
+        Gemini.reset()
+        Gemini.transport = object : GeminiTransport {
+            override fun generate(model: String, key: String, body: String, timeoutMs: Int): Reply {
+                sent += body
+                return Reply(200, """{"candidates":[{"content":{"parts":[{"text":"{\"title\":\"Roti\",\"items\":[{\"name\":\"Roti\",\"kcal\":120}]}"}]}}]}""")
+            }
+            override fun listModels(key: String) = Reply(500, "")
+        }
+        seed(d)
+        show { x ->
+            camera.Provide {
+                Column(Modifier.verticalScroll(rememberScrollState())) { FoodPane(x, today, true, "lunch", MainScope(), SnackbarHostState()) {} }
+            }
+        }
+        waitToSee("Your meal photo")
+    }
+
+    private fun shown(what: String) = rule.onAllNodesWithContentDescription(what).fetchSemanticsNodes().isNotEmpty()
+
+    private fun waitToSee(what: String) {
+        val until = System.currentTimeMillis() + 10_000
+        while (!shown(what)) { assertTrue("Never saw $what", System.currentTimeMillis() < until); settle() }
+    }
+
+    private fun estimate(sent: List<String>): JSONArray {
+        val n = sent.size
+        tap("Estimate with Gemini", substring = true)
+        val until = System.currentTimeMillis() + 10_000
+        while (sent.size == n || !seen("Log it")) { assertTrue("No estimate", System.currentTimeMillis() < until); settle() }
+        return JSONObject(sent.last()).getJSONArray("contents").getJSONObject(0).getJSONArray("parts")
+    }
+
+    private val hungry = AppData(setupDone = true, apiKey = "k", settings = Settings(sounds = false))
+
+    @Test
+    fun aSidePhotoAndDishWidthsGoToGeminiWithTheMeal() {
+        val transport = Gemini.transport
+        try {
+            val sent = mutableListOf<String>()
+            val camera = FakeCamera(rule.activity)
+            logByPhoto(hungry.copy(settings = hungry.settings.copy(dishes = Dishes(thaliCm = 31))), sent, camera)
+            tap("Add side photo", substring = true)
+            waitToSee("Your side photo")
+            assertEquals(listOf("meal.jpg", "side.jpg"), camera.shots)
+            assertTrue(!seen("  Add side photo"))
+            val parts = estimate(sent)
+            assertEquals("the prompt and two photos", 3, parts.length())
+            assertTrue(parts.getJSONObject(0).getString("text").contains("thali 31 cm"))
+            val photos = (1..2).map { parts.getJSONObject(it).getJSONObject("inline_data").getString("data") }
+            assertTrue("two different photos", photos[0] != photos[1])
+        } finally {
+            Gemini.transport = transport
+        }
+    }
+
+    @Test
+    fun withoutASidePhotoOnlyTheMealIsSent() {
+        val transport = Gemini.transport
+        try {
+            val sent = mutableListOf<String>()
+            val camera = FakeCamera(rule.activity)
+            logByPhoto(hungry, sent, camera)
+            // A side photo can come from the gallery, and be taken off again.
+            rule.onNodeWithContentDescription("Side photo from gallery").performClick()
+            waitToSee("Your side photo")
+            assertEquals(1, camera.picks)
+            rule.onNodeWithContentDescription("Remove side photo").performClick()
+            settle()
+            assertTrue(!shown("Your side photo") && shown("Your meal photo"))
+            val parts = estimate(sent)
+            assertEquals("the prompt and one photo", 2, parts.length())
+            assertTrue(!parts.getJSONObject(0).getString("text").contains("two photos"))
+        } finally {
+            Gemini.transport = transport
+        }
+    }
+
+    @Test
+    fun removingTheMealPhotoRemovesItsSidePhotoToo() {
+        val transport = Gemini.transport
+        try {
+            logByPhoto(hungry, mutableListOf(), FakeCamera(rule.activity))
+            tap("Add side photo", substring = true)
+            waitToSee("Your side photo")
+            rule.onNodeWithContentDescription("Remove photo").performClick()
+            settle()
+            assertTrue(!shown("Your meal photo") && !shown("Your side photo"))
+            // The next meal starts without the last one's side photo.
+            tap("Camera")
+            waitToSee("Your meal photo")
+            assertTrue(!shown("Your side photo"))
+        } finally {
+            Gemini.transport = transport
+        }
     }
 }

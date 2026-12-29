@@ -60,7 +60,7 @@ The look is "Paper": a warm off-white page, Newsreader serif titles and Instrume
 **Food**
 - An offline food list of 385 Indian and everyday foods with portions, regional dishes included (neer dosa, sol kadhi, zunka, bombil fry, Kerala parotta, machher jhol, thalis). "2 rotis, dal and a bowl of curd" is read locally, with no AI needed.
 - Voice input, barcode scanning (Google code scanner + Open Food Facts), saved meals, and Favourites: only foods you star.
-- Gemini photo and text estimates for anything else, using your own key. Speed setting: Fast (default) asks the model to think as little as possible (thinkingLevel minimal, or a budget of 0 on Gemini 2.5; it steps down automatically if a model refuses), Fastest tries the Lite model first, Thorough leaves thinking alone. Photos go up at 1024 px. When Google answers 503 (overloaded) or 429 (out of quota), the app retries with growing waits, then tries a backup model, then other Flash models the key can use (found with models.list).
+- Gemini photo and text estimates for anything else, using your own key. Speed setting: Fast (default) asks the model to think as little as possible (thinkingLevel minimal, or a budget of 0 on Gemini 2.5; it steps down automatically if a model refuses), Fastest tries the Lite model first, Thorough leaves thinking alone. Photos go up at 1024 px. A photo can have a second one from the side, so the height of the food shows, and the widths of your own plate, thali and bowl (Settings → Food and water) go along as the scale. When Google answers 503 (overloaded) or 429 (out of quota), the app retries with growing waits, then tries a backup model, then other Flash models the key can use (found with models.list).
 - Water tracker.
 
 **Progress**
@@ -82,7 +82,7 @@ Requirements: JDK 17+ and the Android SDK (platform 35, build-tools 35).
 ```
 ./gradlew assembleRelease      # app/build/outputs/apk/release/app-release.apk
 tools/release.sh app/build/outputs/apk/release/app-release.apk notes.md   # the build and notes into dist/ for download
-./gradlew testDebugUnitTest    # 167 tests, including screen renders into app/build/shots
+./gradlew testDebugUnitTest    # 180 tests, including screen renders into app/build/shots
 ```
 
 To sign a release that installs over an existing copy, put the original `fittrack.jks` in `app/` and its password in `~/.gradle/gradle.properties` as `fittrack.keyPassword=…` (or the `FITTRACK_KEY_PASSWORD` environment variable). Neither is in git. Without them, the release is signed with the debug key, which can't update an app signed with the original key.

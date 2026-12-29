@@ -57,6 +57,9 @@ import app.fittrack.ui.SettingsScreen
 import app.fittrack.ui.WorkoutScreen
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertTrue
+import app.fittrack.data.Dishes
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.performClick
 import org.junit.Before
 import org.junit.Rule
 import androidx.compose.foundation.layout.padding
@@ -135,10 +138,11 @@ class ScreensTest {
         )
     }
 
-    private fun shot(name: String, settings: Settings = Settings(), content: @Composable () -> Unit) {
+    private fun shot(name: String, settings: Settings = Settings(), act: () -> Unit = {}, content: @Composable () -> Unit) {
         rule.mainClock.autoAdvance = false
         rule.setContent { FitTheme(settings) { Surface(color = MaterialTheme.colorScheme.surface) { content() } } }
         repeat(3) { rule.mainClock.advanceTimeByFrame() }
+        act()
         val view = rule.activity.window.decorView
         val bmp = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
         view.draw(Canvas(bmp))
@@ -331,6 +335,44 @@ class ScreensTest {
 
     // Sheets and dialogs open in windows of their own: their pictures aren't taken, but their text is checked.
     @Test fun foodSheet() = shot("50-food-sheet") { app.fittrack.ui.FoodSheet(sample(), today, "lunch", kotlinx.coroutines.MainScope(), SnackbarHostState()) {} }
+
+    private fun measured() = sample().let { it.copy(settings = it.settings.copy(dishes = Dishes(plateCm = 26, thaliCm = 31, bowlCm = 12))) }
+    @Test fun settingsDishes() = shot("70-settings-dishes") { SettingsScreen(measured(), SnackbarHostState(), "food") }
+    @Test fun settingsDishesDark() = shot("71-settings-dishes-dark", Settings(mode = "dark")) { SettingsScreen(measured(), SnackbarHostState(), "food") }
+
+    /** Log food after the camera, and with [side] after its side photo too. */
+    private fun foodPhotos(name: String, settings: Settings, side: Boolean) {
+        val camera = FakeCamera(rule.activity)
+        fun settle(what: String) {
+            val until = System.currentTimeMillis() + 10_000
+            while (rule.onAllNodes(androidx.compose.ui.test.hasContentDescription(what)).fetchSemanticsNodes().isEmpty()) {
+                assertTrue("No $what", System.currentTimeMillis() < until)
+                Thread.sleep(40)
+                org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+                rule.mainClock.advanceTimeByFrame()
+            }
+        }
+        shot(name, settings, act = {
+            settle("Your meal photo")
+            if (side) {
+                rule.onNode(androidx.compose.ui.test.hasText("Add side photo", substring = true)).performClick()
+                settle("Your side photo")
+            }
+            repeat(30) { rule.mainClock.advanceTimeByFrame() }
+        }) {
+            camera.Provide {
+                androidx.compose.foundation.layout.Column(
+                    Modifier.padding(16.dp),
+                    verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp),
+                ) { app.fittrack.ui.FoodPane(measured(), today, true, "lunch", kotlinx.coroutines.MainScope(), SnackbarHostState()) {} }
+            }
+        }
+    }
+    @Test fun foodPhoto() = foodPhotos("72-food-photo", Settings(), side = false)
+    @Test fun foodPhotoDark() = foodPhotos("73-food-photo-dark", Settings(mode = "dark"), side = false)
+    @Test fun foodPhotoSide() = foodPhotos("74-food-photo-side", Settings(), side = true)
+    @Test fun foodPhotoSideDark() = foodPhotos("75-food-photo-side-dark", Settings(mode = "dark"), side = true)
+
     @Test fun activityPage() = shot("51-activity") { app.fittrack.ui.ActivityScreen(sample(), SnackbarHostState()) }
     @Test fun activityPageDark() = shot("68-activity-dark", Settings(mode = "dark")) { app.fittrack.ui.ActivityScreen(sample().copy(days = emptyMap()), SnackbarHostState()) }
     @Test fun activityDialog() = shot("52-activity-dialog") { app.fittrack.ui.ActivityDialog(sample().days.getValue(today).act.first(), {}, {}, {}) }

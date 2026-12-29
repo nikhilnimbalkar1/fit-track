@@ -14,9 +14,10 @@ import kotlin.math.min
 
 /** Meal photos: shrunk to 1024 px JPEG before they go to Gemini. Nothing is kept. */
 object Photos {
-    fun cameraUri(context: Context): Uri {
+    /** Where the camera puts a photo: the meal, or with [side] its photo from the side. Each has its own file. */
+    fun cameraUri(context: Context, side: Boolean = false): Uri {
         val dir = File(context.cacheDir, "photos").apply { mkdirs() }
-        val file = File(dir, "meal.jpg")
+        val file = File(dir, if (side) "side.jpg" else "meal.jpg")
         return FileProvider.getUriForFile(context, context.packageName + ".files", file)
     }
 

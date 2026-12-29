@@ -63,6 +63,8 @@ android {
             isIncludeAndroidResources = true
             all {
                 it.maxHeapSize = "3g"
+                // The whole reason for a failure in the build log, not just its line number.
+                it.testLogging { exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
                 // Robolectric's Android jar can be pre-downloaded into a folder for offline builds: -Probolectric.jars=/path
                 val jars = (project.findProperty("robolectric.jars") as String?)?.let(::file)
                 if (jars != null && jars.isDirectory) {

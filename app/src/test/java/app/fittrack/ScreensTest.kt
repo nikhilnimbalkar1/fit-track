@@ -347,7 +347,7 @@ class ScreensTest {
         fun settle(what: String) {
             val until = System.currentTimeMillis() + 10_000
             while (rule.onAllNodes(androidx.compose.ui.test.hasContentDescription(what)).fetchSemanticsNodes().isEmpty()) {
-                assertTrue("No $what", System.currentTimeMillis() < until)
+                assertTrue("No $what: ${camera.trouble()}", System.currentTimeMillis() < until)
                 Thread.sleep(40)
                 org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
                 rule.mainClock.advanceTimeByFrame()

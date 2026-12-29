@@ -418,6 +418,7 @@ class FlowsTest {
 
     /** Opens Log food with the camera, over a Gemini that records what it's sent and always answers with one roti. */
     private fun logByPhoto(d: AppData, sent: MutableList<String>, camera: FakeCamera) {
+        this.camera = camera
         Gemini.reset()
         Gemini.transport = object : GeminiTransport {
             override fun generate(model: String, key: String, body: String, timeoutMs: Int): Reply {
@@ -437,9 +438,11 @@ class FlowsTest {
 
     private fun shown(what: String) = rule.onAllNodesWithContentDescription(what).fetchSemanticsNodes().isNotEmpty()
 
+    private var camera: FakeCamera? = null
+
     private fun waitToSee(what: String) {
         val until = System.currentTimeMillis() + 10_000
-        while (!shown(what)) { assertTrue("Never saw $what", System.currentTimeMillis() < until); settle() }
+        while (!shown(what)) { assertTrue("Never saw $what: ${camera?.trouble()}", System.currentTimeMillis() < until); settle() }
     }
 
     private fun estimate(sent: List<String>): JSONArray {

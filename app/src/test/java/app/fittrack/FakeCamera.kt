@@ -45,6 +45,14 @@ class FakeCamera(private val ctx: Context) : ActivityResultRegistry(), ActivityR
 
     private fun photoFile(name: String) = File(File(ctx.cacheDir, "photos").apply { mkdirs() }, name)
 
+    /** Why a photo didn't show up, for a failing test's message. */
+    fun trouble(): String = "shots $shots, picks $picks; " + shots.joinToString { n ->
+        runCatching {
+            val uri = app.fittrack.ai.Photos.cameraUri(ctx, n == "side.jpg")
+            android.graphics.ImageDecoder.decodeBitmap(android.graphics.ImageDecoder.createSource(ctx.contentResolver, uri)).run { "$n $width x $height" }
+        }.getOrElse { "$n ${it.stackTraceToString().take(3000)}" }
+    }
+
     /** Shows [content] with this camera in place of the phone's. */
     @Composable
     fun Provide(content: @Composable () -> Unit) = CompositionLocalProvider(LocalActivityResultRegistryOwner provides this, content = content)

@@ -14,7 +14,7 @@ def W():
 
 def names():
     """The old workouts on the Workout page, and what the plan calls them now."""
-    tab("Workout"); time.sleep(1); before = recent("old-plan"); log("before the change", before)
+    tab("Workout"); time.sleep(1); before = recent("old-plan"); log("before the change", before); top(); time.sleep(0.5)
     menu("Plan"); time.sleep(1); tap("Ready-made plans", scroll=True); time.sleep(1); tap("Upper / Lower", scroll=True); time.sleep(1); tap("Use this plan"); time.sleep(5)
     back(); tab("Workout"); time.sleep(1); after = recent("new-plan"); note("C1-names", before == after, f"old workouts before the new plan: {before}; after it: {after}; saved letters {[s['letter'] for s in W()['sessions'][-3:]]}")
 
@@ -51,5 +51,6 @@ def ring():
 def parts():
     install("2.6", clean=True); set_date(MON + " 10:00:00")
     part("C1", names, start=lambda: fix.month(MON, 21)); part("C2", deload, start=lambda: one_set(0))
+    if lib.only and not any("C3".startswith(o) for o in lib.only): return
     launch(2); home(); place("Next exercise")
     part("C3", ring, start=lambda: fix.base(MON))

@@ -1,5 +1,3 @@
 [
- {"name": "muscles", "api": 35, "script": "t_more", "args": "H3m"},
- {"name": "strength page 2", "api": 35, "script": "t_more", "args": "H3"},
- {"name": "double tap meal", "api": 35, "script": "t_double", "args": "Xm"}
+ {"name": "goals 5", "api": 35, "script": "t_more", "args": "I1 I2"}
 ]

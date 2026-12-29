@@ -265,6 +265,9 @@ def fill(i, value):
         if not e.exists(timeout=1): up(300)
     e.click()
     time.sleep(0.3)
+    if not e.exists(timeout=0.5):
+        log("the keyboard hides field", i)
+        keyboard_away(); time.sleep(0.4)
     e.set_text(value)
     time.sleep(0.4)
 

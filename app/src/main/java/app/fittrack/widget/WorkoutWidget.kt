@@ -1,18 +1,19 @@
 package app.fittrack.widget
 
-import app.fittrack.data.nextLine
-import app.fittrack.data.isRestDay
-import app.fittrack.data.planName
 import android.content.Context
+import android.content.res.Configuration
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.glance.Button
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
-import androidx.glance.GlanceTheme
+import androidx.glance.Image
+import androidx.glance.ImageProvider
+import androidx.glance.LocalContext
 import androidx.glance.LocalSize
+import androidx.glance.action.Action
 import androidx.glance.action.ActionParameters
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
@@ -21,41 +22,54 @@ import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.ActionCallback
 import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.appwidget.action.actionStartActivity
+import androidx.glance.appwidget.components.CircleIconButton
+import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
+import androidx.glance.background
+import androidx.glance.layout.Alignment
+import androidx.glance.layout.Box
 import androidx.glance.layout.Column
 import androidx.glance.layout.Row
 import androidx.glance.layout.Spacer
+import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.fillMaxWidth
+import androidx.glance.layout.height
+import androidx.glance.layout.padding
+import androidx.glance.layout.size
 import androidx.glance.layout.width
+import androidx.glance.text.Text
+import androidx.glance.text.TextStyle
 import app.fittrack.ACTION_WORKOUT
+import app.fittrack.R
+import app.fittrack.anim.Anim
+import app.fittrack.anim.Anims
 import app.fittrack.data.AppData
+import app.fittrack.data.Change
 import app.fittrack.data.Day
-import app.fittrack.data.Next
 import app.fittrack.data.Store
-import app.fittrack.data.finishWorkout
-import app.fittrack.data.kg1
-import app.fittrack.data.letterOn
-import app.fittrack.data.nextUp
+import app.fittrack.data.WorkoutCard
+import app.fittrack.data.doneOnWidget
+import app.fittrack.data.finishQuietly
 import app.fittrack.data.resume
-import app.fittrack.data.skip
-import app.fittrack.data.tick
+import app.fittrack.data.rollOver
+import app.fittrack.data.skipOnWidget
 import app.fittrack.data.todayLetter
-import app.fittrack.data.nextLabel
-import app.fittrack.data.progressOf
-import app.fittrack.data.restAfter
+import app.fittrack.data.workoutCard
 import app.fittrack.system.Timers
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
+import app.fittrack.ui.isDark
 
+/** What comes next in today's workout, with its picture; sets are ticked off without opening the app. */
 class WorkoutWidget : GlanceAppWidget() {
     override val sizeMode: SizeMode = SizeMode.Exact
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         Store.load(context)
+        val anims = runCatching { Anims.load(context) }.getOrDefault(emptyMap())
+        Widgets.lookAgain()
         provideContent {
             val d by Store.data.collectAsState()
-            Themed(context, d, app.fittrack.ui.Tab.Workout) { d?.let { WorkoutBody(context, it) } }
+            val at by Widgets.at.collectAsState()
+            d?.let { WorkoutBody(it, at.day, at.ms, anims) }
         }
     }
 }
@@ -64,95 +78,157 @@ class WorkoutWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = WorkoutWidget()
 }
 
+/** Sets the rest's alarm to match what a button on the widget changed. */
+private fun follow(context: Context, x: Change) {
+    val w = x.after.workout
+    if (w == x.before.workout) return
+    Timers.cancel(context, Timers.SET)
+    val end = w.restEnd?.takeIf { it > System.currentTimeMillis() }
+    if (end == null) Timers.cancel(context, Timers.REST) else if (end != x.before.workout.restEnd) Timers.start(context, Timers.REST, end, "Resting", "Rest's over", w.restLabel)
+}
+
 class DoneSetAction : ActionCallback {
-    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
-        val today = Day.today()
-        val before = Store.load(context).workout
-        val letter = todayLetter(before, today) ?: return
-        val n = nextUp(before, letter, today)
-        Timers.cancel(context, Timers.SET)
-        val after = Store.update(context) { d -> d.copy(workout = tick(d.workout, letter, today)) }.workout
-        // The last set of an exercise: the workout waits for the person to start the next one, with no rest timer.
-        if (n is Next.Lifting && progressOf(after, letter).hold == null) {
-            val rest = restAfter(progressOf(before, letter), n)
-            if (rest > 0) {
-                val end = System.currentTimeMillis() + rest * 1000L
-                val label = nextLabel(nextUp(after, letter, today))
-                Store.update(context) { it.copy(workout = it.workout.copy(restEnd = end, restLabel = label)) }
-                Timers.start(context, Timers.REST, end, "Resting", "Rest's over", label)
-            }
-        }
-    }
+    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) =
+        follow(context, Store.change(context) { doneOnWidget(it, Day.today()) })
+}
+
+class SkipAction : ActionCallback {
+    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) =
+        follow(context, Store.change(context) { skipOnWidget(it, Day.today()) })
 }
 
 class ResumeAction : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
         val today = Day.today()
-        Store.update(context) { d -> todayLetter(d.workout, today)?.let { d.copy(workout = resume(d.workout, it, today)) } ?: d }
-    }
-}
-
-class SkipAction : ActionCallback {
-    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
-        val today = Day.today()
-        Store.update(context) { d ->
-            val l = todayLetter(d.workout, today) ?: return@update d
-            d.copy(workout = skip(d.workout, l, today))
-        }
+        Store.update(context) { rollOver(it, today).let { d -> todayLetter(d.workout, today)?.let { l -> d.copy(workout = resume(d.workout, l, today)) } ?: d } }
     }
 }
 
 class FinishAction : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
         val today = Day.today()
-        Store.update(context) { d ->
-            val l = todayLetter(d.workout, today) ?: return@update d
-            finishWorkout(d, l, today)
+        follow(context, Store.change(context) { rollOver(it, today).let { d -> todayLetter(d.workout, today)?.let { l -> finishQuietly(d, l, today) } ?: d } })
+    }
+}
+
+private val PAD = 14.dp
+private val BUTTON = 44.dp
+private val GAP = 10.dp
+
+/** The widget's layout for its size: a row, or a tile with the picture beside the words or under them. */
+@Composable
+fun WorkoutBody(d: AppData, day: String, now: Long, anims: Map<String, Anim>) {
+    val ctx = LocalContext.current
+    val size = LocalSize.current
+    val p = WPalette(d.settings)
+    val card = workoutCard(d, day, now)
+    val anim = card.anim?.let { anims[it] }
+    val open = actionStartActivity(Widgets.open(ctx, ACTION_WORKOUT))
+    val dark = isDark(d.settings, ctx.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES)
+    val run = when (card.step) {
+        WorkoutCard.Step.Done -> actionRunCallback<DoneSetAction>()
+        WorkoutCard.Step.Start -> actionRunCallback<ResumeAction>()
+        WorkoutCard.Step.Finish -> actionRunCallback<FinishAction>()
+        else -> open
+    }
+    val box = GlanceModifier.fillMaxSize().cornerRadius(24.dp).background(p.workSoft).clickable(open)
+
+    @Composable
+    fun Picture(w: Dp, h: Dp) {
+        val pic = Art.move(ctx, anim ?: return, w.value, h.value, dark, d.settings.black)
+        Image(ImageProvider(pic.bitmap), contentDescription = null, modifier = GlanceModifier.size(w, h))
+    }
+
+    if (size.height < SLIM) {
+        val round = if (card.step != null) 56.dp else 0.dp
+        val pic = if (anim != null && size.width >= 250.dp) (size.height - 16.dp).coerceAtMost(84.dp) else 0.dp
+        val side = if (pic > 0.dp) pic + GAP else 8.dp
+        Row(box.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (pic > 0.dp) Picture(pic, pic)
+            Spacer(GlanceModifier.width(side - pic))
+            Column(GlanceModifier.defaultWeight()) {
+                val title = Art.words(ctx, card.title, 20f, 15f, (size.width - 16.dp - side - round).value, lines = 2, most = size.height.value - 24f)
+                Tinted(title, p.ink, card.title)
+                if (size.height.value - 24f - title.hDp >= LINE) Text(card.details.firstOrNull() ?: card.label, style = TextStyle(color = p.onWorkSoft, fontSize = type(13)), maxLines = 1)
+            }
+            card.step?.let { s ->
+                Spacer(GlanceModifier.width(8.dp))
+                CircleIconButton(ImageProvider(icon(s)), s.words, run, GlanceModifier.size(48.dp), backgroundColor = p.work, contentColor = p.onWork)
+            }
+        }
+        return
+    }
+
+    val inner = size.width - PAD * 2
+    // What the words and the picture share, once the label, the bar and the button have their room.
+    val room = size.height - PAD * 2 - 20.dp - 8.dp - (if (card.sets > 0) 6.dp + GAP else 0.dp) - (if (card.step != null) BUTTON + GAP else 0.dp)
+    val beside = anim != null && size.width >= 230.dp
+    val picture = if (beside) minOf(inner * 0.42f, 150.dp) else 0.dp
+    val title = Art.words(ctx, card.title, 24f, 17f, (inner - (if (beside) picture + GAP else 0.dp)).value, lines = 2, most = room.value)
+    val details = card.details.take(((room.value - title.hDp - 4f) / LINE).toInt().coerceAtLeast(0))
+    val under = room - (title.hDp + 4f + details.size * LINE).dp - GAP
+    Column(box.padding(PAD)) {
+        Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Label(R.drawable.ic_w_dumbbell, cut(ctx, card.label, 14, inner - 20.dp - (if (card.sets > 0) 52.dp else 0.dp)), p.onWorkSoft, GlanceModifier.defaultWeight())
+            if (card.sets > 0) Count(card.done, card.sets, p.onWorkSoft)
+        }
+        Spacer(GlanceModifier.height(8.dp))
+        Row(GlanceModifier.fillMaxWidth().defaultWeight()) {
+            Column(GlanceModifier.defaultWeight()) {
+                Tinted(title, p.ink, card.title)
+                Spacer(GlanceModifier.height(4.dp))
+                details.forEach { Text(it, style = TextStyle(color = p.onWorkSoft, fontSize = type(14)), maxLines = 1) }
+                if (anim != null && !beside && under >= 72.dp) {
+                    Spacer(GlanceModifier.height(GAP))
+                    Picture(inner, under)
+                }
+            }
+            if (beside) {
+                Spacer(GlanceModifier.width(GAP))
+                Picture(picture, room)
+            }
+        }
+        if (card.sets > 0) {
+            Spacer(GlanceModifier.height(GAP))
+            Box(GlanceModifier.fillMaxWidth().height(6.dp).cornerRadius(3.dp).background(p.card)) {
+                if (card.done > 0) Box(GlanceModifier.width(inner * (card.done.toFloat() / card.sets)).height(6.dp).cornerRadius(3.dp).background(p.work)) {}
+            }
+        }
+        card.step?.let { s ->
+            Spacer(GlanceModifier.height(GAP))
+            Buttons(card, s, run, inner, p)
         }
     }
 }
 
+/** The height of a line of details. */
+private const val LINE = 20f
+
+private fun icon(s: WorkoutCard.Step) = when (s) {
+    WorkoutCard.Step.Start -> R.drawable.ic_w_play
+    WorkoutCard.Step.Timer -> R.drawable.ic_w_timer
+    else -> R.drawable.ic_w_check
+}
+
+/** The main button, with Skip beside it as a word, an arrow, or left out, whichever there's room for. */
 @Composable
-private fun WorkoutBody(context: Context, d: AppData) {
-    val today = Day.today()
-    val w = d.workout
-    val letter = todayLetter(w, today)
-    val roomy = LocalSize.current.height >= 140.dp
-    val open = actionStartActivity(Widgets.open(context, ACTION_WORKOUT))
-    Column(cardModifier.clickable(open)) {
-        if (letter == null) {
-            val s = w.sessions.lastOrNull { it.day == today }
-            WLabel(if (app.fittrack.data.letters(w).isEmpty()) "No workouts yet" else if (isRestDay(w, today, today)) "Rest day" else (s?.let { planName(w, it.letter) } ?: "Workout") + " done ✓")
-            WTitle(nextLine(w, today) ?: "Plan your workouts")
-            if (roomy && s != null) WDetail("${s.minutes} min")
-            return@Column
-        }
-        val n = nextUp(w, letter, today)
-        val rest = w.restEnd?.takeIf { it > System.currentTimeMillis() }
-        val held = progressOf(w, letter).hold != null && n != Next.Done
-        WLabel(if (rest != null) "Rest until " + DateTimeFormatter.ofPattern("h:mm").format(Instant.ofEpochMilli(rest).atZone(ZoneId.systemDefault())) else if (held) "Up next" else "Today · " + planName(w, letter))
-        when (n) {
-            is Next.WarmUp -> { WTitle(n.warm.name); if (roomy) WDetail(n.warm.amount) }
-            is Next.Lifting -> {
-                WTitle(n.lift.name)
-                WDetail(app.fittrack.data.setTitle(n.lift, n.setNo))
-            }
-            is Next.Fin -> { WTitle("Finisher"); if (roomy) WDetail("${n.finisher.minutes} min") }
-            Next.Done -> WTitle("All sets done")
-        }
-        Spacer(GlanceModifier.defaultWeight())
-        Row(GlanceModifier.fillMaxWidth()) {
-            when (n) {
-                Next.Done -> Button("Finish workout", actionRunCallback<FinishAction>(), GlanceModifier.defaultWeight())
-                is Next.Fin -> Button("Open timer", open, GlanceModifier.defaultWeight())
-                else -> if (held) {
-                    Button("Start", actionRunCallback<ResumeAction>(), GlanceModifier.defaultWeight())
-                } else {
-                    Button("Done", actionRunCallback<DoneSetAction>(), GlanceModifier.defaultWeight())
-                    Spacer(GlanceModifier.width(8.dp))
-                    Button("Skip", actionRunCallback<SkipAction>(), colors = secondaryColors())
-                }
-            }
+private fun Buttons(card: WorkoutCard, s: WorkoutCard.Step, run: Action, width: Dp, p: WPalette) {
+    val ctx = LocalContext.current
+    val skipWord = pillWidth(ctx, "Skip", icon = false)
+    val least = pillWidth(ctx, s.short, icon = false)
+    val skip = when {
+        !card.skip || width < least + 8.dp + BUTTON -> 0.dp
+        width < least + 8.dp + skipWord -> BUTTON
+        else -> skipWord
+    }
+    val main = width - (if (skip > 0.dp) skip + 8.dp else 0.dp)
+    Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        PillButton(if (pillWidth(ctx, s.words, icon = false) <= main) s.words else s.short, icon(s), run, p.work, p.onWork, GlanceModifier.defaultWeight(), main)
+        if (skip > 0.dp) {
+            Spacer(GlanceModifier.width(8.dp))
+            val go = actionRunCallback<SkipAction>()
+            if (skip == BUTTON) CircleIconButton(ImageProvider(R.drawable.ic_w_skip), "Skip", go, GlanceModifier.size(BUTTON), backgroundColor = p.workButton, contentColor = p.onWorkSoft)
+            else PillButton("Skip", null, go, p.workButton, p.onWorkSoft, GlanceModifier.width(skip), skip)
         }
     }
 }

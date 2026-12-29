@@ -1,6 +1,7 @@
 package app.fittrack
 
 import app.fittrack.system.Reminders
+import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
@@ -35,6 +36,11 @@ const val ACTION_REPORT = "app.fittrack.REPORT"
 
 class MainActivity : ComponentActivity() {
     private val launches = MutableStateFlow<String?>(null)
+
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(newBase)
+        holdTextSize(newBase)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()

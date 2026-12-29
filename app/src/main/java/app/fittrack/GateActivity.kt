@@ -4,6 +4,7 @@ import app.fittrack.ui.rememberToday
 import app.fittrack.ui.LocalToday
 import app.fittrack.data.gateNeeded
 import androidx.compose.runtime.CompositionLocalProvider
+import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
@@ -36,6 +37,11 @@ class GateActivity : ComponentActivity() {
     /** Goes up each time the gate leaves the screen, so its wait or squats start over. */
     private var visit by mutableIntStateOf(0)
     private val leave = Runnable { finish() }
+
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(newBase)
+        holdTextSize(newBase)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()

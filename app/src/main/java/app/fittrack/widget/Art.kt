@@ -1,5 +1,21 @@
 package app.fittrack.widget
 
+import app.fittrack.ui.Tab
+import app.fittrack.ui.Paper
+import app.fittrack.anim.poseAt
+import app.fittrack.anim.drawAnim
+import app.fittrack.anim.animColorsFor
+import app.fittrack.anim.Anim
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.graphics.drawscope.inset
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.CornerRadius
+import android.text.TextUtils
+import android.text.TextPaint
+import android.text.StaticLayout
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -39,6 +55,48 @@ object Art {
         val b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         Canvas(b).drawText(text, pad.toFloat(), (pad - r.top).toFloat(), p)
         return Pic(b, w / s, h / s)
+    }
+
+    /**
+     * [text] in the app's serif on at most [lines] lines, [widthDp] wide and at most [most] high: as big as fits from [sp] down
+     * to [least]. Words stay whole; what still doesn't fit ends in "…".
+     */
+    fun words(context: Context, text: String, sp: Float, least: Float, widthDp: Float, lines: Int, most: Float): Pic {
+        val s = scale(context)
+        val w = (widthDp * s).toInt().coerceAtLeast(1)
+        val p = TextPaint(paint()).apply { typeface = runCatching { ResourcesCompat.getFont(context, R.font.newsreader_medium) }.getOrNull() }
+        fun lay(size: Float, max: Int): StaticLayout {
+            p.textSize = size * s
+            return StaticLayout.Builder.obtain(text, 0, text.length, p, w).setMaxLines(max).setEllipsize(TextUtils.TruncateAt.END).setIncludePad(false).setLineSpacing(0f, 0.95f).build()
+        }
+        fun fits(size: Float): Boolean {
+            val l = lay(size, Int.MAX_VALUE)
+            return l.lineCount <= lines && l.height <= most * s && text.split(' ').all { p.measureText(it) <= w }
+        }
+        val size = generateSequence(sp) { it - 1f }.takeWhile { it > least }.firstOrNull { fits(it) } ?: least
+        val oneLine = lay(size, 1).height
+        val l = lay(size, (most * s / oneLine).toInt().coerceIn(1, lines))
+        val b = Bitmap.createBitmap(w, l.height.coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+        l.draw(Canvas(b))
+        return Pic(b, w / s, b.height / s)
+    }
+
+    /** The moment of an exercise that shows best what it is: the middle of the move. */
+    private const val MIDDLE = 0.5f
+
+    /** An exercise's picture on a rounded card of its own, in the app's colours for light or dark. */
+    fun move(context: Context, a: Anim, wDp: Float, hDp: Float, dark: Boolean, black: Boolean): Pic {
+        val s = scale(context)
+        val w = (wDp * s).toInt().coerceAtLeast(1)
+        val h = (hDp * s).toInt().coerceAtLeast(1)
+        val c = Paper.scheme(dark, Tab.Workout, black)
+        val b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val size = Size(w.toFloat(), h.toFloat())
+        CanvasDrawScope().draw(Density(s), LayoutDirection.Ltr, androidx.compose.ui.graphics.Canvas(b.asImageBitmap()), size) {
+            drawRoundRect(c.surfaceContainer, cornerRadius = CornerRadius(18f * s))
+            inset(6f * s) { drawAnim(a, poseAt(a, MIDDLE), animColorsFor(c.surfaceContainer, c.onSurface, c.onSurfaceVariant)) }
+        }
+        return Pic(b, wDp, hDp)
     }
 
     /** The three layers of a drinking glass [hDp] tall: its body, the water in it at [full] (0 to 1), and its outline. */

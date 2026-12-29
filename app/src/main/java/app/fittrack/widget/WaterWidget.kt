@@ -18,7 +18,6 @@ import androidx.glance.layout.Box
 import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.padding
 import app.fittrack.data.AppData
-import app.fittrack.data.Day
 import app.fittrack.data.Store
 
 /** Glasses of water today in a glass that fills up, with buttons to add or take one away. */
@@ -27,9 +26,11 @@ class WaterWidget : GlanceAppWidget() {
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         Store.load(context)
+        Widgets.lookAgain()
         provideContent {
             val d by Store.data.collectAsState()
-            d?.let { WaterBody(it, Day.today()) }
+            val at by Widgets.at.collectAsState()
+            d?.let { WaterBody(it, at.day) }
         }
     }
 }
@@ -43,7 +44,7 @@ fun WaterBody(d: AppData, day: String) {
     val size = LocalSize.current
     val p = WPalette(d.settings)
     val t = Today(d, day)
-    if (size.height < 110.dp) {
+    if (size.height < SLIM) {
         Box(GlanceModifier.fillMaxSize().cornerRadius(24.dp).background(p.card).padding(8.dp)) {
             WaterPill(p, t, GlanceModifier.fillMaxSize())
         }

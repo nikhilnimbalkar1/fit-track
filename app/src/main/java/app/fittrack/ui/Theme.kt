@@ -1,6 +1,5 @@
 package app.fittrack.ui
 
-import android.content.Context
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
@@ -105,10 +104,6 @@ fun ColorScheme.pureBlack(): ColorScheme = copy(
     surfaceContainerLow = Color(0xFF0C0C0C), surfaceContainer = Color(0xFF151515), surfaceContainerHigh = Color(0xFF1E1E1E), surfaceContainerHighest = Color(0xFF282828),
     outlineVariant = Color(0xFF2E2E2E),
 )
-
-/** The scheme for [s] in light or [dark] mode, in [tab]'s colour. Widgets use this too. */
-@Suppress("UNUSED_PARAMETER")
-fun schemeFor(context: Context, s: Settings, dark: Boolean, tab: Tab = Tab.Today): ColorScheme = Paper.scheme(dark, tab, s.black)
 
 fun isDark(s: Settings, system: Boolean) = when (s.mode) {
     "light" -> false

@@ -35,8 +35,17 @@ fun roundKg(kg: Double): Double = (kg * 100).roundToInt() / 100.0
 
 fun applyPhase(l: Lift, ph: Phase?, step: Double): Lift = when {
     ph == null -> l
-    ph.deload -> l.copy(sets = max(2, (l.sets * 0.6).roundToInt()), load = if (l.kg > 0) roundKg(roundDown(l.kg * 0.8, step)) else null)
-    ph.build && isMain(l) -> l.copy(sets = l.sets + 1)
+    ph.deload -> max(2, (l.sets * 0.6).roundToInt()).let { n ->
+        l.copy(
+            sets = n, load = if (l.kg > 0) roundKg(roundDown(l.kg * 0.8, step)) else null,
+            // Drop sets go first; sets with their own weight get lighter too.
+            rows = l.rows?.let { rowsOf(l).sortedBy { r -> r.type == SetType.Drop }.take(n).map { r -> r.copy(kg = r.kg?.let { roundKg(roundDown(it * 0.8, step)) }) } },
+        )
+    }
+    ph.build && isMain(l) -> l.copy(sets = l.sets + 1, rows = l.rows?.let {
+        // The added set goes right after the last ordinary one, before any drop set.
+        rowsOf(l).toMutableList().apply { val i = indexOfLast { it.type == SetType.Normal }; add(i + 1, getOrNull(i) ?: SetSpec()) }
+    })
     ph.strength && isMain(l) -> l.copy(reps = "6–8", rest = 120)
     else -> l
 }

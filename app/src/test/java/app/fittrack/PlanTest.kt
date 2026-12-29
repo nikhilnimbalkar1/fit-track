@@ -147,7 +147,7 @@ class PlanTest {
         val back = liftsOf(w, "A", today).first { it.id == "bp" }
         assertEquals("Flat bench press", back.name)
         assertEquals(5, back.sets)
-        w = removeCustom(tickSetsTo(w, "A", back, 2, today), "A", "bp")
+        w = removeCustom(tickSet(tickSet(w, "A", back.id, 1, today), "A", back.id, 2, today), "A", "bp")
         assertTrue(liftsOf(w, "A", today).none { it.id == "bp" })
         assertNull(progressOf(w, "A").sets["bp"])
     }
@@ -155,11 +155,11 @@ class PlanTest {
     @Test
     fun extraSetsAreForTodayOnly() {
         val lift = liftsOf(noProgram, "A", today).first()
-        var w = extraSet(noProgram, "A", lift.id, 1, today)
-        w = extraSet(w, "A", lift.id, 1, today)
+        var w = addSetToday(noProgram, "A", lift.id, today)
+        w = addSetToday(w, "A", lift.id, today)
         assertEquals(lift.sets + 2, liftsOf(w, "A", today).first().sets)
         assertEquals(lift.sets, planOf(w, "A")!!.lifts.first().sets)
-        w = extraSet(w, "A", lift.id, -1, today)
+        w = removeSetToday(w, "A", lift.id, lift.sets + 2, today)
         assertEquals(lift.sets + 1, liftsOf(w, "A", today).first().sets)
         val done = finishWorkout(AppData(workout = tick(w, "A", today)), "A", today).workout
         assertEquals(lift.sets, liftsOf(done, "A", Day.add(today, 2)).first().sets)

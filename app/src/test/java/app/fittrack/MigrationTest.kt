@@ -3,6 +3,14 @@ package app.fittrack
 import app.fittrack.data.AppData
 import app.fittrack.data.finishWorkout
 import app.fittrack.data.liftsOf
+import app.fittrack.data.Next
+import app.fittrack.data.SetLog
+import app.fittrack.data.doneRows
+import app.fittrack.data.logOf
+import app.fittrack.data.nextUp
+import app.fittrack.data.previousSet
+import app.fittrack.data.setIsDone
+import app.fittrack.data.tickSet
 import app.fittrack.system.Barcodes
 import app.fittrack.ui.Paper
 import app.fittrack.ui.Tab
@@ -54,6 +62,51 @@ class MigrationTest {
 
         val again = json.decodeFromString(AppData.serializer(), json.encodeToString(AppData.serializer(), done))
         assertEquals(done, again)
+    }
+
+    /** What 2.5.2 saves in the middle of a workout: a workout of the person's own, an added set for today, and logs. */
+    private val v252 = """{"version":2,"workout":{"letter":"A","due":"2026-12-29",
+        "plans":[{"id":"A","name":"Push day","lifts":[
+            {"id":"bp","name":"Flat bench press","sets":4,"reps":"6–10","kg":10.0,"group":null,"rest":90,"tip":"","custom":false,"anim":"bench_press","ex":"Dumbbell_Bench_Press","load":null},
+            {"id":"c1","name":"Lateral raise","sets":3,"reps":"12–15","kg":4.0,"group":"g1","rest":60,"tip":"","custom":true,"anim":null,"ex":null,"load":null},
+            {"id":"c2","name":"Dips","sets":3,"reps":"8–12","kg":0.0,"group":"g1","rest":60,"tip":"","custom":true,"anim":null,"ex":null,"load":null}],
+            "warmup":true,"finisher":"A","warm":null}],
+        "progress":{"A":{"warm":["wu1"],"sets":{"bp":2},"skipped":["c2"],"rounds":0,"fin":false,"startedAt":123,
+            "logs":{"bp":[{"reps":9,"kg":12.0,"sec":41},{"reps":8,"kg":12.0,"sec":null}]},"extra":{"bp":1},"focus":"bp","hold":null}},
+        "kg":{"bp":12.0},"programOn":false,"suggest":{"c1":5.0},"restEnd":null,
+        "sessions":[{"day":"2026-12-27","letter":"A","minutes":50,"sets":4,"rounds":0,"t":5,"lifts":[{"id":"bp","name":"Flat bench press","sets":[{"reps":10,"kg":12.0,"sec":40},{"reps":9,"kg":12.0,"sec":null}]}],"week":2}]},
+        "settings":{"timeSets":false,"sounds":true}}"""
+
+    @Test
+    fun version252DataOpensMidWorkout() {
+        val today = "2026-12-29"
+        val d = json.decodeFromString(AppData.serializer(), v252)
+        val w = d.workout
+        val bp = liftsOf(w, "A", today).first()
+        assertEquals("today's added set is still there", 5, bp.sets)
+        assertEquals(12.0, bp.kg, 1e-9)
+        assertNull("plain sets stay a plain count", bp.rows)
+        val p = w.progress.getValue("A")
+        assertEquals(listOf(true, true, false, false, false), (1..5).map { setIsDone(p, "bp", it) })
+        assertEquals(SetLog(9, 12.0, 41), logOf(p, "bp", 1))
+        assertEquals(3, (nextUp(w, "A", today) as Next.Lifting).setNo)
+        assertEquals(SetLog(9, 12.0), previousSet(w, bp, 2))
+        assertTrue("the set ring stays until the list is chosen", !d.settings.workoutList)
+
+        // A set done out of order keeps the two old logs as they were.
+        val w4 = tickSet(w, "A", "bp", 5, today, SetLog(12, 8.0))
+        assertEquals(listOf(SetLog(9, 12.0, 41), SetLog(8, 12.0), SetLog(12, 8.0)), w4.progress.getValue("A").logs["bp"])
+        assertEquals(listOf(0, 1, 4), doneRows(w4.progress.getValue("A"), "bp"))
+
+        // Finished without any question, as the widget does: every log is in the session and the plan is as it was.
+        val done = finishWorkout(d.copy(workout = w4), "A", today).workout
+        assertEquals(d.workout.sessions, done.sessions.dropLast(1))
+        assertEquals(listOf(9, 8, 12), done.sessions.last().lifts.single().sets.map { it.reps })
+        assertEquals(d.workout.plans, done.plans)
+        assertEquals(d.workout.kg, done.kg)
+
+        val again = json.decodeFromString(AppData.serializer(), json.encodeToString(AppData.serializer(), d.copy(workout = w4)))
+        assertEquals(d.copy(workout = w4), again)
     }
 
     @Test

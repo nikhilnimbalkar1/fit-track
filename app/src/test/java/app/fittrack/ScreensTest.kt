@@ -224,14 +224,14 @@ class ScreensTest {
         val d = sample()
         WorkoutScreen(d.copy(workout = d.workout.copy(programStart = day(-23), progress = emptyMap(), letter = "B")), SnackbarHostState())
     }
-    @Test fun gate() = shot("70-gate") { app.fittrack.ui.GateScreen(sample().let { it.copy(workout = it.workout.copy(progress = emptyMap())) }, "Instagram", true, {}, {}, {}) }
-    @Test fun gateDark() = shot("71-gate-dark", Settings(mode = "dark")) { app.fittrack.ui.GateScreen(sample(), "Instagram", true, {}, {}, {}) }
-    @Test fun gateSquats() = shot("72-gate-squats") { app.fittrack.ui.GateSquats(6) {} }
-    @Test fun gateWait() = shot("73-gate-wait") { app.fittrack.ui.GateWait(sample(), "Instagram", 18, {}, {}) }
-    @Test fun settingsIgnore() = shot("74-settings-ignore") {
+    @Test fun gate() = shot("90-gate") { app.fittrack.ui.GateScreen(sample().let { it.copy(workout = it.workout.copy(progress = emptyMap())) }, "Instagram", true, {}, {}, {}) }
+    @Test fun gateDark() = shot("91-gate-dark", Settings(mode = "dark")) { app.fittrack.ui.GateScreen(sample(), "Instagram", true, {}, {}, {}) }
+    @Test fun gateSquats() = shot("92-gate-squats") { app.fittrack.ui.GateSquats(6) {} }
+    @Test fun gateWait() = shot("93-gate-wait") { app.fittrack.ui.GateWait(sample(), "Instagram", 18, {}, {}) }
+    @Test fun settingsIgnore() = shot("94-settings-ignore") {
         SettingsScreen(sample().let { it.copy(settings = it.settings.copy(gateOn = true, gateApps = setOf("a", "b", "c"), lockOn = true)) }, SnackbarHostState(), "ignore")
     }
-    @Test fun settingsIgnoreOffDark() = shot("75-settings-ignore-off-dark", Settings(mode = "dark")) { SettingsScreen(sample(), SnackbarHostState(), "ignore") }
+    @Test fun settingsIgnoreOffDark() = shot("95-settings-ignore-off-dark", Settings(mode = "dark")) { SettingsScreen(sample(), SnackbarHostState(), "ignore") }
     @Test fun food() = shot("05-food") { FoodScreen(sample(), SnackbarHostState(), null, {}) }
     @Test fun foodDark() = shot("06-food-dark", Settings(theme = "berry", mode = "dark", black = true)) { FoodScreen(sample(), SnackbarHostState(), null, {}) }
     @Test fun progress() = shot("07-progress") { ProgressScreen(sample(), SnackbarHostState()) }
@@ -346,8 +346,8 @@ class ScreensTest {
     @Test fun foodSheet() = shot("50-food-sheet") { app.fittrack.ui.FoodSheet(sample(), today, "lunch", kotlinx.coroutines.MainScope(), SnackbarHostState()) {} }
 
     private fun measured() = sample().let { it.copy(settings = it.settings.copy(dishes = Dishes(plateCm = 26, thaliCm = 31, bowlCm = 12))) }
-    @Test fun settingsDishes() = shot("70-settings-dishes") { SettingsScreen(measured(), SnackbarHostState(), "food") }
-    @Test fun settingsDishesDark() = shot("71-settings-dishes-dark", Settings(mode = "dark")) { SettingsScreen(measured(), SnackbarHostState(), "food") }
+    @Test fun settingsDishes() = shot("84-settings-dishes") { SettingsScreen(measured(), SnackbarHostState(), "food") }
+    @Test fun settingsDishesDark() = shot("85-settings-dishes-dark", Settings(mode = "dark")) { SettingsScreen(measured(), SnackbarHostState(), "food") }
 
     /** Log food after the camera, and with [side] after its side photo too. */
     private fun foodPhotos(name: String, settings: Settings, side: Boolean) {
@@ -377,10 +377,10 @@ class ScreensTest {
             }
         }
     }
-    @Test fun foodPhoto() = foodPhotos("72-food-photo", Settings(), side = false)
-    @Test fun foodPhotoDark() = foodPhotos("73-food-photo-dark", Settings(mode = "dark"), side = false)
-    @Test fun foodPhotoSide() = foodPhotos("74-food-photo-side", Settings(), side = true)
-    @Test fun foodPhotoSideDark() = foodPhotos("75-food-photo-side-dark", Settings(mode = "dark"), side = true)
+    @Test fun foodPhoto() = foodPhotos("86-food-photo", Settings(), side = false)
+    @Test fun foodPhotoDark() = foodPhotos("87-food-photo-dark", Settings(mode = "dark"), side = false)
+    @Test fun foodPhotoSide() = foodPhotos("88-food-photo-side", Settings(), side = true)
+    @Test fun foodPhotoSideDark() = foodPhotos("89-food-photo-side-dark", Settings(mode = "dark"), side = true)
 
     @Test fun activityPage() = shot("51-activity") { app.fittrack.ui.ActivityScreen(sample(), SnackbarHostState()) }
     @Test fun activityPageDark() = shot("68-activity-dark", Settings(mode = "dark")) { app.fittrack.ui.ActivityScreen(sample().copy(days = emptyMap()), SnackbarHostState()) }
@@ -391,6 +391,37 @@ class ScreensTest {
     @Test fun switcher() = shot("55-switcher") {
         app.fittrack.ui.WorkoutSwitcher(app.fittrack.data.plansOf(planned().workout), "A", "B", {}, {}, {})
     }
+
+    /** A workout with typed sets, some done out of order, as the list shows it. */
+    private fun typed(): AppData {
+        val W = app.fittrack.data.SetSpec(app.fittrack.data.SetType.Warmup, "12")
+        val N = app.fittrack.data.SetSpec()
+        val D = app.fittrack.data.SetSpec(app.fittrack.data.SetType.Drop, "12–15")
+        val d = sample()
+        var w = app.fittrack.data.editRows(d.workout.copy(programOn = false), "A", "bp", listOf(W, N, N, N, D))
+        w = w.copy(progress = mapOf("A" to Progress(warm = setOf("wu1", "wu2", "wu3", "wu4", "wu5"), sets = mapOf("gs" to 4), logs = mapOf("gs" to List(4) { SetLog(10, 12.0) }), startedAt = now)))
+        w = app.fittrack.data.tickSet(w, "A", "bp", 1, today, SetLog(12, 6.0))
+        w = app.fittrack.data.tickSet(w, "A", "bp", 2, today, SetLog(10, 12.0))
+        w = app.fittrack.data.tickSet(w, "A", "bp", 4, today, SetLog(9, 12.0))
+        w = app.fittrack.data.addSetToday(w, "A", "row", today)
+        return d.copy(workout = w, settings = Settings(workoutList = true))
+    }
+    @Test fun workoutList() = shot("70-workout-list") { WorkoutScreen(typed(), SnackbarHostState()) }
+    @Test fun workoutListDark() = shot("71-workout-list-dark", Settings(mode = "dark")) {
+        val d = typed()
+        WorkoutScreen(d.copy(workout = d.workout.copy(restEnd = now + 75_000, restStart = now - 15_000)), SnackbarHostState())
+    }
+    private fun bench() = app.fittrack.data.liftsOf(typed().workout, "A", today).first { it.id == "bp" }
+    @Test fun setType() = shot("72-set-type") { app.fittrack.ui.Domain(app.fittrack.ui.Tab.Workout) { app.fittrack.ui.SetTypeContent(bench(), 3, {}, {}) } }
+    @Test fun setTypeDark() = shot("73-set-type-dark", Settings(mode = "dark")) { app.fittrack.ui.Domain(app.fittrack.ui.Tab.Workout) { app.fittrack.ui.SetTypeContent(bench(), 5, {}, {}) } }
+    @Composable private fun Finish() = app.fittrack.ui.Domain(app.fittrack.ui.Tab.Workout) {
+        app.fittrack.ui.FinishContent("Push day", app.fittrack.data.planChanges(typed().workout, "A", today), app.fittrack.anim.rememberAnims(), {}, {})
+    }
+    @Test fun finishSave() = shot("74-finish-save") { Finish() }
+    @Test fun finishSaveDark() = shot("75-finish-save-dark", Settings(mode = "dark")) { Finish() }
+    @Test fun setEditor() = shot("76-plan-sets") { app.fittrack.ui.PlanScreen(typed(), SnackbarHostState(), "A", "bp") }
+    @Test fun setEditorDark() = shot("77-plan-sets-dark", Settings(mode = "dark")) { app.fittrack.ui.PlanScreen(typed(), SnackbarHostState(), "A", "bp") }
+    @Test fun targetDialog() = shot("78-set-target") { app.fittrack.ui.TargetDialog(bench(), 5, 1.0, {}) { _, _, _ -> } }
 
     /** Every animation at three moments, drawn by the app's engine, to compare with the preview sheets. */
     @Test

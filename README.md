@@ -39,7 +39,10 @@ The look is "Paper": a warm off-white page, Newsreader serif titles and Instrume
 - **Workout editor**: days, then exercises with a Superset link between every two (tap to join, Unlink to split; three or more make a tri-set or giant set), the warm-up, and the finisher, named by its moves: thrusters, push-ups and mountain climbers; dumbbell swings, lunges and push-ups; or plank, mountain climbers and bicycle crunches.
 - **Any workout, any day**: tap Change to do another workout today, even on a rest day or after finishing one; the plan carries on the next day.
 - **Any exercise, any order**: each exercise is a short row with a play button; tap it to do that exercise now. Tap the row for its sets, weight, swap, skip and edit options.
-- **One more set**: add an extra set to any exercise for today only, without changing the plan.
+- **Ring or list**: a switch under the workout's name shows today as the set ring or as a list. The list has one exercise open with a row for every set; the set to do now is a box with kg, reps and Done. Any set can be ticked, unticked or changed in any order, with last time's set beside it, and the rest counts down in a bar at the bottom.
+- **Set types and targets**: tap a set's badge to make it a warm-up, a drop set or a set to failure. In the plan each set can have its own kg and reps. Warm-ups don't count towards muscles or heavier-weight suggestions, and a drop set follows without a rest.
+- **Save what changed**: finishing a workout done differently asks which new weights, sets and exercises to keep in it, or none ("Only today"). The widget's Finish doesn't ask and leaves the plan's weights and sets alone.
+- **One more set**: add or remove a set of any exercise for today, without changing the plan.
 - **Supersets**: done back to back, one set of each in turn, with the rest after the round.
 - **Warm-up per workout**: each workout has its own warm-up moves (pick from animated moves or type your own, set the amount, reorder), or none.
 - **One clock at a time**: starting a set or a countdown ends any rest that's still counting down.
@@ -86,7 +89,7 @@ Requirements: JDK 17+ and the Android SDK (platform 35, build-tools 35).
 ```
 ./gradlew assembleRelease      # app/build/outputs/apk/release/app-release.apk
 tools/release.sh app/build/outputs/apk/release/app-release.apk notes.md   # the build and notes into dist/ for download
-./gradlew testDebugUnitTest    # 180 tests, including screen renders into app/build/shots
+./gradlew testDebugUnitTest    # 236 tests, including screen renders into app/build/shots
 ```
 
 To sign a release that installs over an existing copy, put the original `fittrack.jks` in `app/` and its password in `~/.gradle/gradle.properties` as `fittrack.keyPassword=…` (or the `FITTRACK_KEY_PASSWORD` environment variable). Neither is in git. Without them, the release is signed with the debug key, which can't update an app signed with the original key.
@@ -102,7 +105,7 @@ To sign a release that installs over an existing copy, put the original `fittrac
 ## Tests
 
 - `ScreensTest` draws every screen, sheet and dialog with sample data into `app/build/shots`, writes each screen's text next to it, and fails if any text joins facts with " · " or runs to a sentence of explanation (only the how-to steps, coach and report tips and a plan's exercise lists may be long).
-- `FlowsTest` taps through the main flows on real screens with the real store: finishing an exercise pauses until the next is started, a timed move logs itself when its countdown ends, a ready-made plan replaces the workouts, days are picked for your own workout, supersets are joined and split, and a finisher is chosen.
+- `FlowsTest` taps through the main flows on real screens with the real store: finishing an exercise pauses until the next is started, a timed move logs itself when its countdown ends, a ready-made plan replaces the workouts, days are picked for your own workout, supersets are joined and split, a finisher is chosen, sets are ticked out of order in the list and the changes saved on finishing, and sets get their own targets.
 - `GateTest` checks when the gate shows, its passes, squat counting on made-up sensor readings (and that walking and shaking don't count) and what the lock screen says. `NudgeTest` runs them with Android's own services and taps through the gate.
 - The other tests cover the plan and program logic, food parsing, reports, Gemini retries and the animation geometry.
 

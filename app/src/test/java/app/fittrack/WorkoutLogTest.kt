@@ -39,8 +39,8 @@ import app.fittrack.data.setTimeSeries
 import app.fittrack.data.avgSetSeconds
 import app.fittrack.data.workSeconds
 import app.fittrack.data.startSet
-import app.fittrack.data.tickSetsTo
-import app.fittrack.data.untickFrom
+import app.fittrack.data.tickSet
+import app.fittrack.data.untickSet
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -108,14 +108,14 @@ class WorkoutLogTest {
         assertEquals(2, n2.setNo)
         assertEquals("prefill is the last set", SetLog(10, 10.0), defaultSet(w, "A", n2.lift, 2))
 
-        w = tickSetsTo(w, "A", n2.lift, 4, today)
+        for (k in 2..4) w = tickSet(w, "A", "gs", k, today)
         assertEquals(4, progressOf(w, "A").sets["gs"])
         assertEquals(List(4) { SetLog(10, 10.0) }, progressOf(w, "A").logs["gs"])
 
         w = editSet(w, "A", n2.lift, 3, SetLog(9, 11.0), today)
         assertEquals(SetLog(9, 11.0), progressOf(w, "A").logs["gs"]!![2])
 
-        w = untickFrom(w, "A", n2.lift, 4, today)
+        w = untickSet(w, "A", n2.lift, 4, today)
         assertEquals(3, progressOf(w, "A").sets["gs"])
         assertEquals(3, progressOf(w, "A").logs["gs"]!!.size)
     }

@@ -58,26 +58,32 @@ def ring():
 
 
 def lst():
-    tab("Workout"); tap("List"); time.sleep(0.8); order, done, moved, away = [], {}, 0, 0; t0 = time.time()
+    tab("Workout"); tap("List"); time.sleep(0.8); order, done, away = [], {}, 0; t0 = time.time()
+    def nxt():
+        """The big Done of the open set, or for a set in seconds the round tick next to its Start."""
+        w = wide(); f = next((b for t, b in w if t == "Done"), None)
+        if f: return f
+        if any(re.match(r"Start \d+ s", t) for t, c, b, n in items(PKG)):
+            return next((b for t, c, b, n in items(PKG) if re.match(r"Mark set \d+ of \d+ done", c)), None)
     for i in range(60):
-        may_tap("Skip rest", wait=0.3, quiet=True); w = wide(); f = next((b for t, b in w if t == "Done"), None)
+        may_tap("Skip rest", wait=0.3, quiet=True); f = nxt()
         if not f:
             # The next set isn't on the screen: how far away is it?
-            away += 1; found = False
+            away += 1
             for _ in range(5):
-                up(500); time.sleep(0.3); f = next((b for t, b in wide() if t == "Done"), None)
-                if f: found = True; break
-            if not found:
+                up(500); time.sleep(0.3); f = nxt()
+                if f: break
+            if not f:
                 top()
                 for _ in range(8):
-                    f = next((b for t, b in wide() if t == "Done"), None)
+                    f = nxt()
                     if f: break
                     up(500); time.sleep(0.3)
             if not f: break
         click((f[0] + f[2]) // 2, (f[1] + f[3]) // 2); time.sleep(0.6); s = prog().get("sets", {})
         for k, v in s.items():
             if done.get(k) != v: order.append(k); done[k] = v
-        if i in (4, 12, 20): shot(f"list-{i}")
+        if i in (4, 12, 20, 24): shot(f"list-{i}")
         if sum(done.values()) >= 26: break
     note("E2", sum(done.values()) == 26, f"{sum(done.values())} of 26 sets in the list in {time.time() - t0:.0f} s, order {' '.join(order)}; the next Done button was off the screen {away} times")
     shot("list-end"); dump("list, all sets done"); top(); tap("Finish workout", scroll=True); time.sleep(1); shot("list-finish-question"); log("question:", words()[-8:]); may_tap("Finish", wait=2); time.sleep(2); shot("list-done")

@@ -26,7 +26,10 @@ class FakeCamera(private val ctx: Context) : ActivityResultRegistry(), ActivityR
     val shots = mutableListOf<String>()
     var picks = 0
 
+    var launches = 0
+
     override fun <I, O> onLaunch(requestCode: Int, contract: ActivityResultContract<I, O>, input: I, options: ActivityOptionsCompat?) {
+        launches++
         when (contract) {
             is ActivityResultContracts.TakePicture -> {
                 val name = (input as Uri).lastPathSegment!!
@@ -46,7 +49,7 @@ class FakeCamera(private val ctx: Context) : ActivityResultRegistry(), ActivityR
     private fun photoFile(name: String) = File(File(ctx.cacheDir, "photos").apply { mkdirs() }, name)
 
     /** Why a photo didn't show up, for a failing test's message. */
-    fun trouble(): String = "shots $shots, picks $picks; " + shots.joinToString { n ->
+    fun trouble(): String = "launches $launches, shots $shots, picks $picks; " + listOf("meal.jpg", "side.jpg").joinToString { n ->
         runCatching {
             val uri = app.fittrack.ai.Photos.cameraUri(ctx, n == "side.jpg")
             android.graphics.ImageDecoder.decodeBitmap(android.graphics.ImageDecoder.createSource(ctx.contentResolver, uri)).run { "$n $width x $height" }

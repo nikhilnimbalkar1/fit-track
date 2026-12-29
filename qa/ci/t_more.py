@@ -90,13 +90,13 @@ def h4():
 
 def h5():
     tab("Today"); up(); up(); may_tap("Weekly report", scroll=True); time.sleep(1); shot("report-monday"); dump("Weekly report on a Monday morning"); up(); shot("report-monday-2"); dump("Weekly report, further down"); top()
-    note("H5-next", None, f"next week can be opened: {enabled('Next week')}")
-    may_tap("Previous week", wait=1) or may_tap("Week before", wait=1); time.sleep(0.8); shot("report-last"); dump("last week"); up(); shot("report-last-2"); dump("last week, further down"); d = data(); mon = "2026-12-28"; days = [fix.add(mon, i) for i in range(7)]
+    note("H5-next", None, f"next week can be opened: {enabled('Next day')}")
+    may_tap("Previous day", wait=1); time.sleep(0.8); shot("report-last"); dump("last week"); up(); shot("report-last-2"); dump("last week, further down"); d = data(); mon = "2026-12-28"; days = [fix.add(mon, i) for i in range(7)]
     k = [sum(f["kcal"] for f in (d["days"].get(x) or {}).get("food", [])) for x in days]; s = [x for x in d["workout"]["sessions"] if x["day"] in days]; w = [x for x in d["days"].get(mon, {}).get("act", [])]
     burned = sum(a["kcal"] for x in days for a in (d["days"].get(x) or {}).get("act", [])); mins = sum(a["min"] for x in days for a in (d["days"].get(x) or {}).get("act", [])); n = sum(len((d["days"].get(x) or {}).get("act", [])) for x in days); wat = [(d["days"].get(x) or {}).get("water", 0) for x in days]
     note("H6", None, f"by hand for 28 Dec to 3 Jan: kcal {k} average {sum(k) / 7:.0f}; {len(s)} workouts, {n} activities, {mins} min, {burned} kcal burned; water {wat}")
     top()
-    for _ in range(7): may_tap("Previous week", wait=1, quiet=True) or may_tap("Week before", wait=1, quiet=True)
+    for _ in range(7): may_tap("Previous day", wait=1, quiet=True)
     time.sleep(0.6); shot("report-empty"); dump("a week with no data")
 
 

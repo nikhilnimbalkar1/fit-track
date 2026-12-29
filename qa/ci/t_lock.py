@@ -16,7 +16,7 @@ def lock_shot(name):
 
 
 def l1():
-    lock_shot("lock-before"); a = walls(); log("before", a); home(); shot("home-before")
+    lock_shot("lock-before"); a = walls(); log("before", a); home(); shot("home-before"); launch(2)
     settings("Hard to ignore"); flip("Status on lock screen"); time.sleep(0.6); shot("lock-ask"); dump("asking"); tap("Replace"); time.sleep(4); b = walls(); log("after", b); home(); time.sleep(2); shot("home-after"); lock_shot("lock-on"); note("L1", a[1] != b[1], f"wallpaper files before {a[1]}, after {b[1]}")
     launch(2); tab("Food"); tap("More water") if see("More water") else None; tab("Workout"); may_tap("Done", wait=2); home(); time.sleep(3.5); lock_shot("lock-after-water")
     set_date(f"{MON} 23:59:40"); time.sleep(3); lock_shot("lock-before-midnight"); time.sleep(110); log(sh("date")); lock_shot("lock-after-midnight"); time.sleep(120); log(sh("date")); lock_shot("lock-after-midnight-4min")

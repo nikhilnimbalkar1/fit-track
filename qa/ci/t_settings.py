@@ -119,8 +119,8 @@ def j6():
 def j4():
     sh(f"rm -rf {DL}/*; mkdir -p {DL}/Backups; echo mine > {DL}/Backups/fittrack-2020-01-01.json; echo mine > {DL}/Backups/fittrack-notes.json; echo mine > {DL}/Backups/holiday.json")
     settings("Backup and restore"); tap("Back up every day"); time.sleep(2); shot("choose-folder"); dump("choosing a folder", None)
-    may_tap("Show roots", wait=2); time.sleep(0.8); b = [b for t, c, b, n in items() if t == "Downloads"]
-    if b: click((b[-1][0] + b[-1][2]) // 2, (b[-1][1] + b[-1][3]) // 2); time.sleep(1.2)
+    # The window opens at the top of the phone's storage, or in Downloads, which can't be chosen itself.
+    may_tap("Download", wait=2); time.sleep(1); shot("folder-download"); log("Downloads itself can be chosen:", enabled("USE THIS FOLDER"))
     may_tap("Backups", wait=3); time.sleep(1); shot("folder-open"); may_tap("USE THIS FOLDER", wait=3, exact=False); time.sleep(1); may_tap("ALLOW", wait=2, exact=False); time.sleep(2.5); shot("folder-chosen"); dump("folder chosen"); log("uri", S().get("backupUri"), "last", S().get("lastBackup")); log(sh(f"ls {DL}/Backups"))
     note("J4", f"fittrack-{T}.json" in sh(f"ls {DL}/Backups"), f"first backup: {sh(f'ls {DL}/Backups')}")
     tap("Back up now"); time.sleep(1.5); note("J4-again", None, f"Back up now a second time: {sh(f'ls {DL}/Backups')}; {[w for w in words() if 'acked' in w]}")
@@ -136,7 +136,9 @@ def j4():
 
 def j7():
     settings("AI assistant"); shot("ai"); dump("AI assistant"); note("J7-test", enabled("Test") is False, f"Test without a key can be pressed: {enabled('Test')}")
-    fill(0, "not-a-real-key"); keyboard_away(); shot("ai-key"); may_tap("Show key", wait=1); time.sleep(0.3); note("J7-show", "not-a-real-key" in texts(), f"Show key: {texts()[:1]}"); set_date(sh("date +%Y-%m-%d") + " 10:00:00"); tap("Test"); time.sleep(6); shot("ai-test"); note("J7-wrong", None, f"Test with a wrong key says {[w for w in words() if 'key' in w.lower() or 'Gemini' in w]}")
+    fill(0, "not-a-real-key"); keyboard_away(); shot("ai-key"); may_tap("Show key", wait=1); time.sleep(0.3); note("J7-show", "not-a-real-key" in texts(), f"Show key: {texts()[:1]}"); set_date(sh("date +%Y-%m-%d") + " 10:00:00"); old = set(words()); tap("Test"); t0 = time.time(); new = []
+    while time.time() - t0 < 25 and not new: time.sleep(0.5); new = [w for w in words() if w not in old and len(w) > 12]
+    shot("ai-test"); note("J7-wrong", None, f"Test with a wrong key: after {time.time() - t0:.0f} s it says {new}")
     tap("Save"); time.sleep(0.8); note("J7-save", data()["apiKey"] == "not-a-real-key", f"saved without a check: {data()['apiKey']!r}, model {data().get('model')}, backup {data().get('fallbackModel')}")
     for s in ("Fastest", "Thorough", "Fast"):
         tap(s, scroll=True); time.sleep(0.4); log(s, data().get("aiSpeed"))
@@ -156,6 +158,6 @@ def parts():
     install("2.6", clean=True)
     set_date(T + " 10:00:00")
     b = lambda: fix.base(T); m = lambda: fix.month(T)
-    for id, fn, st in (("J1", j1, m), ("J2a", j2, b), ("J2p", j2p, None), ("J3", j3, b), ("J5", j5, m), ("J6", j6, None), ("J4", j4, b), ("J7", j7, b), ("J8", j8, b), ("J9", guided, m)):
+    for id, fn, st in (("J1", j1, m), ("J2a", j2, b), ("J2p", j2p, None), ("J3", j3, m), ("J5", j5, m), ("J6", j6, None), ("J4", j4, b), ("J7", j7, b), ("J8", j8, b), ("J9", guided, m)):
         part(id, fn, start=st)
         rotate(False)

@@ -61,7 +61,7 @@ def k2():
 
 
 def k_water():
-    due("K1-water2", TUE, "14:00", "Water"); sh("cmd statusbar expand-notifications"); time.sleep(1.8)
+    due("K1-water2", TUE, "14:00", "Water", remindMeals=False, remindWorkout=False, remindWeigh=False, remindReport=False); sh("cmd statusbar expand-notifications"); time.sleep(1.8); shot("water-shade")
     if not see("Drank a glass", pkg=None): sh("input swipe 540 700 540 1100 300"); time.sleep(0.8)
     r = may_tap("Drank a glass", wait=3, pkg=None); time.sleep(2); w = (data()["days"].get(TUE) or {}).get("water"); note("K1-drank", w == 1, f"Drank a glass ({'pressed' if r else 'button not found'}): water {w}, notifications left {notifications()}"); sh("cmd statusbar collapse")
 

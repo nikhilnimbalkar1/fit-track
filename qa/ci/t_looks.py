@@ -9,6 +9,7 @@ LOOKS = {
     "font130": ("settings put system font_scale 1.3", "settings put system font_scale 1.0"),
     "display": ("wm density 560", "wm density 450"),
     "small": ("wm size 720x1280; wm density 320", "wm size 1080x2340; wm density 450"),
+    "half": ("wm size 1080x1170; wm density 450", "wm size 1080x2340; wm density 450"),
     "tablet": ("wm size 1600x2560; wm density 320", "wm size 1080x2340; wm density 450"),
     "landscape": ("settings put system accelerometer_rotation 0; settings put system user_rotation 1", "settings put system user_rotation 0"),
     "arabic": (f"cmd locale set-app-locales {PKG} --locales ar", f"cmd locale set-app-locales {PKG} --locales en-IN"),

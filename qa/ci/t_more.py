@@ -138,6 +138,9 @@ def muscles():
         if which_tab() != "?": break
         back(); time.sleep(0.8)
     a, g = read(); same = all(abs(float(g.get(k, "0").replace("½", ".5")) - v) < 0.6 for k, v in hand.items()); note("H3-muscles-2", same, f"after the exercise list was opened once: {a}; {g}; by hand {hand}")
+    # Progress stays drawn under the exercise list, so it only counts again when its tab is left and opened anew.
+    tab("Today"); time.sleep(1); a, g = read(); same = all(abs(float(g.get(k, "0").replace("½", ".5")) - v) < 0.6 for k, v in hand.items()); note("H3-muscles-3", same, f"then another tab and back to Progress: {a}; {g}; by hand {hand}")
+    stop(); launch(3, fresh=True); a, g = read(); note("H3-muscles-4", any(v not in ("0", "") for v in g.values()), f"FitTrack closed and started again: {a}; {g}")
 
 
 def h4():

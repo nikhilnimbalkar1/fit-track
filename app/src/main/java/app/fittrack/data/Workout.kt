@@ -488,10 +488,10 @@ private fun blockOf(w: WorkoutState, letter: String, day: String, liftId: String
 /** Starts the next exercise after a finished one. */
 fun resume(w: WorkoutState, letter: String, today: String): WorkoutState = withProgress(w, letter, today) { it.copy(hold = null) }
 
-fun skip(w: WorkoutState, letter: String, today: String): WorkoutState = when (val n = nextUp(w.copy(setStart = null), letter, today)) {
-    is Next.WarmUp -> withProgress(w, letter, today) { it.copy(skipped = it.skipped + n.warm.id, hold = null) }
-    is Next.Lifting -> withProgress(w, letter, today) { it.copy(skipped = it.skipped + n.lift.id, hold = null) }.copy(setStart = null)
-    is Next.Fin -> withProgress(w, letter, today) { it.copy(skipped = it.skipped + "fin", hold = null) }
+fun skip(w: WorkoutState, letter: String, today: String, now: Long = System.currentTimeMillis()): WorkoutState = when (val n = nextUp(w.copy(setStart = null), letter, today)) {
+    is Next.WarmUp -> withProgress(w, letter, today, now) { it.copy(skipped = it.skipped + n.warm.id, hold = null) }
+    is Next.Lifting -> withProgress(w, letter, today, now) { it.copy(skipped = it.skipped + n.lift.id, hold = null) }.copy(setStart = null)
+    is Next.Fin -> withProgress(w, letter, today, now) { it.copy(skipped = it.skipped + "fin", hold = null) }
     Next.Done -> w
 }
 
@@ -621,6 +621,10 @@ fun nextLabel(n: Next): String = when (n) {
     is Next.Fin -> "Finisher: ${n.finisher.minutes} minutes"
     Next.Done -> "All done. Finish the workout to log it."
 }
+
+/** Seconds to rest once [n] is logged, which made [before] into [after]: none after an exercise's last set, or the workout's. Those wait for the person. */
+fun restNow(before: WorkoutState, after: WorkoutState, letter: String, n: Next, today: String): Int =
+    if (n !is Next.Lifting || progressOf(after, letter).hold != null || nextUp(after, letter, today) == Next.Done) 0 else restAfter(progressOf(before, letter), n)
 
 /** Seconds to rest after this set: none mid-superset or right before a drop set, the lift's rest once the round is done. */
 fun restAfter(p: Progress, n: Next.Lifting): Int {

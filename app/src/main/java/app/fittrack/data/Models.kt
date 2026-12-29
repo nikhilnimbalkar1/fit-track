@@ -192,6 +192,8 @@ data class WorkoutState(
     /** A workout chosen for [pickedDay], over the schedule or rotation. */
     val picked: String? = null,
     val pickedDay: String? = null,
+    /** The finished workout that was saved by itself after its day, until the person has been told. */
+    val savedAlone: Long? = null,
 )
 
 @Serializable

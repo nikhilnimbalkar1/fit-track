@@ -1,5 +1,9 @@
 package app.fittrack
 
+import app.fittrack.ui.rememberToday
+import app.fittrack.ui.LocalToday
+import app.fittrack.data.gateNeeded
+import androidx.compose.runtime.CompositionLocalProvider
 import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
@@ -48,9 +52,12 @@ class GateActivity : ComponentActivity() {
             }
             // Back leaves for the home screen, since going back to the app would only show this again.
             BackHandler { home() }
+            val today = rememberToday()
             FitTheme(s) {
                 d?.let { data ->
-                    key(app, visit) {
+                    // A new day can be a rest day, and the workout can be finished from the home screen meanwhile.
+                    LaunchedEffect(data, today) { if (!gateNeeded(data, today)) finish() }
+                    CompositionLocalProvider(LocalToday provides today) { key(app, visit) {
                         GateScreen(
                             data, Gate.label(this, app), SquatSensor.available(this),
                             onStart = {
@@ -61,7 +68,7 @@ class GateActivity : ComponentActivity() {
                             // Covered by another screen, the wait doesn't count.
                             onWaited = { if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) { Gate.waited(app); finish() } },
                         )
-                    }
+                    } }
                 }
             }
         }

@@ -144,11 +144,25 @@ object LockScreen {
         return context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) } ?: error("no image")
     }
 
+    /** How the card is laid out on a screen 390 units wide: its top as a share of the height, and its rows and type in units. */
+    private class Card(
+        val top: Float, val pad: Float, val band: Float, val gap: Float, val tile: Float,
+        val stateSize: Float, val stateAt: Float, val nameSize: Float, val nameMin: Float, val nameAt: Float,
+        val icon: Float, val numberSize: Float, val numberAt: Float, val unitSize: Float, val unitAt: Float,
+    )
+
+    /** Samsung keeps its clock at the top, which leaves room for a tall card in the middle. */
+    private val TALL = Card(0.478f, 14f, 90f, 12f, 72f, 14f, 31f, 32f, 22f, 66f, 24f, 22f, 35f, 14f, 54f)
+
+    /** Android's own clock fills the middle of the screen while there are no notifications, so the card is flatter there and below it. */
+    private val FLAT = Card(0.685f, 10f, 62f, 8f, 48f, 13f, 22f, 25f, 18f, 48f, 20f, 18f, 23f, 12f, 38f)
+
     /**
      * The wallpaper: [photo] filling the screen (Paper's green without one), and the card below the clock and above the
-     * fingerprint reader. Everything is laid out on a screen 390 units wide.
+     * fingerprint reader.
      */
-    fun draw(context: Context, s: LockStatus, dark: Boolean, photo: Bitmap?, w: Int, h: Int): Bitmap {
+    fun draw(context: Context, s: LockStatus, dark: Boolean, photo: Bitmap?, w: Int, h: Int, samsung: Boolean = Build.MANUFACTURER.equals("samsung", ignoreCase = true)): Bitmap {
+        val g = if (samsung) TALL else FLAT
         val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val cv = Canvas(out)
         val u = w / 390f
@@ -179,38 +193,39 @@ object LockScreen {
 
         val x = 20 * u
         val cw = w - 40 * u
-        val top = h * 0.478f
-        val pad = 14 * u
+        val top = h * g.top
+        val pad = g.pad * u
         val inner = cw - pad * 2
-        val bandH = 90 * u
-        val tileH = 72 * u
-        box(x, top, cw, pad * 2 + bandH + 12 * u + tileH, 28f, page.background)
+        val bandH = g.band * u
+        val tileH = g.tile * u
+        box(x, top, cw, pad * 2 + bandH + g.gap * u + tileH, 28f, page.background)
 
         // The workout: its state above its name, or the name alone on a rest day.
         val bx = x + pad
         val by = top + pad
         box(bx, by, inner, bandH, 18f, work.band)
         val room = inner - 36 * u
-        val name = type(R.font.newsreader_medium, 32f, work.onBand)
-        while (name.textSize > 22 * u && name.measureText(s.title) > room) name.textSize -= u
+        val name = type(R.font.newsreader_medium, g.nameSize, work.onBand)
+        while (name.textSize > g.nameMin * u && name.measureText(s.title) > room) name.textSize -= u
         if (s.state.isEmpty()) {
             text(s.title, bx + 18 * u, by + bandH / 2 - (name.ascent() + name.descent()) / 2, name, room)
         } else {
-            text(s.state, bx + 18 * u, by + 31 * u, type(R.font.instrument_semibold, 14f, work.label), room)
-            text(s.title, bx + 18 * u, by + 66 * u, name, room)
+            text(s.state, bx + 18 * u, by + g.stateAt * u, type(R.font.instrument_semibold, g.stateSize, work.label), room)
+            text(s.title, bx + 18 * u, by + g.nameAt * u, name, room)
         }
 
         fun tile(tx: Float, tw: Float, bg: Color, icon: Int, tint: Color, number: String, unit: String, ink: Color) {
-            val ty = by + bandH + 12 * u
+            val ty = by + bandH + g.gap * u
             box(tx, ty, tw, tileH, 18f, bg)
             ContextCompat.getDrawable(context, icon)?.mutate()?.apply {
                 setTint(tint.toArgb())
-                val iy = ty + (tileH - 24 * u) / 2
-                setBounds((tx + 14 * u).toInt(), iy.toInt(), (tx + 38 * u).toInt(), (iy + 24 * u).toInt())
+                val iy = ty + (tileH - g.icon * u) / 2
+                setBounds((tx + 14 * u).toInt(), iy.toInt(), (tx + (14 + g.icon) * u).toInt(), (iy + g.icon * u).toInt())
                 draw(cv)
             }
-            text(number, tx + 48 * u, ty + 35 * u, type(R.font.instrument_semibold, 22f, ink), tw - 58 * u)
-            text(unit, tx + 48 * u, ty + 54 * u, type(R.font.instrument_regular, 14f, page.onSurfaceVariant), tw - 58 * u)
+            val at = 24 + g.icon
+            text(number, tx + at * u, ty + g.numberAt * u, type(R.font.instrument_semibold, g.numberSize, ink), tw - (at + 10) * u)
+            text(unit, tx + at * u, ty + g.unitAt * u, type(R.font.instrument_regular, g.unitSize, page.onSurfaceVariant), tw - (at + 10) * u)
         }
         val over = s.kcalLeft < 0
         // With no streak yet, calories take the whole row.

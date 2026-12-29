@@ -1,5 +1,6 @@
 package app.fittrack.system
 
+import app.fittrack.widget.Widgets
 import android.app.AlarmManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
@@ -80,5 +81,9 @@ object Timers {
 }
 
 class TimerReceiver : BroadcastReceiver() {
-    override fun onReceive(context: Context, intent: Intent) = Timers.fire(context, intent)
+    override fun onReceive(context: Context, intent: Intent) {
+        Timers.fire(context, intent)
+        // The home screen stops saying until when to rest.
+        Widgets.refresh(context)
+    }
 }

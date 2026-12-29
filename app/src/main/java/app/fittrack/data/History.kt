@@ -1,5 +1,9 @@
 package app.fittrack.data
 
+import java.time.Instant
+import java.time.LocalDateTime
+import java.time.ZoneId
+
 /*
  * Finished workouts after the fact: changing, deleting and reopening them, and closing the ones left open on an earlier day.
  * A finished workout is kept twice, as a session with its sets and as an activity with its calories on the same day.
@@ -50,11 +54,14 @@ fun deleteSession(d: AppData, t: Long, today: String): AppData {
     return d.copy(workout = w).withActivity(s) { null }
 }
 
-/** Whether today's finished workout can be opened again: its workout is still in the plan and isn't already under way. */
+/**
+ * Whether a finished workout can be opened again: it's today's, or yesterday's that was saved by itself, and its workout is
+ * still in the plan and isn't already under way.
+ */
 fun canReopen(w: WorkoutState, s: Session, today: String): Boolean =
-    s.day == today && s.lifts.isNotEmpty() && planOf(w, s.letter) != null && !anyDone(progressOf(w, s.letter))
+    (s.day == today || (s.t == w.savedAlone && s.day == Day.add(today, -1))) && s.lifts.isNotEmpty() && planOf(w, s.letter) != null && !anyDone(progressOf(w, s.letter))
 
-/** Opens the workout finished today at [t] again, with its sets still ticked, to go on with it. */
+/** Opens the workout finished at [t] again, with its sets still ticked, to go on with it today. */
 fun reopenSession(d: AppData, t: Long, today: String, now: Long = System.currentTimeMillis()): AppData {
     val s = d.workout.sessions.firstOrNull { it.t == t } ?: return d
     if (!canReopen(d.workout, s, today)) return d
@@ -91,12 +98,6 @@ private fun keptQuietly(w: WorkoutState, letter: String, day: String): Set<Strin
 /** Without anything done for this long, a workout from an earlier day counts as over. */
 const val LEFT_MS = 6 * 3_600_000L
 
-/** Goes on after all with a workout from an earlier day that [rollOver] would close. */
-fun goOn(d: AppData, letter: String, today: String, now: Long = System.currentTimeMillis()): AppData {
-    val p = d.workout.progress[letter] ?: return d
-    return rollOver(d.copy(workout = d.workout.copy(progress = d.workout.progress + (letter to p.copy(last = now)))), today, now)
-}
-
 /**
  * Closes workouts left open on an earlier day: one with sets done is saved to the day it was done, one without loses its
  * ticks. A workout still under way at midnight goes on, whatever the new day has planned.
@@ -113,10 +114,10 @@ fun rollOver(d: AppData, today: String, now: Long = System.currentTimeMillis()):
             continue
         }
         val worked = p.sets.values.any { it > 0 } || p.rounds > 0 || p.fin
-        out = if (worked && planOf(w, letter) != null) finishQuietly(out, letter, day, at)
+        out = if (worked && planOf(w, letter) != null) finishQuietly(out, letter, day, at).let { x -> x.copy(workout = x.workout.copy(savedAlone = x.workout.sessions.lastOrNull { it !in w.sessions }?.t)) }
         else out.copy(workout = putBack(w, letter, p.base.orEmpty(), planChanges(w, letter, day).filter { it.key !in keptQuietly(w, letter, day) }).let { it.copy(progress = it.progress - letter) })
-        // What was chosen or finished since stays: only the old workout is closed.
-        if (w.pickedDay == today || (w.due != null && w.due > Day.add(day, 1))) {
+        // What was chosen or finished since stays: only the old workout is closed. Going on with it past midnight isn't a choice for the new day.
+        if ((w.pickedDay == today && w.picked != letter) || (w.due != null && w.due > Day.add(day, 1))) {
             out = out.copy(workout = out.workout.copy(letter = w.letter, due = w.due, picked = w.picked, pickedDay = w.pickedDay))
         }
         if (w.progress.any { (l, x) -> l != letter && x.last != null && now - x.last < LEFT_MS }) {
@@ -124,4 +125,34 @@ fun rollOver(d: AppData, today: String, now: Long = System.currentTimeMillis()):
         }
     }
     return out
+}
+
+/** When the day has to be looked at again after [now]: just after midnight, or sooner when a workout still open from before it is going to be over. */
+fun nextDayCheck(w: WorkoutState, now: LocalDateTime, zone: ZoneId = ZoneId.systemDefault()): LocalDateTime {
+    val midnight = now.toLocalDate().plusDays(1).atTime(0, 0, 2)
+    val today = now.toLocalDate().toString()
+    val over = w.progress.values.filter { p -> (p.startedAt ?: p.last)?.let { Day.of(it) < today } == true }
+        .mapNotNull { p -> p.last ?: p.startedAt }.map { LocalDateTime.ofInstant(Instant.ofEpochMilli(it + LEFT_MS + 1000), zone) }.filter { it.isAfter(now) }.minOrNull()
+    return minOf(midnight, over ?: midnight)
+}
+
+/** Taps this close together are one tap: a button on the home screen can't know yet that it was tapped. */
+private const val AGAIN_MS = 700L
+
+/** The widget's Done: ticks off what's next today and starts the rest after it. A second quick tap does nothing. */
+fun doneOnWidget(d: AppData, today: String, now: Long = System.currentTimeMillis()): AppData {
+    val x = rollOver(d, today, now)
+    val letter = todayLetter(x.workout, today) ?: return x
+    if (now - (progressOf(x.workout, letter).last ?: 0) < AGAIN_MS) return x
+    val n = nextUp(x.workout, letter, today)
+    val after = tick(x.workout, letter, today, now = now)
+    val rest = restNow(x.workout, after, letter, n, today)
+    return x.copy(workout = if (rest == 0) after.copy(restEnd = null) else after.copy(restStart = now, restEnd = now + rest * 1000L, restLabel = nextLabel(nextUp(after, letter, today))))
+}
+
+/** The widget's Skip, also only once for a double tap. */
+fun skipOnWidget(d: AppData, today: String, now: Long = System.currentTimeMillis()): AppData {
+    val x = rollOver(d, today, now)
+    val letter = todayLetter(x.workout, today) ?: return x
+    return if (now - (progressOf(x.workout, letter).last ?: 0) < AGAIN_MS) x else x.copy(workout = skip(x.workout, letter, today, now))
 }

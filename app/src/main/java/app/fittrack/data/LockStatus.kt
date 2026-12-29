@@ -11,7 +11,7 @@ fun lockStatus(d: AppData, today: String): LockStatus {
     val finished = w.sessions.lastOrNull { it.day == today }
     val letter = todayLetter(w, today)
     val (title, state) = when {
-        finished != null -> planName(w, finished.letter) to "Done"
+        finished != null -> sessionName(w, finished) to "Done"
         letter == null -> (if (letters(w).isEmpty()) "No workouts yet" else if (doneToday(w, today)) "Workout done" else "Rest day") to ""
         else -> planName(w, letter) to progressLine(w, letter, today)
     }

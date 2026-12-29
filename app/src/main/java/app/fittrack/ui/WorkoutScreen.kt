@@ -122,7 +122,7 @@ import app.fittrack.data.nextUp
 import app.fittrack.data.phaseOn
 import app.fittrack.data.progressOf
 import app.fittrack.data.removeCustom
-import app.fittrack.data.restAfter
+import app.fittrack.data.restNow
 import app.fittrack.data.roundKg
 import app.fittrack.data.setFinisherDone
 import app.fittrack.data.setKg
@@ -214,8 +214,8 @@ private fun WorkoutScreenIn(d: AppData, snack: SnackbarHostState, request: Strin
         changeW { startTimedSet(first(it), secs, now) }
     }
     /**
-     * Logs what's next once [aim] has chosen it, and starts the rest. Mid-exercise the rest starts by itself; after the
-     * last set the workout waits for the person, and a rest still counting down from an earlier set ends.
+     * Logs what's next once [aim] has chosen it, and starts the rest. Mid-exercise the rest starts by itself; after an
+     * exercise's last set the workout waits for the person, and a rest still counting down from an earlier set ends.
      */
     fun finish(l: String, log: SetLog?, aim: (WorkoutState) -> WorkoutState = { it }) {
         Timers.cancel(ctx, Timers.SET)
@@ -223,13 +223,11 @@ private fun WorkoutScreenIn(d: AppData, snack: SnackbarHostState, request: Strin
         val before = aim(w)
         val n = nextUp(before, l, today)
         val after = tick(before, l, today, log)
-        val held = progressOf(after, l).hold != null
-        if (n is Next.Lifting && !held) {
-            val rest = restAfter(progressOf(before, l), n)
-            if (rest > 0) startRest(rest, nextLabel(nextUp(after, l, today)))
-        }
-        if (held && w.restEnd != null) Timers.cancel(ctx, Timers.REST)
-        changeW { tick(aim(it), l, today, log).let { x -> if (held) x.copy(restEnd = null) else x } }
+        val over = progressOf(after, l).hold != null || nextUp(after, l, today) == Next.Done
+        val rest = restNow(before, after, l, n, today)
+        if (rest > 0) startRest(rest, nextLabel(nextUp(after, l, today)))
+        if (over && w.restEnd != null) Timers.cancel(ctx, Timers.REST)
+        changeW { tick(aim(it), l, today, log).let { x -> if (over) x.copy(restEnd = null) else x } }
     }
     /** More rest keeps when it began, so the ring shrinks back instead of starting over. */
     fun moreRest() {

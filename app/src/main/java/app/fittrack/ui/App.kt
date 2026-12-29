@@ -1,5 +1,8 @@
 package app.fittrack.ui
 
+import app.fittrack.data.reopenSession
+import app.fittrack.data.canReopen
+import app.fittrack.ACTION_WATER
 import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.NavigationRail
@@ -114,7 +117,6 @@ import app.fittrack.data.Change
 import app.fittrack.data.Day
 import app.fittrack.data.Store
 import app.fittrack.data.StoreProblem
-import app.fittrack.data.goOn
 import app.fittrack.data.rollOver
 import app.fittrack.data.sessionName
 import app.fittrack.system.AutoBackup
@@ -154,7 +156,7 @@ class Nav(
     val push: (String) -> Unit,
     val pop: () -> Unit,
     val tab: (Int) -> Unit,
-    /** Opens the Food tab with its add sheet: "food", "camera", or a meal key. */
+    /** Opens the Food tab with its add sheet: "food", "camera", or a meal key. "water" shows the water card instead. */
     val food: (String) -> Unit,
     /** Opens the Workout tab; "activity" also opens the page for logging an activity. */
     val workout: (String) -> Unit,
@@ -233,6 +235,7 @@ fun App(launches: MutableStateFlow<String?>, source: StateFlow<AppData?> = Store
         when (launch) {
             ACTION_ADD_FOOD -> nav.food("food")
             ACTION_CAMERA -> nav.food("camera")
+            ACTION_WATER -> nav.food("water")
             ACTION_WORKOUT -> nav.tab(TAB_WORKOUT)
             ACTION_WEIGH -> nav.weigh(true)
             ACTION_REPORT -> { tab = TAB_PROGRESS; stack = "report" }
@@ -243,11 +246,19 @@ fun App(launches: MutableStateFlow<String?>, source: StateFlow<AppData?> = Store
     val snack = remember { SnackbarHostState() }
     KeepScreenOn(data)
     LaunchedEffect(today, data == null) {
-        if (data == null) return@LaunchedEffect
-        val c = Store.change(ctx) { rollOver(it, today) }
-        val s = c.after.workout.sessions.lastOrNull { it !in c.before.workout.sessions } ?: return@LaunchedEffect
-        val undone = snack.undoable(ctx, "${sessionName(c.after.workout, s)} saved to ${Day.label(s.day, today)}", c, long = true)
-        if (undone) Store.update(ctx) { goOn(it, s.letter, today) }
+        if (data != null) Store.update(ctx) { rollOver(it, today) }
+    }
+    // A workout left open was saved by itself, here or at midnight: the person is told once, and can go on with it.
+    val savedAlone = data?.workout?.savedAlone
+    LaunchedEffect(savedAlone) {
+        val w = data?.workout ?: return@LaunchedEffect
+        val s = w.sessions.firstOrNull { it.t == savedAlone } ?: return@LaunchedEffect
+        appScope.launch {
+            val message = "${sessionName(w, s)} saved to ${Day.label(s.day, today)}"
+            val again = snack.offer(message, "Go on with it".takeIf { canReopen(w, s, today) })
+            Store.update(ctx) { (if (again) reopenSession(it, s.t, today) else it).let { x -> x.copy(workout = x.workout.copy(savedAlone = null)) } }
+            if (again) nav.tab(TAB_WORKOUT)
+        }
     }
     val problem by Store.problem.collectAsStateWithLifecycle()
     LaunchedEffect(problem) { if (problem == StoreProblem.Full) snack.say("Not saved: the phone's storage is full") }
@@ -462,6 +473,12 @@ suspend fun SnackbarHostState.undoable(context: Context, message: String, change
     currentSnackbarData?.dismiss()
     val r = showSnackbar(message, actionLabel = "Undo", duration = if (long) SnackbarDuration.Long else SnackbarDuration.Short)
     return r == SnackbarResult.ActionPerformed && Store.undo(context, change)
+}
+
+/** Shows [message] for a while, with a button if there's an [action]. True if it was tapped. */
+suspend fun SnackbarHostState.offer(message: String, action: String?): Boolean {
+    currentSnackbarData?.dismiss()
+    return showSnackbar(message, actionLabel = action, duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed
 }
 
 suspend fun SnackbarHostState.say(message: String) {

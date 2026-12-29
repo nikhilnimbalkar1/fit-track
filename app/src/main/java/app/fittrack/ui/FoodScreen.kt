@@ -1,5 +1,6 @@
 package app.fittrack.ui
 
+import androidx.compose.foundation.lazy.rememberLazyListState
 import app.fittrack.data.GoalWay
 import app.fittrack.data.firstDay
 import androidx.compose.material.icons.filled.CalendarMonth
@@ -112,14 +113,17 @@ private fun FoodScreenIn(d: AppData, snack: SnackbarHostState, request: String?,
         sheetDay = on
         sheet = start
     }
+    val pl = plan(d)
+    val list = rememberLazyListState()
     LaunchedEffect(request) {
         if (request != null) {
             day = today
-            open(request, today)
+            // Water is logged on the page itself, below the calories (and the card asking for age and sex); the rest opens over it.
+            if (request == "water") list.animateScrollToItem(if (pl.setup) 2 else 3, -list.layoutInfo.viewportSize.height / 4)
+            else open(request, today)
             onRequestHandled()
         }
     }
-    val pl = plan(d)
     val log = dayLog(d, day)
     val t = totals(log.food)
     val tg = target(d, day, pl)
@@ -137,6 +141,7 @@ private fun FoodScreenIn(d: AppData, snack: SnackbarHostState, request: String?,
 
     ScreenScaffold(
         "Food",
+        listState = list,
         onMenu = LocalNav.current.menu,
         actions = {
             if (day != today) TextButton(onClick = { day = today }) { Text("Today") }

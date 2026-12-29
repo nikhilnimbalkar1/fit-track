@@ -52,7 +52,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.fittrack.anim.rememberAnims
 import app.fittrack.data.AppData
-import app.fittrack.data.Day
 import app.fittrack.data.GATE_SQUATS
 import app.fittrack.data.GATE_WAIT_MS
 import app.fittrack.data.Next
@@ -127,11 +126,12 @@ private fun GatePage(color: Color, top: @Composable () -> Unit, bottom: @Composa
     }
 }
 
-private fun workoutName(d: AppData): String = todayLetter(d.workout, Day.today())?.let { planName(d.workout, it) } ?: "Today's workout"
+@Composable
+private fun workoutName(d: AppData): String = todayLetter(d.workout, today())?.let { planName(d.workout, it) } ?: "Today's workout"
 
 @Composable
 private fun Actions(d: AppData, onStart: () -> Unit, onSquats: (() -> Unit)?) {
-    val going = todayLetter(d.workout, Day.today())?.let { anyDone(progressOf(d.workout, it)) } == true
+    val going = todayLetter(d.workout, today())?.let { anyDone(progressOf(d.workout, it)) } == true
     BigButton(if (going) "Continue workout" else "Start workout", onStart, icon = Icons.Filled.FitnessCenter)
     if (onSquats != null) BigButton("Do $GATE_SQUATS squats", onSquats, tonal = true)
 }
@@ -147,7 +147,7 @@ private fun Quiet(text: String, enabled: Boolean = true, onClick: () -> Unit) {
 internal fun GateChoose(d: AppData, app: String, onStart: () -> Unit, onSquats: (() -> Unit)?, onWait: () -> Unit) = Domain(Tab.Workout) {
     val t = tabColors()
     val clay = tabColors(Tab.Today)
-    val today = Day.today()
+    val today = today()
     val days = streak(d.workout, today)
     GatePage(
         MaterialTheme.colorScheme.background,

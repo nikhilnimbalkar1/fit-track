@@ -1,5 +1,8 @@
 package app.fittrack.ui
 
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.foundation.text.BasicText
 import kotlin.math.max
 import android.os.SystemClock
 import androidx.compose.foundation.clickable
@@ -227,7 +230,7 @@ fun BigButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, 
             Icon(icon, contentDescription = null, modifier = Modifier.size(26.dp))
             Spacer(Modifier.width(10.dp))
         }
-        Text(text, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Fit(text, MaterialTheme.typography.titleMedium)
     }
     val tap = { Sounds.click(); onClick() }
     if (tonal) FilledTonalButton(onClick = tap, enabled = enabled, modifier = modifier.fillMaxWidth().height(height), shape = CircleShape, content = content)
@@ -320,6 +323,15 @@ fun NumberField(
 
 /** How many digits to let through: enough to see that a number is too big, rather than have it cut to one that isn't. */
 private fun wholeDigits(range: ClosedFloatingPointRange<Double>) = max(4, "${range.endInclusive.toInt()}".length)
+
+/** [text] on one line, made smaller where it wouldn't fit, so its words show in full with large text too. */
+@Composable
+fun Fit(text: String, style: TextStyle = LocalTextStyle.current, modifier: Modifier = Modifier, color: Color = LocalContentColor.current) {
+    BasicText(
+        text, modifier, style.copy(color = color), overflow = TextOverflow.Clip, softWrap = false, maxLines = 1,
+        autoSize = TextAutoSize.StepBased(minFontSize = style.fontSize * 0.6f, maxFontSize = style.fontSize, stepSize = 0.5.sp),
+    )
+}
 
 /** Text in a narrow place, such as a row of seven days or three tiles side by side, grows less than the rest: whole words matter more there. */
 @Composable

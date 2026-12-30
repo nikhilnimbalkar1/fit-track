@@ -89,9 +89,9 @@ import app.fittrack.system.Sounds
 
 /** Ring or list: how today's workout is shown. The choice is remembered. */
 @Composable
-fun ViewSwitch(list: Boolean, onChange: (Boolean) -> Unit) {
+fun ViewSwitch(list: Boolean, modifier: Modifier = Modifier, onChange: (Boolean) -> Unit) {
     val c = MaterialTheme.colorScheme
-    Row(Modifier.padding(top = 14.dp).fillMaxWidth().clip(CircleShape).background(c.surfaceContainer).padding(4.dp)) {
+    Row(modifier.clip(CircleShape).background(c.surfaceContainer).padding(4.dp)) {
         listOf(Triple(false, "Ring", Icons.Filled.DataUsage), Triple(true, "List", Icons.AutoMirrored.Filled.FormatListBulleted)).forEach { (v, label, icon) ->
             val on = v == list
             Row(

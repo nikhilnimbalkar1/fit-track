@@ -563,7 +563,7 @@ private fun EstimateView(d: AppData, day: String, e: Estimate, onChange: (Estima
         val ms = listOf(0.5, 1.0, 1.5, 2.0)
         ms.forEachIndexed { i, m ->
             SegmentedButton(selected = e.mult == m, onClick = { onChange(e.copy(mult = m)) }, shape = SegmentedButtonDefaults.itemShape(i, ms.size)) {
-                Text(when (m) { 0.5 -> "½×"; 1.0 -> "1×"; 1.5 -> "1.5×"; else -> "2×" })
+                Fit(when (m) { 0.5 -> "½×"; 1.0 -> "1×"; 1.5 -> "1.5×"; else -> "2×" })
             }
         }
     }

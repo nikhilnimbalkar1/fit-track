@@ -125,7 +125,7 @@ private fun GoalsScreenIn(d: AppData, snack: SnackbarHostState) {
                     OutlinedTextField(name, { name = it.take(40) }, label = { Text("Name") }, singleLine = true, keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words), modifier = Modifier.fillMaxWidth())
                     SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                         listOf("m" to "Male", "f" to "Female").forEachIndexed { i, (k, label) ->
-                            SegmentedButton(selected = sex == k, onClick = { sex = k }, shape = SegmentedButtonDefaults.itemShape(i, 2)) { Text(label, maxLines = 1) }
+                            SegmentedButton(selected = sex == k, onClick = { sex = k }, shape = SegmentedButtonDefaults.itemShape(i, 2)) { Fit(label) }
                         }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -133,8 +133,8 @@ private fun GoalsScreenIn(d: AppData, snack: SnackbarHostState) {
                         NumberField("Height, cm", height, { height = it }, Ranges.HEIGHT, "cm", Modifier.weight(1f), tried = tried)
                     }
                     Text("Activity outside workouts", style = MaterialTheme.typography.labelLarge)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ACTIVITY.forEach { (v, label) -> FilterChip(selected = act == v, onClick = { act = v }, label = { Text(label) }) }
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ACTIVITY.forEach { (v, label) -> FilterChip(selected = act == v, onClick = { act = v }, label = { Text(label) }, modifier = Modifier.heightIn(min = 44.dp)) }
                     }
                 }
             }
@@ -182,7 +182,7 @@ private const val AT_TARGET = 6
 fun PaceChips(way: GoalWay, p: Profile, onPick: (Double) -> Unit) {
     if (way == GoalWay.Hold) return
     Text(if (way == GoalWay.Gain) "Gain" else "Lose", style = MaterialTheme.typography.labelLarge)
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         PACES.filter { way == GoalWay.Lose || it <= GAIN_MAX }.forEach { r ->
             FilterChip(selected = pace(p, way) == r, onClick = { onPick(r) }, label = { Text("${dec2(r)} kg a week") }, modifier = Modifier.heightIn(min = 44.dp))
         }

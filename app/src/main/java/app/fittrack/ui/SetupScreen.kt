@@ -213,7 +213,7 @@ fun SetupScreen(d: AppData, snack: SnackbarHostState? = null, startStep: Int? = 
                             Column {
                                 SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                                     listOf("m" to "Male", "f" to "Female").forEachIndexed { i, (k, label) ->
-                                        SegmentedButton(selected = s.sex == k, onClick = { s = s.copy(sex = k) }, shape = SegmentedButtonDefaults.itemShape(i, 2), modifier = Modifier.heightIn(min = 52.dp)) { Text(label, maxLines = 1) }
+                                        SegmentedButton(selected = s.sex == k, onClick = { s = s.copy(sex = k) }, shape = SegmentedButtonDefaults.itemShape(i, 2), modifier = Modifier.heightIn(min = 52.dp)) { Fit(label) }
                                     }
                                 }
                                 if (tried && s.sex.isEmpty()) Wrong("Choose one")
@@ -281,7 +281,7 @@ fun SetupScreen(d: AppData, snack: SnackbarHostState? = null, startStep: Int? = 
                         5 -> {
                             Title("Look and sound")
                             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                                MODES.forEachIndexed { i, (k, label) -> SegmentedButton(selected = s.mode == k, onClick = { s = s.copy(mode = k) }, shape = SegmentedButtonDefaults.itemShape(i, MODES.size), modifier = Modifier.heightIn(min = 52.dp)) { Text(label, maxLines = 1) } }
+                                MODES.forEachIndexed { i, (k, label) -> SegmentedButton(selected = s.mode == k, onClick = { s = s.copy(mode = k) }, shape = SegmentedButtonDefaults.itemShape(i, MODES.size), modifier = Modifier.heightIn(min = 52.dp)) { Fit(label) } }
                             }
                             Group {
                                 row { SwitchItem(it, "Sounds", null, s.sounds) { v -> s = s.copy(sounds = v); Sounds.on = v; if (v) Sounds.click() } }

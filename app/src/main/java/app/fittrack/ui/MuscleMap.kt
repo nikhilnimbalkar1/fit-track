@@ -1,5 +1,6 @@
 package app.fittrack.ui
 
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -66,11 +67,13 @@ fun MusclesCard(w: WorkoutState, today: String) {
     val to = if (last) Day.add(from, 6) else today
     val sets = remember(w.sessions, exercises, from, to) { muscleSets(w, exercises, from, to) }
     FitCard {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Muscles", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-            FilterChip(selected = !last, onClick = { last = false }, label = { Text("This week") }, modifier = Modifier.heightIn(min = 40.dp))
-            Box(Modifier.width(8.dp))
-            FilterChip(selected = last, onClick = { last = true }, label = { Text("Last week") }, modifier = Modifier.heightIn(min = 40.dp))
+        // With large text the weeks take a row of their own.
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, itemVerticalAlignment = Alignment.CenterVertically) {
+            Text("Muscles", style = MaterialTheme.typography.titleMedium)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = !last, onClick = { last = false }, label = { Text("This week") }, modifier = Modifier.heightIn(min = 40.dp))
+                FilterChip(selected = last, onClick = { last = true }, label = { Text("Last week") }, modifier = Modifier.heightIn(min = 40.dp))
+            }
         }
         MuscleMap(sets, Modifier.fillMaxWidth().padding(top = 12.dp))
         Legend(Modifier.padding(top = 8.dp))
@@ -83,7 +86,7 @@ fun MusclesCard(w: WorkoutState, today: String) {
                         val n = sets[k] ?: 0.0
                         Row(Modifier.weight(1f).heightIn(min = 32.dp), verticalAlignment = Alignment.CenterVertically) {
                             Box(Modifier.size(10.dp).clip(RoundedCornerShape(3.dp)).background(shade(muscleLevel(n), c.onSurface.copy(alpha = 0.12f).compositeOver(c.surfaceContainer))))
-                            Text(name, style = MaterialTheme.typography.bodyMedium, color = if (n < 0.5) c.onSurfaceVariant else c.onSurface, modifier = Modifier.weight(1f).padding(start = 8.dp))
+                            Fit(name, MaterialTheme.typography.bodyMedium, Modifier.weight(1f).padding(horizontal = 8.dp), if (n < 0.5) c.onSurfaceVariant else c.onSurface)
                             Text(setsText(n), style = MaterialTheme.typography.titleSmall, color = if (n < 0.5) c.onSurfaceVariant else c.onSurface)
                         }
                     }

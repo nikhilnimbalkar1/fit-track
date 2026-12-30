@@ -225,10 +225,10 @@ private fun WorkoutTodayCard(d: AppData, today: String, onOpen: () -> Unit) {
             Column(Modifier.weight(1f).padding(start = 12.dp)) {
                 val rest = letter == null && isRestDay(w, today, today)
                 val none = app.fittrack.data.letters(w).isEmpty()
-                Text(if (none) "No workouts yet" else if (letter != null) planName(w, letter) else if (rest) "Rest day" else "Workout done", style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(if (none) "No workouts yet" else if (letter != null) planName(w, letter) else if (rest) "Rest day" else "Workout done", style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 if (phase?.deload == true) Text("Deload week", style = MaterialTheme.typography.bodyMedium, color = c.tertiary)
             }
-            if (days > 0) Pill("$days-day streak", c.tertiaryContainer, c.onTertiaryContainer, Icons.Filled.LocalFireDepartment)
+            if (days > 0) Tight(1f) { Pill("$days-day streak", c.tertiaryContainer, c.onTertiaryContainer, Icons.Filled.LocalFireDepartment) }
         }
         if (letter == null) {
             val s = w.sessions.lastOrNull { it.day == today }

@@ -169,7 +169,7 @@ private fun ProgressScreenIn(d: AppData, snack: SnackbarHostState, weigh: Weighi
                 inactiveContentColor = band.onBand, inactiveBorderColor = band.onBand.copy(alpha = 0.18f),
             )
             opts.forEachIndexed { i, (k, label) ->
-                SegmentedButton(selected = section == k, onClick = { section = k }, shape = SegmentedButtonDefaults.itemShape(i, opts.size), colors = colors) { Tight { Text(label, maxLines = 1) } }
+                SegmentedButton(selected = section == k, onClick = { section = k }, shape = SegmentedButtonDefaults.itemShape(i, opts.size), colors = colors) { Fit(label) }
             }
         }
     }) {

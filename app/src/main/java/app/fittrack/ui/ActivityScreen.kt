@@ -152,7 +152,7 @@ private fun ActivityScreenIn(d: AppData, snack: SnackbarHostState) {
                 val days = (0..2).map { Day.add(today, -it.toLong()) }
                 days.forEachIndexed { i, x ->
                     SegmentedButton(selected = day == x, onClick = { day = x }, shape = SegmentedButtonDefaults.itemShape(i, days.size)) {
-                        Text(Day.label(x, today), maxLines = 1)
+                        Fit(Day.label(x, today))
                     }
                 }
             }
@@ -190,7 +190,7 @@ private fun ActivityScreenIn(d: AppData, snack: SnackbarHostState) {
                     val ins = listOf("easy", "mod", "hard")
                     ins.forEachIndexed { i, k ->
                         SegmentedButton(selected = intensity == k, onClick = { intensity = k }, shape = SegmentedButtonDefaults.itemShape(i, ins.size), modifier = Modifier.heightIn(min = 48.dp)) {
-                            Text(INTENSITY_NAMES.getValue(k), maxLines = 1)
+                            Fit(INTENSITY_NAMES.getValue(k))
                         }
                     }
                 }
@@ -341,7 +341,7 @@ private fun AgainCard(a: Activity, onClick: () -> Unit) {
                 Spacer(Modifier.weight(1f))
                 Icon(Icons.Filled.Add, contentDescription = "Log again", tint = c.primary)
             }
-            Text(a.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 10.dp))
+            Text(a.name, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 10.dp))
             Text(if (a.min > 0) "${a.min} min" else "${fmt(a.kcal)} kcal", style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant, maxLines = 1)
         }
     }

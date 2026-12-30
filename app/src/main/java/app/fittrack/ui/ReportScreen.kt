@@ -8,23 +8,17 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Lightbulb
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -110,13 +104,13 @@ private fun ReportScreenIn(d: AppData, start0: String?) {
                     days.forEachIndexed { i, day ->
                         val v = vals[i]
                         val over = v > 0 && v > target(d, day, pl) && pl.way != GoalWay.Gain
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        Tight(1.1f) { Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(Day.weekday(day), modifier = Modifier.width(40.dp))
                             Box(Modifier.weight(1f).height(16.dp).clip(RoundedCornerShape(6.dp)).background(c.surfaceContainerHighest)) {
                                 if (v > 0) Box(Modifier.fillMaxHeight().fillMaxWidth((v / scale).toFloat().coerceIn(0f, 1f)).clip(RoundedCornerShape(6.dp)).background(if (over) c.error else c.primary))
                             }
                             Text(if (v > 0) fmt(v) else "–", textAlign = TextAlign.End, modifier = Modifier.width(60.dp))
-                        }
+                        } }
                     }
                     if (r.daysLogged > 0) Stats(listOfNotNull(
                         "${r.daysLogged}/${days.count { it <= today }}" to "logged",
@@ -168,7 +162,7 @@ private fun ReportScreenIn(d: AppData, start0: String?) {
 }
 
 @Composable
-private fun Big(label: String, value: String, sub: String) {
+private fun Big(label: String, value: String, sub: String) = Tight(1.3f) {
     val on = MaterialTheme.colorScheme.onPrimaryContainer
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Text(label, style = MaterialTheme.typography.labelMedium, color = on)

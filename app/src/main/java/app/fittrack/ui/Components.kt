@@ -417,10 +417,26 @@ fun DateStrip(days: List<String>, selected: String, today: String, onPick: (Stri
             if (w > 0 && i >= 0 && !seen) state.scrollToItem((i - 2).coerceAtLeast(0))
         }
     }
+    val low = lowScreen()
     LazyRow(state = state, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         itemsIndexed(days, key = { _, d -> d }) { _, day ->
             val on = day == selected
             val isToday = day == today
+            // On its side a phone has no height to spare: the weekday and the number share a line.
+            if (low) {
+                Row(
+                    Modifier.height(48.dp).clip(CircleShape).background(if (on) c.primary else c.surfaceContainer)
+                        .then(if (isToday && !on) Modifier.border(1.5.dp, c.primary, CircleShape) else Modifier)
+                        .clickable(role = Role.Tab) { onPick(day) }
+                        .semantics { this.selected = on; contentDescription = Day.label(day, today) + (badge(day)?.let { ", $it" } ?: "") }
+                        .padding(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(if (isToday) "Today" else Day.weekday(day), style = MaterialTheme.typography.labelMedium, color = if (on) c.onPrimary else c.onSurfaceVariant, maxLines = 1)
+                    Text(day.takeLast(2).trimStart('0'), style = MaterialTheme.typography.titleMedium, color = if (on) c.onPrimary else c.onSurface, maxLines = 1)
+                }
+                return@itemsIndexed
+            }
             Column(
                 Modifier.width(60.dp).clip(RoundedCornerShape(24.dp))
                     .background(if (on) c.primary else c.surfaceContainer)
@@ -454,7 +470,7 @@ fun StatTile(label: String, value: String, modifier: Modifier = Modifier, note: 
             }
             Text(label, style = MaterialTheme.typography.labelLarge, color = soft, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        Text(value, style = MaterialTheme.typography.displaySmall.copy(fontSize = 26.sp, lineHeight = 32.sp), color = fg, maxLines = 1, modifier = Modifier.padding(top = 6.dp))
+        Fit(value, MaterialTheme.typography.displaySmall.copy(fontSize = 26.sp, lineHeight = 32.sp), Modifier.padding(top = 6.dp), fg)
         if (note != null) Text(note, style = MaterialTheme.typography.bodySmall, color = soft, maxLines = 2, overflow = TextOverflow.Ellipsis)
     } }
 }
@@ -486,7 +502,7 @@ fun Stats(items: List<Pair<String, String>>, modifier: Modifier = Modifier, colo
     Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         items.forEach { (value, label) ->
             Column(Modifier.weight(1f)) {
-                Text(value, style = MaterialTheme.typography.titleLarge, color = color, maxLines = 1)
+                Fit(value, MaterialTheme.typography.titleLarge, color = color)
                 Text(label, style = MaterialTheme.typography.labelMedium, color = soft, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }

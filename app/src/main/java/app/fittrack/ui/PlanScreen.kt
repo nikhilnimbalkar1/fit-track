@@ -163,7 +163,7 @@ private fun PlanHome(d: AppData, snack: SnackbarHostState) {
                                     else x.copy(scheduleOn = true, schedule = defaultSchedule(plans)).let { it.copy(turns = unevenSchedule(it)) }
                                 }
                             },
-                        ) { Text(label, maxLines = 1) }
+                        ) { Fit(label) }
                     }
                 }
             }

@@ -62,7 +62,7 @@ fun CoachScreen(d: AppData) {
     ScreenScaffold("Coach", onBack = nav.pop, edgeToEdgeBottom = true) { item { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
             listOf("day" to "Today", "week" to "This week").forEachIndexed { i, (k, label) ->
-                SegmentedButton(selected = range == k, onClick = { range = k; error = null }, shape = SegmentedButtonDefaults.itemShape(i, 2)) { Text(label) }
+                SegmentedButton(selected = range == k, onClick = { range = k; error = null }, shape = SegmentedButtonDefaults.itemShape(i, 2)) { Fit(label) }
             }
         }
         if (d.apiKey.isBlank()) {

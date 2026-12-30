@@ -1,5 +1,6 @@
 package app.fittrack.ui
 
+import androidx.compose.ui.text.style.TextAlign
 import app.fittrack.data.setsLeft
 import app.fittrack.data.sessionOf
 import app.fittrack.data.sessionName
@@ -162,6 +163,8 @@ private fun WorkoutScreenIn(d: AppData, snack: SnackbarHostState, request: Strin
     val w = d.workout
     val letter = todayLetter(w, today)
     val list = rememberLazyListState()
+    // Going to the "Up next" card shows the band above it too, unless the phone is on its side and has no room for both.
+    val top = if (lowScreen()) 1 else 0
     val once = rememberTaps()
     var addFor by rememberSaveable { mutableStateOf<String?>(null) }
     var confirmFinish by rememberSaveable { mutableStateOf<String?>(null) }
@@ -236,7 +239,7 @@ private fun WorkoutScreenIn(d: AppData, snack: SnackbarHostState, request: Strin
     /** Makes [id] the move to do now and scrolls up to the "Up next" card. */
     fun doNow(l: String, id: String) {
         changeW { focusOn(it, l, id, today) }
-        scope.launch { list.animateScrollToItem(0) }
+        scope.launch { list.animateScrollToItem(top) }
     }
 
     // The set to do now and its reps and kg, kept here so the pinned button and a countdown can log them wherever the page is scrolled.
@@ -273,7 +276,7 @@ private fun WorkoutScreenIn(d: AppData, snack: SnackbarHostState, request: Strin
             if (timeIt) askNotifications()
             changeW { resume(it, l, today).let { r -> if (timeIt) startSet(r.copy(restEnd = null)) else r.copy(restEnd = null) } }
         }
-        scope.launch { list.animateScrollToItem(0) }
+        scope.launch { list.animateScrollToItem(top) }
     }
     fun startFinisher(f: Finisher) {
         val end = System.currentTimeMillis() + f.minutes * 60_000L
@@ -306,8 +309,9 @@ private fun WorkoutScreenIn(d: AppData, snack: SnackbarHostState, request: Strin
             {
                 val bandLifts = liftsOf(w, letter, today)
                 val bandP = progressOf(w, letter)
-                WorkoutBandExtra(phaseOn(w, today), bandLifts.sumOf { minOf(setsDone(bandP, it), it.sets) }, bandLifts.sumOf { it.sets }, onChange = { switching = true })
-                ViewSwitch(listMode) { v -> scope.launch { Store.update(ctx) { it.copy(settings = it.settings.copy(workoutList = v)) } } }
+                WorkoutBandExtra(phaseOn(w, today), bandLifts.sumOf { minOf(setsDone(bandP, it), it.sets) }, bandLifts.sumOf { it.sets }, onChange = { switching = true }) { m ->
+                    ViewSwitch(listMode, m) { v -> scope.launch { Store.update(ctx) { it.copy(settings = it.settings.copy(workoutList = v)) } } }
+                }
             }
         } else null,
         bottomBar = if (letter != null && upNow != null && (upNow != Next.Done || anyDone(progressOf(w, letter)))) {
@@ -682,9 +686,34 @@ private fun UpNext(
     val quiet = ButtonDefaults.textButtonColors(contentColor = on)
     // A lift gets the ring: one arc per set around the move, with whichever clock is running beside it.
     val ringMode = next is Next.Lifting && held == null
+    // On its side the ring and the steppers stand next to each other, so both fit on the screen.
+    val low = lowScreen()
+    val steppers: @Composable (Modifier) -> Unit = steppers@{ m ->
+        val l = log
+        if (next !is Next.Lifting || l == null || held != null) return@steppers
+        Column(m, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            // Timed moves count seconds in fives; bodyweight moves have no weight to step.
+            val by = if (timedMove) 5 else 1
+            if (!countdown) BigStepper(
+                if (timedMove) "Seconds" else "Reps", "${l.reps}",
+                onMinus = { onLog(l.copy(reps = (l.reps - by).coerceAtLeast(1))) },
+                onPlus = { onLog(l.copy(reps = (l.reps + by).coerceAtMost(if (timedMove) 600 else 99))) },
+                minusEnabled = l.reps > 1, typed = Typed(if (timedMove) Ranges.SECONDS else Ranges.REPS, whole = true) { onLog(l.copy(reps = it.toInt())) },
+                hint = Regex("\\s*(s|sec|secs|seconds)\\b").replace(repsAt(next.lift, next.setNo), ""),
+            )
+            if (!isBodyweight(next.lift) || l.kg > 0) BigStepper(
+                "kg", kg1(l.kg), { onLog(l.copy(kg = roundKg((l.kg - w.step).coerceAtLeast(0.0)))) }, { onLog(l.copy(kg = roundKg(l.kg + w.step))) },
+                minusEnabled = l.kg > 0, typed = Typed(Ranges.LOAD, "kg") { onLog(l.copy(kg = roundKg(it))) },
+            )
+        }
+    }
     FitCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(if (resting) "REST" else if (readying) "GET READY" else if (countdown) "GO" else if (timing) "SET IN PROGRESS" else if (held != null) "DONE" else "UP NEXT", style = MaterialTheme.typography.titleSmall.copy(letterSpacing = 1.sp), color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f))
+            Text(if (resting) "REST" else if (readying) "GET READY" else if (countdown) "GO" else if (timing) "SET IN PROGRESS" else if (held != null) "DONE" else "UP NEXT", style = MaterialTheme.typography.titleSmall.copy(letterSpacing = 1.sp), color = MaterialTheme.colorScheme.primary, modifier = if (low && ringMode) Modifier.padding(end = 16.dp) else Modifier.weight(1f))
+            if (low && next is Next.Lifting && ringMode) {
+                Text(next.lift.name, style = MaterialTheme.typography.headlineSmall, color = on, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                if (exId != null) IconButton(onClick = { onHowTo(exId) }) { Icon(Icons.Outlined.Info, contentDescription = "How to do ${next.lift.name}", tint = on) }
+            }
             IconButton(onClick = onToggleSound, modifier = Modifier.size(40.dp)) {
                 Icon(if (soundOn) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff, contentDescription = if (soundOn) "Turn sounds off" else "Turn sounds on", tint = on)
             }
@@ -692,7 +721,7 @@ private fun UpNext(
         if (ringMode) {
             val lift = (next as Next.Lifting).lift
             val setNo = next.setNo
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            if (!low) Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(lift.name, style = MaterialTheme.typography.headlineMedium, color = on, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 if (exId != null) IconButton(onClick = { onHowTo(exId) }) { Icon(Icons.Outlined.Info, contentDescription = "How to do ${lift.name}", tint = on) }
             }
@@ -708,7 +737,7 @@ private fun UpNext(
                 readying -> ((setStart!! - now).toFloat() / (GET_READY * 1000f)).coerceIn(0f, 1f)
                 else -> null
             }
-            Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().padding(top = if (low) 4.dp else 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 SetRing(lift.sets, done = setNo - 1, doneSets = (1..lift.sets).filter { setIsDone(p, lift.id, it) }.toSet(), current = setNo, fill = fill, inner = inner, anim = anim, filling = countdown && !readying, faint = helpersOf(exId))
                 Spacer(Modifier.width(16.dp))
                 Column(Modifier.weight(1f)) {
@@ -742,6 +771,7 @@ private fun UpNext(
                         }
                     }
                 }
+                if (low) steppers(Modifier.weight(2f).padding(start = 16.dp))
             }
             if (resting) Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 BigButton("+30 s", onMoreRest, Modifier.weight(1f), tonal = true, height = 56.dp)
@@ -805,25 +835,7 @@ private fun UpNext(
                 AnimBox(anim, Modifier.size(if (resting || held != null || countdown) 88.dp else 112.dp), interactive = false)
             }
         }
-        val l = log
-        if (next is Next.Lifting && l != null && held == null) {
-            Column(Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                // Timed moves count seconds in fives; bodyweight moves have no weight to step.
-                val timed = isTimed(repsAt(next.lift, next.setNo))
-                val by = if (timed) 5 else 1
-                if (!countdown) BigStepper(
-                    if (timed) "Seconds" else "Reps", "${l.reps}",
-                    onMinus = { onLog(l.copy(reps = (l.reps - by).coerceAtLeast(1))) },
-                    onPlus = { onLog(l.copy(reps = (l.reps + by).coerceAtMost(if (timed) 600 else 99))) },
-                    minusEnabled = l.reps > 1, typed = Typed(if (timed) Ranges.SECONDS else Ranges.REPS, whole = true) { onLog(l.copy(reps = it.toInt())) },
-                    hint = Regex("\\s*(s|sec|secs|seconds)\\b").replace(repsAt(next.lift, next.setNo), ""),
-                )
-                if (!isBodyweight(next.lift) || l.kg > 0) BigStepper(
-                    "kg", kg1(l.kg), { onLog(l.copy(kg = roundKg((l.kg - w.step).coerceAtLeast(0.0)))) }, { onLog(l.copy(kg = roundKg(l.kg + w.step))) },
-                    minusEnabled = l.kg > 0, typed = Typed(Ranges.LOAD, "kg") { onLog(l.copy(kg = roundKg(it))) },
-                )
-            }
-        }
+        if (!low) steppers(Modifier.padding(top = 16.dp))
         if (next is Next.Fin && !resting && held == null) {
             val f = next.finisher
             Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -833,7 +845,7 @@ private fun UpNext(
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         AnimBox(anims[m.anim], Modifier.fillMaxWidth().aspectRatio(1f), interactive = false)
-                        Text(m.name, style = MaterialTheme.typography.labelLarge, color = on, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
+                        Tight { Text(m.name, style = MaterialTheme.typography.labelLarge, color = on, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp)) }
                     }
                 }
             }

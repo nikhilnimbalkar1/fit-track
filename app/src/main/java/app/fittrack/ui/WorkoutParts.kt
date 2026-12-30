@@ -195,9 +195,11 @@ fun WarmupCard(moves: List<Warm>, p: Progress, anims: Map<String, Anim>, current
 /** Today's workout name with a Change button, and one line of progress. */
 /** Under the workout's name in the band: how many sets are done, a lighter week, and Change. */
 @Composable
-fun WorkoutBandExtra(phase: Phase?, done: Int, total: Int, onChange: () -> Unit) {
+fun WorkoutBandExtra(phase: Phase?, done: Int, total: Int, onChange: () -> Unit, views: @Composable (Modifier) -> Unit) {
     val c = MaterialTheme.colorScheme
     val t = tabColors()
+    // On its side a phone has width to spare and no height, so everything shares one row.
+    val low = lowScreen()
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text("$done / $total sets", style = MaterialTheme.typography.titleSmall, color = t.label)
@@ -207,6 +209,7 @@ fun WorkoutBandExtra(phase: Phase?, done: Int, total: Int, onChange: () -> Unit)
                 modifier = Modifier.padding(top = 8.dp).fillMaxWidth().height(8.dp),
             )
         }
+        if (low) views(Modifier.padding(start = 16.dp).weight(1.2f))
         FilledTonalButton(
             onClick = onChange, modifier = Modifier.padding(start = 16.dp).heightIn(min = 48.dp),
             colors = ButtonDefaults.filledTonalButtonColors(containerColor = c.surfaceContainer, contentColor = c.primary),
@@ -217,6 +220,7 @@ fun WorkoutBandExtra(phase: Phase?, done: Int, total: Int, onChange: () -> Unit)
     }
     // Only a lighter week is worth a word: the numbers already show every other change.
     if (phase?.deload == true) Box(Modifier.padding(top = 10.dp)) { Pill("Deload week", c.tertiaryContainer, c.onTertiaryContainer) }
+    if (!low) views(Modifier.padding(top = 14.dp).fillMaxWidth())
 }
 
 /** Pick today's workout from the saved ones; the planned one is marked. */

@@ -1,5 +1,6 @@
 package app.fittrack.ui
 
+import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.lazy.rememberLazyListState
 import app.fittrack.data.GoalWay
 import app.fittrack.data.firstDay
@@ -251,29 +252,44 @@ private fun FoodScreenIn(d: AppData, snack: SnackbarHostState, request: String?,
 private fun Hero(t: Totals, tg: Int, pl: Plan, burned: Int) {
     val left = tg - t.kcal
     val c = MaterialTheme.colorScheme
-    FitCard {
-        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-            CalorieRing(t.kcal, tg, 200.dp, 18.dp, gain = pl.way == GoalWay.Gain) {
-                Tight { Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(fmt(abs(left)), style = MaterialTheme.typography.displayMedium, color = c.onSurface)
-                    Text(if (left < 0) "kcal over" else "kcal left", style = MaterialTheme.typography.titleSmall, color = c.onSurfaceVariant)
-                    Text("${fmt(t.kcal)} / ${fmt(tg)}", style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
-                } }
+    val ring: @Composable (Dp) -> Unit = { size ->
+        CalorieRing(t.kcal, tg, size, 18.dp, gain = pl.way == GoalWay.Gain) {
+            Tight { Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(fmt(abs(left)), style = MaterialTheme.typography.displayMedium, color = c.onSurface)
+                Text(if (left < 0) "kcal over" else "kcal left", style = MaterialTheme.typography.titleSmall, color = c.onSurfaceVariant)
+                Text("${fmt(t.kcal)} / ${fmt(tg)}", style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
+            } }
+        }
+    }
+    val burn: @Composable () -> Unit = {
+        if (burned > 0) {
+            Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.LocalFireDepartment, contentDescription = null, tint = c.primary, modifier = Modifier.size(18.dp))
+                Text(
+                    " ${fmt(burned)} kcal burned",
+                    style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = c.onSurface,
+                )
             }
+        }
+    }
+    FitCard {
+        // On its side the bars stand beside the ring, not under it.
+        if (lowScreen()) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(32.dp), verticalAlignment = Alignment.CenterVertically) {
+            ring(176.dp)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                MacroBar("Protein", t.p, pl.prot, Modifier.fillMaxWidth())
+                MacroBar("Carbs", t.c, pl.carb, Modifier.fillMaxWidth())
+                MacroBar("Fat", t.f, pl.fat, Modifier.fillMaxWidth())
+                burn()
+            }
+        } else Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+            ring(200.dp)
             Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 MacroBar("Protein", t.p, pl.prot, Modifier.weight(1f))
                 MacroBar("Carbs", t.c, pl.carb, Modifier.weight(1f))
                 MacroBar("Fat", t.f, pl.fat, Modifier.weight(1f))
             }
-            if (burned > 0) {
-                Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Filled.LocalFireDepartment, contentDescription = null, tint = c.primary, modifier = Modifier.size(18.dp))
-                    Text(
-                        " ${fmt(burned)} kcal burned",
-                        style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = c.onSurface,
-                    )
-                }
-            }
+            burn()
         }
     }
 }

@@ -1,0 +1,186 @@
+package app.fittrack
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import app.fittrack.data.AppData
+import app.fittrack.data.Day
+import app.fittrack.data.FoodItem
+import app.fittrack.data.Lift
+import app.fittrack.data.PROGRAMS
+import app.fittrack.data.Regular
+import app.fittrack.data.SavedMeal
+import app.fittrack.data.SetupDraft
+import app.fittrack.data.Weigh
+import app.fittrack.data.WorkoutPlan
+import app.fittrack.data.WorkoutState
+import app.fittrack.data.plansOf
+import app.fittrack.ui.App
+import kotlinx.coroutines.flow.MutableStateFlow
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** The guided setup, the first time and again later, and the settings, on a phone of the usual size. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], qualifiers = "w384dp-h780dp-xxhdpi")
+class SettingsFlowsTest : Flows() {
+    private val own = WorkoutState(programOn = false, plans = listOf(WorkoutPlan("A", "Garage day", listOf(Lift("mine", "Sandbag carry", 3, "10", 20.0)))))
+
+    /** Settings, then the guided setup, past its welcome page. */
+    private fun openSetup(d: AppData) {
+        open(d)
+        press("Open menu"); frames()
+        tap("Settings"); frames()
+        tap("Guided setup"); frames()
+        tap("Keep my data"); frames()
+        assertTrue(seen("1 of 7"))
+    }
+
+    private fun next() { rule.onNodeWithText("Next").performClick(); frames() }
+
+    @Test
+    fun theSetupCanBeLeftWithEverythingAsItWas() {
+        val d = sam.copy(profile = sam.profile.copy(sex = "m"), weights = listOf(Weigh(today, 80.0)), workout = own)
+        openSetup(d)
+        val before = saved()
+        // Nothing filled in yet: it closes at once.
+        press("Leave the setup"); frames()
+        assertTrue(seen("Guided setup") && !seen("1 of 7"))
+
+        tap("Guided setup"); frames()
+        tap("Keep my data"); frames()
+        type("Your name", "Alex")
+        next()
+        type("Weight now, kg", "95")
+        press("Leave the setup"); frames()
+        assertTrue(seen("Leave the setup?"))
+        rule.onNodeWithText("Stay").performClick(); frames()
+        assertTrue(seen("2 of 7"))
+        press("Leave the setup"); frames()
+        rule.onNodeWithText("Leave").performClick(); frames()
+        assertTrue(seen("Guided setup") && !seen("2 of 7"))
+        assertEquals("nothing has changed", before, saved())
+    }
+
+    @Test
+    fun theSetupGoesOnWhereItWasAfterTheAppCloses() {
+        seed(AppData())
+        var start by mutableIntStateOf(0)
+        show { key(start) { App(MutableStateFlow(null)) } }
+        frames()
+        tap("Let's go"); frames()
+        type("Your name", "Sam")
+        tap("Male")
+        type("Height, cm", "176")
+        next()
+        type("Weight now, kg", "82.5")
+        type("Goal, kg", "75")
+        next()
+        waitFor("the third page kept") { it.setup?.step == 3 }
+        assertTrue("not set up yet", !saved().setupDone && saved().weights.isEmpty())
+
+        // The app is closed and opened again.
+        start++
+        frames(); frames()
+        assertTrue(seen("3 of 7"))
+        press("Back"); frames()
+        rule.onNode(hasText("82.5") and hasSetTextAction()).assertExists()
+        press("Back"); frames()
+        rule.onNode(hasText("Sam") and hasSetTextAction()).assertExists()
+    }
+
+    @Test
+    fun whatsMissingIsSaidNextToIt() {
+        seed(AppData())
+        show { App(MutableStateFlow(null)) }
+        frames()
+        tap("Let's go"); frames()
+        next()
+        assertTrue("still on the first page", seen("1 of 7"))
+        assertTrue(seen("Choose one"))
+        assertTrue("the height", seen("100 to 250 cm"))
+        type("Your name", "Sam"); tap("Female"); type("Height, cm", "1760")
+        next()
+        assertTrue("1760 cm isn't taken for 176", seen("1 of 7"))
+        type("Height, cm", "176")
+        next()
+        assertTrue(seen("2 of 7"))
+    }
+
+    @Test
+    fun trainingWithBodyweightGivesABodyweightPlan() {
+        seed(AppData(setup = SetupDraft(step = 3, name = "Sam", sex = "m", height = "176", weight = "82.5", goal = "75")))
+        show { App(MutableStateFlow(null)) }
+        frames()
+        assertTrue(seen("3 of 7"))
+        tap("Bodyweight"); frames()
+        repeat(4) { next() }
+        assertTrue(seen("You're set"))
+        tap("Start using FitTrack"); frames()
+        waitFor("the setup done") { it.setupDone }
+        val plan = PROGRAMS.first { it.kit == "bw" }
+        assertEquals(plan.templates.size, plansOf(saved().workout).size)
+        assertTrue("no dumbbells: ${plansOf(saved().workout).map { it.name }}", plansOf(saved().workout).flatMap { it.lifts }.all { it.kg == 0.0 })
+        assertEquals(listOf(Weigh(today, 82.5)), saved().weights)
+        assertNull("what was filled in isn't kept twice", saved().setup)
+        assertTrue("on Today", seen("Log food"))
+    }
+
+    @Test
+    fun aWeightTypedInTheSetupIsTodaysAndTheWorkoutsStay() {
+        val old = Weigh(Day.add(today, -30), 84.0)
+        openSetup(sam.copy(profile = sam.profile.copy(sex = "m", startKg = 84.0), weights = listOf(old, Weigh(today, 80.0)), workout = own))
+        next()
+        type("Weight now, kg", "79.2")
+        repeat(5) { next() }
+        rule.onNodeWithText("Save").performClick(); frames()
+        waitFor("the new weight") { it.weights == listOf(old, Weigh(today, 79.2)) }
+        assertEquals("the goal still counts from the first weight", 84.0, saved().profile.startKg, 0.0)
+        assertEquals(own.plans, saved().workout.plans)
+        rule.onNodeWithText("Undo").performClick(); settle()
+        waitFor("today's weight as it was") { it.weights == listOf(old, Weigh(today, 80.0)) }
+    }
+
+    @Test
+    fun startingFreshAsksFirst() {
+        val d = sam.copy(weights = listOf(Weigh(today, 80.0)))
+        open(d)
+        press("Open menu"); frames()
+        tap("Settings"); frames()
+        tap("Guided setup"); frames()
+        tap("Start fresh"); frames()
+        assertTrue(seen("Delete everything?"))
+        rule.onNodeWithText("Cancel").performClick(); frames()
+        assertEquals(d.weights, saved().weights)
+    }
+
+    @Test
+    fun removedMealsAndFavouritesCanComeBack() {
+        val meal = SavedMeal(7, "Usual breakfast", listOf(FoodItem("Poha", "1 plate", 250, 6, 45, 5)))
+        val nuts = Regular(8, "Nuts", 180)
+        open(sam.copy(meals = listOf(meal), regulars = listOf(nuts)))
+        press("Open menu"); frames()
+        tap("Settings"); frames()
+        tap("Food and water"); frames()
+        press("Remove Nuts")
+        waitFor("the favourite gone") { it.regulars.isEmpty() }
+        press("Remove Usual breakfast")
+        waitFor("the meal gone") { it.meals.isEmpty() }
+        frames()
+        assertTrue(seen("Removed Usual breakfast") && !seen("Removed Nuts"))
+        rule.onNodeWithText("Undo").performClick(); settle()
+        waitFor("only the last one back") { it.meals == listOf(meal) && it.regulars.isEmpty() }
+    }
+}

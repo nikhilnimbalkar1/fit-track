@@ -1,4 +1,7 @@
 [
+ {"name": "widgets from 2.6, Android 14", "api": 34, "script": "n_widget", "args": "2.6"},
+ {"name": "widgets from 2.6, Android 15", "api": 35, "script": "n_widget", "args": "2.6"},
+ {"name": "widgets from 2.6, Android 16", "api": 36, "script": "n_widget", "args": "2.6"},
  {"name": "gate unlock, Android 14", "api": 34, "script": "n_gate", "args": "unlock"},
  {"name": "gate unlock, Android 15", "api": 35, "script": "n_gate", "args": "unlock"},
  {"name": "gate unlock, Android 16", "api": 36, "script": "n_gate", "args": "unlock"},
@@ -13,5 +16,7 @@
  {"name": "workout, Android 15", "api": 35, "script": "n_workout", "args": ""},
  {"name": "food, Android 15", "api": 35, "script": "n_food", "args": ""},
  {"name": "setup, Android 15", "api": 35, "script": "n_setup", "args": ""},
- {"name": "reminders and lock screen, Android 15", "api": 35, "script": "n_remind", "args": ""}
+ {"name": "reminders and lock screen, Android 15", "api": 35, "script": "n_remind", "args": ""},
+ {"name": "workout widget, Android 15", "api": 35, "script": "n_widgets", "args": "next"},
+ {"name": "food widget, Android 15", "api": 35, "script": "n_widgets", "args": "food"}
 ]

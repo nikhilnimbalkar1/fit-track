@@ -8,6 +8,7 @@ import app.fittrack.data.Next
 import app.fittrack.data.PlanChange
 import app.fittrack.data.Session
 import app.fittrack.data.SetLog
+import app.fittrack.data.Swap
 import app.fittrack.data.WorkoutState
 import app.fittrack.data.addCustom
 import app.fittrack.data.addPlan
@@ -48,20 +49,20 @@ import app.fittrack.data.setDay
 import app.fittrack.data.startSet
 import app.fittrack.data.streak
 import app.fittrack.data.swapLift
-import app.fittrack.data.Swap
 import app.fittrack.data.tick
+import app.fittrack.data.tickSet
 import app.fittrack.data.todayLetter
 import app.fittrack.data.toggleTraining
 import app.fittrack.data.upgrade
 import app.fittrack.data.withDay
+import java.time.LocalDateTime
+import java.time.ZoneId
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.time.LocalDateTime
-import java.time.ZoneId
 
 /** Workouts over more than one day: left open, past midnight, changed afterwards; and how long they took. */
 class HistoryTest {
@@ -238,7 +239,7 @@ class HistoryTest {
         w = addCustom(w, "A", "Dips", 3, "10", 0.0)
         val dips = planOf(w, "A")!!.lifts.last().id
         var d = AppData(workout = w).train("A", mon, at(mon, 18), 6)
-        d = d.copy(workout = app.fittrack.data.tickSet(d.workout, "A", dips, 1, mon, SetLog(12, 0.0), at(mon, 18, 20)))
+        d = d.copy(workout = tickSet(d.workout, "A", dips, 1, mon, SetLog(12, 0.0), at(mon, 18, 20)))
         d = finishKeeping(d, "A", mon, emptySet(), at(mon, 18, 21))
         assertTrue(planOf(d.workout, "A")!!.lifts.none { it.id == dips })
         val x = reopenSession(d, d.workout.sessions.single().t, mon, at(mon, 18, 30))
@@ -246,6 +247,26 @@ class HistoryTest {
         val done = finishKeeping(x, "A", mon, emptySet(), at(mon, 18, 40))
         assertEquals(d.workout.sessions.single().lifts, done.workout.sessions.single().lifts)
         assertEquals(planOf(d.workout, "A")!!.lifts.map { it.id }, planOf(done.workout, "A")!!.lifts.map { it.id })
+    }
+
+    @Test
+    fun anExerciseSwappedForTheDayTakesItsPlaceAgainWhenItsReopened() {
+        val swapped = swapLift(rememberPlan(WorkoutState(), "A", mon, at(mon, 18)), "bp", Swap("Push-ups", "Pushups", "push_up"))
+        var d = AppData(workout = tickSet(swapped, "A", "bp~Pushups", 1, mon, SetLog(12, 0.0), at(mon, 18, 5)))
+        val then = planOf(d.workout, "A")!!.lifts.map { it.id }
+        d = finishKeeping(d, "A", mon, emptySet(), at(mon, 18, 21))
+        assertEquals("only for today", "bp", planOf(d.workout, "A")!!.lifts[1].id)
+        val x = reopenSession(d, d.workout.sessions.single().t, mon, at(mon, 18, 30))
+        assertEquals(then, planOf(x.workout, "A")!!.lifts.map { it.id })
+        val done = finishKeeping(x, "A", mon, emptySet(), at(mon, 18, 40))
+        assertEquals("only for today, again", planOf(d.workout, "A")!!.lifts, planOf(done.workout, "A")!!.lifts)
+    }
+
+    @Test
+    fun aReopenedWorkoutNeverGetsLongerThanAnyCanBe() {
+        val d = finished().let { d -> editSession(d, d.workout.sessions.single().t) { it.copy(minutes = 600) } }
+        val x = reopenSession(d, d.workout.sessions.single().t, mon, at(mon, 19))
+        assertEquals(600, finishWorkout(x, "A", mon, at(mon, 19, 15)).workout.sessions.single().minutes)
     }
 
     @Test

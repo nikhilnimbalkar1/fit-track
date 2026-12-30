@@ -14,6 +14,7 @@ test MuscleTest
 test NudgeTest
 test PlanTest
 test ProgressFlowsTest
+test RandomTest
 test RemindersTest
 test ReportTest
 test ScreensTest

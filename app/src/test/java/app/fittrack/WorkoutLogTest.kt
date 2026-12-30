@@ -11,36 +11,40 @@ import app.fittrack.data.Swap
 import app.fittrack.data.WARM
 import app.fittrack.data.WorkoutState
 import app.fittrack.data.applySuggestion
+import app.fittrack.data.avgSetSeconds
 import app.fittrack.data.baseIdOf
 import app.fittrack.data.bests
+import app.fittrack.data.dayLog
 import app.fittrack.data.defaultSet
 import app.fittrack.data.e1rm
+import app.fittrack.data.editLift
 import app.fittrack.data.editSet
 import app.fittrack.data.finishWorkout
 import app.fittrack.data.liftsOf
 import app.fittrack.data.loggedLifts
+import app.fittrack.data.mmss
 import app.fittrack.data.newRecords
 import app.fittrack.data.nextLabel
+import app.fittrack.data.nextLift
 import app.fittrack.data.nextUp
 import app.fittrack.data.phaseFor
+import app.fittrack.data.planOf
 import app.fittrack.data.programWeek
 import app.fittrack.data.progressOf
 import app.fittrack.data.readyForMore
 import app.fittrack.data.repRange
 import app.fittrack.data.restAfter
 import app.fittrack.data.setKg
+import app.fittrack.data.setTimeSeries
+import app.fittrack.data.skip
+import app.fittrack.data.startSet
 import app.fittrack.data.strengthSeries
 import app.fittrack.data.swapLift
 import app.fittrack.data.tick
-import app.fittrack.data.skip
-import app.fittrack.data.mmss
-import app.fittrack.data.workSeries
-import app.fittrack.data.setTimeSeries
-import app.fittrack.data.avgSetSeconds
-import app.fittrack.data.workSeconds
-import app.fittrack.data.startSet
 import app.fittrack.data.tickSet
 import app.fittrack.data.untickSet
+import app.fittrack.data.workSeconds
+import app.fittrack.data.workSeries
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -206,6 +210,31 @@ class WorkoutLogTest {
         assertEquals("bp", baseIdOf(l.id))
         assertEquals(4, l.sets)
         assertEquals("bp", liftsOf(swapLift(w, "bp", null), "A", today)[1].id)
+    }
+
+    @Test
+    fun setsDoneBeforeASwapStayInTheWorkout() {
+        val now = 1_798_500_000_000L
+        var w = WorkoutState()
+        for (k in 1..2) w = tickSet(w, "A", "bp", k, today, SetLog(8, 10.0), now)
+        w = swapLift(w, "bp", Swap("Push-ups", "Pushups", "push_up"))
+        w = tickSet(w, "A", "bp~Pushups", 1, today, SetLog(15, 0.0), now + 60_000)
+        w = tickSet(w, "A", "gs", 1, today, SetLog(10, 10.0), now + 90_000)
+        val d = finishWorkout(AppData(workout = w), "A", today, now + 120_000)
+        val s = d.workout.sessions.single()
+        assertEquals("in the order of the workout", listOf("Goblet squat" to 1, "Flat bench press" to 2, "Push-ups" to 1), s.lifts.map { it.name to it.sets.size })
+        assertEquals(4, s.sets)
+        assertEquals(listOf("Goblet squat", "Flat bench press", "Push-ups"), dayLog(d, today).act.single().ex.map { it.n })
+    }
+
+    @Test
+    fun aWorkoutMadeShorterMeanwhileKeepsTheSetsDone() {
+        var w = WorkoutState()
+        for (k in 1..3) w = tickSet(w, "A", "gs", k, today, SetLog(10, 10.0))
+        w = editLift(w, "A", "gs", 2, "8–10", 90)
+        assertEquals("today", 3, liftsOf(w, "A", today).first().sets)
+        assertEquals("in the plan", 2, planOf(w, "A")!!.lifts.first().sets)
+        assertEquals("next is another exercise", "bp", nextLift(w, "A", today)!!.lift.id)
     }
 
     @Test

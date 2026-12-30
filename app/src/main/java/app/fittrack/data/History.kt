@@ -43,6 +43,10 @@ fun editSession(d: AppData, t: Long, change: (Session) -> Session): AppData {
     }
 }
 
+/** The number of sets of the finished workout [s], and its exercises on the calorie side, as its sets have them. */
+internal fun matched(d: AppData, s: Session): AppData = if (s.lifts.isEmpty()) d else
+    d.copy(workout = d.workout.copy(sessions = d.workout.sessions.map { x -> if (x.t == s.t) x.copy(sets = s.lifts.sumOf { it.sets.size }) else x })).withActivity(s) { it.copy(ex = exLogs(s.lifts)) }
+
 /** Deletes the workout finished at [t]. If it was the only one today, today's workout is open again. */
 fun deleteSession(d: AppData, t: Long, today: String): AppData {
     val s = d.workout.sessions.firstOrNull { it.t == t } ?: return d
@@ -68,9 +72,13 @@ fun reopenSession(d: AppData, t: Long, today: String, now: Long = System.current
     val without = deleteSession(d, t, today)
     val m = materialize(without.workout)
     val base = planOf(m, s.letter)!!.lifts
-    // An exercise that was only there for that session comes back for this one.
-    val extra = s.lifts.filter { l -> base.none { it.id == l.id } }.map { l -> Lift(l.id, l.name, l.sets.size, "${l.sets.first().reps}", l.sets.first().kg, rest = 60, custom = true) }
-    val w = m.copy(plans = m.plans!!.map { if (it.id == s.letter) it.copy(lifts = it.lifts + extra) else it })
+    // An exercise that was only there for that session comes back for this one, in the place of the one it stood in for.
+    val lifts = s.lifts.filter { l -> base.none { it.id == l.id } }.fold(base) { ls, l ->
+        val stoodIn = ls.firstOrNull { b -> baseIdOf(b.id) == baseIdOf(l.id) && s.lifts.none { it.id == b.id } }
+        if (stoodIn != null) ls.map { if (it.id == stoodIn.id) it.copy(id = l.id, name = l.name, kg = l.sets.first().kg, ex = null, anim = null, tip = "") else it }
+        else ls + Lift(l.id, l.name, l.sets.size, "${l.sets.first().reps}", l.sets.first().kg, rest = 60, custom = true)
+    }
+    val w = m.copy(plans = m.plans!!.map { if (it.id == s.letter) it.copy(lifts = lifts) else it })
     val planned = liftsOf(w.copy(progress = w.progress - s.letter), s.letter, today).associateBy { it.id }
     val rows = s.lifts.mapNotNull { l ->
         val plan = rowsOf(planned[l.id] ?: return@mapNotNull null)

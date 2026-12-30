@@ -121,6 +121,8 @@ data class Progress(
     /** When something was last done in this workout, and the training time up to then in ms: long breaks aren't part of it. */
     val last: Long? = null,
     val active: Long = 0,
+    /** The names of exercises with sets done today that another one has since taken the place of. */
+    val names: Map<String, String> = emptyMap(),
 )
 
 @Serializable

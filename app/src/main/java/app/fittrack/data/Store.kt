@@ -165,10 +165,3 @@ object Store {
     private const val TMP = ".tmp"
     private const val SPARE = ".bak"
 }
-
-/** [now] without [c], and with everything that was changed after it. */
-internal fun undone(c: Change, now: AppData): AppData {
-    if (now == c.after) return c.before
-    fun tree(d: AppData) = STORE_JSON.encodeToJsonElement(AppData.serializer(), d)
-    return STORE_JSON.decodeFromJsonElement(AppData.serializer(), revert(tree(c.before), tree(c.after), tree(now)))
-}

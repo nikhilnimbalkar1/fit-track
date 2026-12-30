@@ -4,22 +4,32 @@ import app.fittrack.data.AppData
 import app.fittrack.data.Change
 import app.fittrack.data.Food
 import app.fittrack.data.Session
+import app.fittrack.data.SetLog
 import app.fittrack.data.Weigh
 import app.fittrack.data.WorkoutState
 import app.fittrack.data.addCustom
 import app.fittrack.data.addPlan
 import app.fittrack.data.addWater
 import app.fittrack.data.applyProgram
+import app.fittrack.data.blocks
 import app.fittrack.data.dayLog
+import app.fittrack.data.editSession
 import app.fittrack.data.finishWorkout
+import app.fittrack.data.liftLogs
+import app.fittrack.data.liftsOf
+import app.fittrack.data.linkNext
 import app.fittrack.data.moveLift
 import app.fittrack.data.planOf
+import app.fittrack.data.progressOf
 import app.fittrack.data.removeCustom
+import app.fittrack.data.removeSetToday
 import app.fittrack.data.renamePlan
 import app.fittrack.data.setDay
 import app.fittrack.data.setKg
+import app.fittrack.data.setsDone
 import app.fittrack.data.skip
 import app.fittrack.data.tick
+import app.fittrack.data.tickSet
 import app.fittrack.data.toggleSkip
 import app.fittrack.data.undone
 import app.fittrack.data.withDay
@@ -154,6 +164,64 @@ class UndoTest {
             "favourite" to { d -> d.copy(settings = d.settings.copy(gateApps = d.settings.gateApps + "app.one")) },
         )
         for ((n1, c1) in changes) for ((n2, c2) in changes) if (n1 != n2) assertEquals("$n1, then $n2", c2(start), undone(Change(start, c1(start)), c2(c1(start))))
+    }
+
+    @Test
+    fun theFirstChangeToTheBuiltInPlanGoesAloneToo() {
+        val d = AppData()
+        val x = back(d, { it.work { w -> removeCustom(w, "A", lifts(d)[1]) } }, { it.work { w -> addCustom(w, "A", "Dips", 3, "10", 0.0) } })
+        assertEquals(lifts(d), lifts(x).dropLast(1))
+        assertEquals("Dips", planOf(x.workout, "A")!!.lifts.last().name)
+    }
+
+    @Test
+    fun aSetTakenOutTodayReturnsAfterAnotherWasDone() {
+        val d = AppData().work { w -> (1..2).fold(w) { x, k -> tickSet(x, "A", "gs", k, day, SetLog(10, 10.0), now) } }
+        val x = back(d, { it.work { w -> removeSetToday(w, "A", "gs", 4, day) } }, { it.work { w -> tickSet(w, "A", "gs", 3, day, SetLog(9, 10.0), now + 1) } })
+        val l = liftsOf(x.workout, "A", day).first { it.id == "gs" }
+        assertEquals("3 of 4 sets", 3 to 4, setsDone(progressOf(x.workout, "A"), l) to l.sets)
+        assertEquals(listOf(10, 10, 9), liftLogs(x.workout, "A", day).single().sets.map { it.reps })
+    }
+
+    @Test
+    fun setsOfAnExerciseThatGoesAreStillInTheWorkout() {
+        val d = AppData().work { tickSet(it, "A", "gs", 1, day, SetLog(10, 10.0), now) }
+        lateinit var id: String
+        val x = back(d, { it.work { w -> addCustom(w, "A", "Dips", 3, "10", 0.0) }.also { y -> id = lifts(y).last() } }, { it.work { w -> tickSet(w, "A", id, 1, day, SetLog(12, 0.0), now + 1) } })
+        assertEquals(lifts(d), lifts(x))
+        val s = finishWorkout(x, "A", day, now + 60_000).workout.sessions.single()
+        assertEquals(listOf("Goblet squat" to 1, "Dips" to 1), s.lifts.map { it.name to it.sets.size })
+        assertEquals(2, s.sets)
+    }
+
+    @Test
+    fun nothingReturnsToAWorkoutFinishedSince() {
+        val d = AppData().work { tickSet(it, "A", "gs", 1, day, SetLog(10, 10.0), now) }
+        val x = back(d, { it.work { w -> removeCustom(w, "A", "gs") } }, { finishWorkout(it.work { w -> tickSet(w, "A", "bp", 1, day, SetLog(8, 10.0), now + 1) }, "A", day, now + 60_000) })
+        assertTrue("the exercise is back", "gs" in lifts(x))
+        assertTrue("but no set of it is ticked for next time", x.workout.progress.isEmpty())
+    }
+
+    @Test
+    fun noSupersetOfOneIsLeft() {
+        val d = AppData().work { renamePlan(it, "A", "Push") }
+        val (a, b) = lifts(d)
+        val x = back(d, { it.work { w -> removeCustom(linkNext(w, "A", a), "A", b) } }, { it.work { w -> renamePlan(w, "A", "Pull") } })
+        assertEquals(planOf(d.workout, "A")!!.lifts, planOf(x.workout, "A")!!.lifts)
+        val y = back(d.work { linkNext(it, "A", a) }, { it.work { w -> removeCustom(w, "A", b) } }, { it.work { w -> removeCustom(w, "A", a) } })
+        assertTrue(blocks(planOf(y.workout, "A")!!.lifts).all { it.size > 1 || it.single().group == null })
+    }
+
+    @Test
+    fun aFinishedWorkoutsNumbersFitItsSets() {
+        var d = AppData()
+        repeat(16) { i -> d = d.work { tick(it, "A", day, now = now + i * 60_000L) } }
+        d = finishWorkout(d, "A", day, now + 1_000_000)
+        val s = d.workout.sessions.single()
+        fun without(d: AppData, id: String) = editSession(d, s.t) { it.copy(lifts = it.lifts.map { l -> if (l.id == id) l.copy(sets = l.sets.drop(1)) else l }) }
+        val (a, b) = s.lifts.map { it.id }
+        val x = back(d, { without(it, a) }, { without(it, b) })
+        assertEquals(without(d, b), x)
     }
 
     @Test

@@ -262,8 +262,8 @@ internal fun putBack(w: WorkoutState, letter: String, base: List<Lift>, changes:
     var out = w
     for (c in changes) when (c.kind) {
         PlanChange.Kind.Added -> out = removeCustom(out, letter, c.liftId)
-        PlanChange.Kind.Swapped -> base.firstOrNull { baseIdOf(it.id) == baseIdOf(c.liftId) }?.let { old ->
-            out = swapLift(out, baseIdOf(old.id), if (old.id == baseIdOf(old.id)) null else Swap(old.name, old.ex, old.anim))
+        PlanChange.Kind.Swapped -> base.firstOrNull { b -> baseIdOf(b.id) == baseIdOf(c.liftId) && planOf(out, letter)?.lifts?.none { it.id == b.id } == true }?.let { old ->
+            out = swapLift(out, c.liftId, if (old.id == baseIdOf(old.id)) null else Swap(old.name, old.ex, old.anim))
         }
         PlanChange.Kind.Removed -> {
             val i = base.indexOfFirst { it.id == c.liftId }

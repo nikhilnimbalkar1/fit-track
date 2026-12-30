@@ -12,6 +12,54 @@ import kotlinx.serialization.json.intOrNull
  * where the data is still as the change left it, the old value returns; what was changed again since stays as it is now.
  */
 
+/** [now] without [c], and with everything that was changed after it. */
+internal fun undone(c: Change, now: AppData): AppData {
+    if (now == c.after) return c.before
+    val after = c.after.workout.plans
+    // The first change to the built-in workouts also made them the person's own. They stay that when they were changed again since.
+    val before = if (c.before.workout.plans == null && after != null && now.workout.plans != after) c.before.copy(workout = materialize(c.before.workout)) else c.before
+    fun tree(d: AppData) = STORE_JSON.encodeToJsonElement(AppData.serializer(), d)
+    val x = STORE_JSON.decodeFromJsonElement(AppData.serializer(), revert(tree(before), tree(c.after), tree(now)))
+    return fitted(x, before.workout, c.after.workout, now.workout)
+}
+
+/** [x] with the parts that depend on each other taken back together: supersets, workouts under way and finished ones. */
+private fun fitted(x: AppData, before: WorkoutState, after: WorkoutState, now: WorkoutState): AppData {
+    val plans = x.workout.plans?.map { p -> p.copy(lifts = tidyGroups(p.lifts)) }
+    val progress = (now.progress.keys + before.progress.keys).mapNotNull { l ->
+        val p = undone(before.progress[l], after.progress[l], now.progress[l]) ?: return@mapNotNull null
+        // An exercise that goes with the change keeps the sets done of it since.
+        val left = planOf(x.workout, l)?.lifts.orEmpty().map { it.id }
+        val gone = planOf(now, l)?.lifts.orEmpty().filter { it.id !in left && (p.sets[it.id] ?: 0) > 0 }
+        l to if (gone.isEmpty()) p else p.copy(names = p.names + gone.associate { it.id to it.name })
+    }.toMap()
+    val was = now.sessions.associateBy { it.t }
+    return x.workout.sessions.filter { it != was[it.t] }.fold(x.copy(workout = x.workout.copy(plans = plans, progress = progress))) { d, s -> matched(d, s) }
+}
+
+/** A workout under way without one change to it. How many sets of an exercise are done, which ones and what was lifted go together, and so do its sets for the day. */
+private fun undone(before: Progress?, after: Progress?, now: Progress?): Progress? {
+    if (before == after) return now
+    if (now == after) return before
+    // It was finished since, so there's nothing left to change.
+    if (now == null) return null
+    val b = before ?: Progress()
+    val a = after ?: Progress()
+    fun from(part: (Progress) -> Any?): Progress = if (part(now) == part(a)) b else now
+    fun marks(f: (Progress) -> Set<String>): Set<String> = f(now) - (f(a) - f(b)) + (f(b) - f(a))
+    fun <T> each(f: (Progress) -> Map<String, T>, part: (Progress, String) -> Any?): Map<String, T> =
+        (f(b).keys + f(now).keys).mapNotNull { id -> f(from { part(it, id) })[id]?.let { id to it } }.toMap()
+    val done = { p: Progress, id: String -> listOf(p.sets[id], p.logs[id], p.at[id]) }
+    val rows = { p: Progress, id: String -> listOf(p.rows[id], p.extra[id]) }
+    val chosen = from { it.focus to it.focusSet }
+    // When it began and how long it took so far stay.
+    return now.copy(
+        warm = marks { it.warm }, skipped = marks { it.skipped }, rounds = from { it.rounds }.rounds, fin = from { it.fin }.fin,
+        sets = each({ it.sets }, done), logs = each({ it.logs }, done), at = each({ it.at }, done), rows = each({ it.rows }, rows), extra = each({ it.extra }, rows),
+        names = each({ it.names }) { p, id -> p.names[id] }, focus = chosen.focus, focusSet = chosen.focusSet, hold = from { it.hold }.hold,
+    )
+}
+
 /** [now] with the change from [before] to [after] taken back. [name] is the field it's about. */
 fun revert(before: JsonElement, after: JsonElement, now: JsonElement, name: String = ""): JsonElement = when {
     before == after -> now
@@ -41,10 +89,10 @@ private fun revertObject(before: JsonObject, after: JsonObject, now: JsonObject)
         }
         // A day or a workout that wasn't there counts as an empty one, so only the change's own part of it goes.
         val like = b ?: a ?: n
-        val old = b ?: empty(like)
-        val new = a ?: empty(like)
-        val cur = n ?: empty(like)
-        if (old != null && new != null && cur != null) out[k] = revert(old, new, cur, k)
+        val none = empty(like)
+        val x = revert(b ?: none ?: continue, a ?: none ?: continue, n ?: none ?: continue, k)
+        // What isn't there now and gets nothing back stays away: no sets isn't the same as an empty list of them.
+        if (n == null && x == none) out.remove(k) else out[k] = x
     }
     return JsonObject(out)
 }

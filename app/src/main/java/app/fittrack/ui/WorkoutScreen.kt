@@ -494,6 +494,7 @@ private fun WorkoutScreenIn(d: AppData, snack: SnackbarHostState, request: Strin
         // What the plan has here: the one before today's swap, or for an older swap the built-in exercise.
         val planned = p.base?.firstOrNull { baseIdOf(it.id) == base }?.takeIf { it.id != openLift.id }
         val back = if (planned == null || planned.id == base) null else Swap(planned.name, planned.ex, planned.anim)
+        val canGoBack = (planned != null || openLift.id != base) && liftsOf(w, l0, today).none { it.id == (planned?.id ?: base) }
         ExerciseSheet(
             lift = openLift, anim = openLift.anim?.let { anims[it] }, p = p, done = setsDone(p, openLift),
             skipped = openLift.id in p.skipped, current = next is Next.Lifting && next.lift.id == openLift.id,
@@ -507,8 +508,8 @@ private fun WorkoutScreenIn(d: AppData, snack: SnackbarHostState, request: Strin
             onUseSuggestion = { changeW("${openLift.name}: ${kg1(w.suggest[openLift.id] ?: openLift.kg)} kg from now on") { applySuggestion(it, openLift.id) } },
             onDismissSuggestion = { changeW { dismissSuggestion(it, openLift.id) } },
             onHowTo = openLift.ex?.let { id -> { opened = null; nav.push("ex/$id") } },
-            onSwap = if (BASE.values.any { ls -> ls.any { it.id == base } }) ({ opened = null; nav.push("library/swap/$base/${seg(openLift.name)}") }) else null,
-            onUnswap = if (planned != null || openLift.id != base) ({ changeW("Back to the plan's exercise") { swapLift(forToday(it, l0, today), base, back) } }) else null,
+            onSwap = if (BASE.values.any { ls -> ls.any { it.id == base } }) ({ opened = null; nav.push("library/swap/${seg(openLift.id)}/${seg(openLift.name)}") }) else null,
+            onUnswap = if (canGoBack) ({ changeW("Back to the plan's exercise") { swapLift(forToday(it, l0, today), openLift.id, back) } }) else null,
             onDelete = { opened = null; changeW("Removed ${openLift.name}") { removeCustom(forToday(it, l0, today), l0, openLift.id) } },
             onEdit = { opened = null; nav.push("plan/$l0/${seg(openLift.id)}") },
             onExtra = { changeW { addSetToday(it, l0, openLift.id, today) } },

@@ -16,6 +16,9 @@ import kotlin.math.roundToInt
 object Day {
     fun today(): String = LocalDate.now().toString()
 
+    /** The time now, in ms. Tests set their own. */
+    internal var now: () -> Long = { System.currentTimeMillis() }
+
     /** The day [ms] falls on, here. */
     fun of(ms: Long): String = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).toLocalDate().toString()
     fun add(day: String, n: Long): String = LocalDate.parse(day).plusDays(n).toString()

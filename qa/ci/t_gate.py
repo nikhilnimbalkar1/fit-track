@@ -18,7 +18,7 @@ def front():
     return m.group(1) if m else sh("dumpsys activity activities | grep -m1 ResumedActivity")
 
 
-def by_files(version="2.6"):
+def by_files(version="new"):
     """Puts the APK in Downloads and installs it by tapping it in the Files app."""
     adb("push", apk(version), f"/sdcard/Download/FitTrack-{version}.apk")
     sh(f"am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Download/FitTrack-{version}.apk")

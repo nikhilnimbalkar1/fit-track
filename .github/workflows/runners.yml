@@ -1,0 +1,18 @@
+# Which of GitHub's machines are taking work right now. Temporary, only on the QA branch.
+name: Runners
+on:
+  push:
+    branches: [claude/project-thread-raap18]
+    paths: [".github/workflows/runners.yml"]
+permissions: {}
+jobs:
+  try:
+    strategy:
+      fail-fast: false
+      matrix:
+        on: [ubuntu-latest, ubuntu-22.04, ubuntu-24.04-arm, windows-latest, macos-latest]
+    runs-on: ${{ matrix.on }}
+    timeout-minutes: 3
+    steps:
+      - run: echo "$RUNNER_OS $RUNNER_ARCH"
+        shell: bash

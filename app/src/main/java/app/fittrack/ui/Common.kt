@@ -215,7 +215,7 @@ private fun TypeDialog(what: String, start: String, typed: Typed, onDismiss: () 
     val wrong = tried && !inRange(text.text, typed.range)
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(what.replaceFirstChar { it.uppercase() }) },
+        title = { Text(if (what == "kg") "Weight, kg" else what.replaceFirstChar { it.uppercase() }) },
         text = {
             OutlinedTextField(
                 text, { v -> text = v.copy(text = if (typed.whole) digits(v.text, wholeDigits(typed.range)) else decimal(v.text, 6)) }, singleLine = true, isError = wrong,

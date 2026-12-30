@@ -12,7 +12,7 @@ def foods(x=T): return [(f["name"], f["kcal"], f["meal"]) for f in day(x).get("f
 
 def button():
     """Log food and the + for water, on a phone's screen and further down."""
-    tab("Food"); shot("food"); dump("Food"); b = find("Log food"); w = find("More water"); ok = bool(b and w) and (b[0][1] >= w[0][3] or b[0][3] <= w[0][1] or b[0][0] >= w[0][2] or b[0][2] <= w[0][0]); note("N37", ok, f"Log food at {b and b[0]} has its name; + for water at {w and w[0]}: {'apart' if ok else 'one over the other'}")
+    tab("Food"); shot("food"); dump("Food"); b = find("Log food"); w = find("More water"); w = w or (up(500), find("More water"))[1]; b = find("Log food"); ok = bool(b and w) and (b[0][1] >= w[0][3] or b[0][3] <= w[0][1] or b[0][0] >= w[0][2] or b[0][2] <= w[0][0]); note("N37", ok, f"Log food at {b and b[0]} has its name; + for water at {w and w[0]}: {'apart' if ok else 'one over the other'}")
     w0 = day().get("water", 0); tap("More water"); time.sleep(0.8); note("N37-water", day().get("water", 0) == w0 + 1 and not see("What did you eat?"), f"a tap on + adds a glass: {w0} -> {day().get('water', 0)}"); up(); up(); time.sleep(0.6); shot("food-bottom"); dump("Food, the bottom"); note("N37-bottom", bool(find("Log food")), "Log food is there at the end of the page too")
 
 
@@ -37,7 +37,7 @@ def older():
     """A day three months ago, through the calendar."""
     d = fix.month(T, 100); write_data(d); launch(3, fresh=True); tab("Food"); tap("Choose a day"); time.sleep(1)
     for _ in range(3): may_tap("Change to previous month", wait=1.5) or may_tap("Previous month", wait=1); time.sleep(0.4)
-    shot("calendar"); dump("calendar, three months back"); c = next((b for t, c, b, n in items(PKG) if "October 14, 2026" in c or "14 October 2026" in c or "October 14, 2026" in t or t == "14"), None)
+    shot("calendar"); dump("calendar, three months back"); c = next((b for t, c, b, n in items(PKG) if "October 14, 2026" in c or "October 14, 2026" in t), None) or next((b for t, c, b, n in items(PKG) if t == "14"), None)
     if c: click((c[0] + c[2]) // 2, (c[1] + c[3]) // 2); time.sleep(0.5)
     (may_tap("Open", wait=1.5) or may_tap("OK", wait=1)); time.sleep(1.2); shot("october"); ws = " | ".join(words()); note("N40", "Oct" in ws, f"14 October opened from the calendar: {ws[:260]}")
 
@@ -51,7 +51,7 @@ def taken_out():
 def plate():
     settings("Food and water"); up(700); shot("dish-widths"); fs = texts(); log("fields", fs)
     for v, ok in (("99", False), ("4", False), ("28", True)):
-        fill(0, v); keyboard_away(); time.sleep(0.8); note("N42", see("5 to 60 cm") is (not ok), f"a plate of {v} cm: says '5 to 60 cm' {see('5 to 60 cm')}, saved {data()['settings']['dishes'].get('plateCm')}")
+        fill(0, v); keyboard_away(); tap("Tawa" if see("Tawa") else "Dish widths"); time.sleep(0.8); note("N42", see("5 to 60 cm") is (not ok), f"a plate of {v} cm: says '5 to 60 cm' {see('5 to 60 cm')}, saved {data()['settings']['dishes'].get('plateCm')}")
         if v == "99": shot("plate-99")
 
 

@@ -197,7 +197,7 @@ private fun plannedToday(w: WorkoutState, letter: String, day: String): Map<Stri
     liftsOf(w.copy(progress = w.progress - letter), letter, day).associateBy { it.id }
 
 private fun kgText(kg: Double) = "${kg1(kg)} kg"
-private fun setsText(n: Int) = if (n == 1) "1 set" else "$n sets"
+fun setsText(n: Int) = if (n == 1) "1 set" else "$n sets"
 
 /** What today's session changed: weights, sets, and exercises added, swapped or taken out since its first set. */
 fun planChanges(w: WorkoutState, letter: String, day: String): List<PlanChange> {

@@ -22,6 +22,7 @@ import androidx.compose.material.icons.outlined.Info
 import app.fittrack.data.lastSet
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import app.fittrack.data.setsText
 import app.fittrack.system.Sounds
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -182,13 +183,13 @@ private fun WorkoutScreenIn(d: AppData, snack: SnackbarHostState, request: Strin
     var askedNotify by remember { mutableStateOf(false) }
     val notifyPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
 
-    fun change(message: String = "", f: (AppData) -> AppData) {
+    fun change(message: String = "", long: Boolean = false, f: (AppData) -> AppData) {
         scope.launch {
             val x = Store.change(ctx, f)
-            if (message.isNotEmpty()) snack.undoable(ctx, message, x)
+            if (message.isNotEmpty()) snack.undoable(ctx, message, x, long)
         }
     }
-    fun changeW(message: String = "", f: (WorkoutState) -> WorkoutState) = change(message) { it.copy(workout = f(it.workout)) }
+    fun changeW(message: String = "", long: Boolean = false, f: (WorkoutState) -> WorkoutState) = change(message, long) { it.copy(workout = f(it.workout)) }
 
     fun askNotifications() {
         if (askedNotify || Build.VERSION.SDK_INT < 33) return
@@ -510,7 +511,7 @@ private fun WorkoutScreenIn(d: AppData, snack: SnackbarHostState, request: Strin
             onHowTo = openLift.ex?.let { id -> { opened = null; nav.push("ex/$id") } },
             onSwap = if (BASE.values.any { ls -> ls.any { it.id == base } }) ({ opened = null; nav.push("library/swap/${seg(openLift.id)}/${seg(openLift.name)}") }) else null,
             onUnswap = if (canGoBack) ({ changeW("Back to the plan's exercise") { swapLift(forToday(it, l0, today), openLift.id, back) } }) else null,
-            onDelete = { opened = null; changeW("Removed ${openLift.name}") { removeCustom(forToday(it, l0, today), l0, openLift.id) } },
+            onDelete = { opened = null; changeW("Removed ${openLift.name}", long = true) { removeCustom(forToday(it, l0, today), l0, openLift.id) } },
             onEdit = { opened = null; nav.push("plan/$l0/${seg(openLift.id)}") },
             onExtra = { changeW { addSetToday(it, l0, openLift.id, today) } },
         )
@@ -525,7 +526,7 @@ private fun WorkoutScreenIn(d: AppData, snack: SnackbarHostState, request: Strin
             },
             onDelete = {
                 actDetail = null
-                change("Deleted ${a.name}") { it.withDay(today) { l -> l.copy(act = l.act.filter { x -> x.id != a.id }) } }
+                change("Deleted ${a.name}", long = true) { it.withDay(today) { l -> l.copy(act = l.act.filter { x -> x.id != a.id }) } }
             },
         )
     }
@@ -534,7 +535,7 @@ private fun WorkoutScreenIn(d: AppData, snack: SnackbarHostState, request: Strin
         SetTypeSheet(
             lift, k, onDismiss = { typing = null },
             onPick = { t -> typing = null; changeW { setTypeToday(it, l, lift.id, k, t, today) } },
-            onRemove = if (lift.sets > 1) ({ typing = null; changeW("Set removed") { removeSetToday(it, l, lift.id, k, today) } }) else null,
+            onRemove = if (lift.sets > 1) ({ typing = null; changeW("Set removed", long = true) { removeSetToday(it, l, lift.id, k, today) } }) else null,
         )
     }
     addFor?.let { start ->
@@ -564,7 +565,7 @@ private fun WorkoutScreenIn(d: AppData, snack: SnackbarHostState, request: Strin
             val records = newRecords(w.sessions, liftLogs(w, l, today))
             Timers.cancel(ctx, Timers.REST)
             Timers.cancel(ctx, Timers.FINISHER)
-            once { change(if (records.isNotEmpty()) "New best: " + records.joinToString(", ") else "$name done") { finishKeeping(it, l, today, keep) } }
+            once { change(if (records.isNotEmpty()) "New best: " + records.joinToString(", ") else "$name done", long = true) { finishKeeping(it, l, today, keep) } }
         }
         val left = setsLeft(w, l, today)
         if (changes.isNotEmpty()) {
@@ -590,14 +591,14 @@ private fun WorkoutScreenIn(d: AppData, snack: SnackbarHostState, request: Strin
 }
 
 /** "4 × 6–10"; the weight goes beside it (see [liftWeight]) and the sets done show as a bar. */
-fun liftMeta(l: Lift): String = if (l.rows == null) "${l.sets} × ${l.reps}" else "${l.sets} sets"
+fun liftMeta(l: Lift): String = if (l.rows == null) "${l.sets} × ${l.reps}" else setsText(l.sets)
 
 /** "10 kg", or nothing for a bodyweight move. */
 fun liftWeight(l: Lift): String? = (l.load ?: l.kg).takeIf { it > 0 }?.let { "${kg1(it)} kg" }
 
 /** A finished workout's minutes, sets and finisher rounds, for [Stats]. */
 fun sessionStats(s: Session): List<Pair<String, String>> =
-    listOfNotNull("${s.minutes}" to "min", "${s.sets}" to "sets", if (s.rounds > 0) "${s.rounds}" to "rounds" else null)
+    listOfNotNull("${s.minutes}" to "min", "${s.sets}" to if (s.sets == 1) "set" else "sets", if (s.rounds > 0) "${s.rounds}" to (if (s.rounds == 1) "round" else "rounds") else null)
 
 @Composable
 fun AnimBox(anim: Anim?, modifier: Modifier = Modifier, still: Float? = null, background: Color = MaterialTheme.colorScheme.surfaceContainerLowest, interactive: Boolean = true, lit: Set<String>? = null, faint: Set<String> = emptySet()) {

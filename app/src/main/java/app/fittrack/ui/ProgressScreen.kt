@@ -309,7 +309,7 @@ private fun ProgressScreenIn(d: AppData, snack: SnackbarHostState, weigh: Weighi
             onSave = { kg -> opened = null; if (kg != w.kg) setWeight(w.day, kg, "Changed to ${kg1(kg)} kg") },
             onDelete = {
                 opened = null
-                nav.scope.launch { snack.undoable(ctx, "Weigh-in deleted", Store.change(ctx) { x -> x.copy(weights = x.weights.filter { y -> y.day != w.day }) }) }
+                nav.scope.launch { snack.undoable(ctx, "Weigh-in deleted", Store.change(ctx) { x -> x.copy(weights = x.weights.filter { y -> y.day != w.day }) }, long = true) }
             },
         )
     }

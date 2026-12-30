@@ -130,8 +130,8 @@ private fun FoodScreenIn(d: AppData, snack: SnackbarHostState, request: String?,
     val tg = target(d, day, pl)
     val quick = quickList(d, today)
 
-    fun save(message: String, f: (AppData) -> AppData) {
-        scope.launch { snack.undoable(ctx, message, Store.change(ctx, f)) }
+    fun save(message: String, long: Boolean = false, f: (AppData) -> AppData) {
+        scope.launch { snack.undoable(ctx, message, Store.change(ctx, f), long) }
     }
     val once = rememberTaps()
     fun logFood(name: String, kcal: Int, p: Int?, c: Int?, f: Int?, items: List<app.fittrack.data.FoodItem>, src: String) {
@@ -178,7 +178,7 @@ private fun FoodScreenIn(d: AppData, snack: SnackbarHostState, request: String?,
                 QuickAdd(
                     quick, d.meals, editQuick, d.regulars.isNotEmpty() || d.meals.isNotEmpty(), onToggleEdit = { editQuick = !editQuick },
                     onMeal = { m ->
-                        if (editQuick) save("Removed ${m.name}") { it.copy(meals = it.meals.filter { x -> x.id != m.id }) }
+                        if (editQuick) save("Removed ${m.name}", long = true) { it.copy(meals = it.meals.filter { x -> x.id != m.id }) }
                         else once { save("Added ${m.name}") { logMeal(it, day, m, if (day == today) mealNow() else "snack") } }
                     },
                 ) { q ->
@@ -213,7 +213,7 @@ private fun FoodScreenIn(d: AppData, snack: SnackbarHostState, request: String?,
                 }
             },
             confirmButton = {
-                TextButton(enabled = name.isNotBlank(), onClick = {
+                TextButton(enabled = name.isNotBlank() && foods.isNotEmpty(), onClick = {
                     savingMeal = null
                     save("Saved ${name.trim()}") { it.copy(meals = it.meals + mealFrom(name, foods)) }
                 }) { Text("Save") }
@@ -242,7 +242,7 @@ private fun FoodScreenIn(d: AppData, snack: SnackbarHostState, request: String?,
             },
             onDelete = {
                 opened = null
-                save("Deleted ${food.name}") { it.withDay(openedDay) { l -> l.copy(food = l.food.filter { x -> x.id != food.id }) } }
+                save("Deleted ${food.name}", long = true) { it.withDay(openedDay) { l -> l.copy(food = l.food.filter { x -> x.id != food.id }) } }
             },
         )
     }

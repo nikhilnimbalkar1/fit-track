@@ -386,9 +386,9 @@ private fun PlanEditor(d: AppData, snack: SnackbarHostState, id: String) {
     var deleting by rememberSaveable { mutableStateOf(false) }
     var addingWarm by rememberSaveable { mutableStateOf(false) }
     var warmAmount by remember { mutableStateOf<Warm?>(null) }
-    fun change(message: String = "", f: (WorkoutState) -> WorkoutState) = nav.scope.launch {
+    fun change(message: String = "", long: Boolean = false, f: (WorkoutState) -> WorkoutState) = nav.scope.launch {
         val x = Store.change(ctx) { it.copy(workout = f(it.workout)) }
-        if (message.isNotEmpty()) snack.undoable(ctx, message, x)
+        if (message.isNotEmpty()) snack.undoable(ctx, message, x, long)
     }
     if (p == null) {
         ScreenScaffold("Workout", onBack = nav.pop) { item { Empty(Icons.Filled.FitnessCenter, "Workout deleted") } }
@@ -438,7 +438,7 @@ private fun PlanEditor(d: AppData, snack: SnackbarHostState, id: String) {
                                 DropdownMenuItem(text = { Text("Sets, reps and rest") }, onClick = { menu = false; nav.push("plan/$id/${seg(l.id)}") })
                                 if (i > 0) DropdownMenuItem(text = { Text("Move up") }, onClick = { menu = false; change { x -> moveLift(x, id, l.id, -1) } })
                                 if (i < all.size - 1) DropdownMenuItem(text = { Text("Move down") }, onClick = { menu = false; change { x -> moveLift(x, id, l.id, 1) } })
-                                DropdownMenuItem(text = { Text("Remove") }, onClick = { menu = false; change("Removed ${l.name}") { x -> removeCustom(x, id, l.id) } })
+                                DropdownMenuItem(text = { Text("Remove") }, onClick = { menu = false; change("Removed ${l.name}", long = true) { x -> removeCustom(x, id, l.id) } })
                             }
                         }
                     }
@@ -486,7 +486,7 @@ private fun PlanEditor(d: AppData, snack: SnackbarHostState, id: String) {
                                     DropdownMenuItem(text = { Text("Change amount") }, onClick = { menu = false; warmAmount = m })
                                     if (i > 0) DropdownMenuItem(text = { Text("Move up") }, onClick = { menu = false; change { x -> moveWarm(x, id, m.id, -1) } })
                                     if (i < moves.size - 1) DropdownMenuItem(text = { Text("Move down") }, onClick = { menu = false; change { x -> moveWarm(x, id, m.id, 1) } })
-                                    DropdownMenuItem(text = { Text("Remove") }, onClick = { menu = false; change("Removed ${m.name}") { x -> removeWarm(x, id, m.id) } })
+                                    DropdownMenuItem(text = { Text("Remove") }, onClick = { menu = false; change("Removed ${m.name}", long = true) { x -> removeWarm(x, id, m.id) } })
                                 }
                             }
                         }
@@ -519,7 +519,7 @@ private fun PlanEditor(d: AppData, snack: SnackbarHostState, id: String) {
             onDismissRequest = { deleting = false },
             title = { Text("Delete ${planName(p)}?") },
             text = { Text("Finished workouts stay in your history.") },
-            confirmButton = { TextButton(onClick = { deleting = false; nav.pop(); change("Deleted ${planName(p)}") { x -> deletePlan(x, id) } }) { Text("Delete") } },
+            confirmButton = { TextButton(onClick = { deleting = false; nav.pop(); change("Deleted ${planName(p)}", long = true) { x -> deletePlan(x, id) } }) { Text("Delete") } },
             dismissButton = { TextButton(onClick = { deleting = false }) { Text("Cancel") } },
         )
     }

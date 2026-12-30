@@ -469,7 +469,10 @@ private fun KeepScreenOn(d: AppData?) {
 /** Encodes a value for a route segment. */
 fun seg(s: String) = s.replace("/", "∕").replace("|", "¦")
 
-/** Shows a message with Undo, which takes back [change] alone and nothing done since. True if it was taken back. */
+/**
+ * Shows a message with Undo, which takes back [change] alone and nothing done since. True if it was taken back.
+ * It stays twice as [long] after something was removed, a workout finished or the whole plan changed.
+ */
 suspend fun SnackbarHostState.undoable(context: Context, message: String, change: Change? = Store.lastChange, long: Boolean = false): Boolean {
     if (change == null || change.before == change.after) {
         say(message)

@@ -5,6 +5,7 @@ from lib import *
 from t_today import food_day, where, gone
 
 SUN, MON = "2027-01-10", "2027-01-11"
+AWAY = 15 * 60 + 20
 
 
 def chosen():
@@ -33,10 +34,9 @@ def overnight():
 
 def picked():
     """An older day looked at stays only while it's looked at."""
-    set_date(MON + " 10:00:00"); write_data(fix.month(MON, 14)); launch(3, fresh=True); tab("Food"); tap("Yesterday"); time.sleep(0.6); a = chosen(); shot("yesterday")
-    home(); time.sleep(3); launch(2); b = chosen(); tab("Today"); tab("Food"); c = chosen(); tap("Yesterday"); home(); set_date(MON + " 13:00:00"); launch(3); d = chosen(); shot("three-hours-later")
-    note("N3-picked", "11" not in a and a == b and "11" in c and "11" in d, f"Yesterday picked: {a!r}; back after 3 s: {b!r}; after another tab: {c!r}; three hours later: {d!r}")
-    tab("Food"); tap("Choose a day"); time.sleep(1); shot("calendar"); dump("the calendar"); note("N40", see("Open", exact=True) or see("OK", exact=True), f"Choose a day opens a calendar: {' | '.join(words())[-200:]}"); back()
+    set_date(MON + " 10:00:00"); write_data(fix.month(MON, 14)); launch(3, fresh=True); tab("Food"); tap("Yesterday", exact=False); time.sleep(0.6); a = chosen(); shot("yesterday")
+    home(); time.sleep(3); launch(2); b = chosen(); tab("Today"); tab("Food"); c = chosen(); tap("Yesterday", exact=False); home(); time.sleep(AWAY); launch(3); d = chosen(); shot("away-for-a-while")
+    note("N3-picked", "11" not in a and a == b and "11" in c and "11" in d, f"Yesterday picked: {a!r}; back after 3 s: {b!r}; after another tab: {c!r}; away for {AWAY // 60} minutes: {d!r}")
 
 
 def midnight():
@@ -50,7 +50,7 @@ def midnight():
 def killed():
     """Android ends the process overnight; the page is opened again from its icon and from Recents."""
     for how in ("icon", "recents"):
-        set_date(SUN + " 20:00:00"); write_data(fix.base(SUN)); launch(3, fresh=True); tab("Food"); tap("Yesterday"); home(); kill(); set_date(MON + " 08:00:00")
+        set_date(SUN + " 20:00:00"); write_data(fix.base(SUN)); launch(3, fresh=True); tab("Food"); tap("Yesterday", exact=False); home(); kill(); set_date(MON + " 08:00:00")
         if how == "icon": launch(3)
         else: sh("input keyevent KEYCODE_APP_SWITCH"); time.sleep(2); click(540, 1100); time.sleep(3)
         shot(f"killed-{how}"); t = which_tab(); tab("Food"); f = chosen(); note(f"N3-killed-{how}", "11" in f, f"process ended overnight on Food with an older day picked, opened from {how}: tab {t}, Food on {f!r}")
@@ -83,7 +83,8 @@ def weigh():
     """Weigh in opens the weight, wherever Progress was left; a day before; a weight that can't be right."""
     tab("Progress"); tap("Strength"); time.sleep(0.6); tab("Today"); top(); tap("Weigh in", scroll=True); time.sleep(1.2); shot("weigh-in"); note("N27", bool(fields()), f"Weigh in with Progress left on Strength: {' | '.join(words())[:200]}")
     fill(0, "400"); keyboard_away(); tap("Log"); time.sleep(0.8); shot("weight-400"); note("N44", see("25 to 350 kg"), f"400 kg: {' | '.join(words())[:260]}; saved {data()['weights'][-1]}")
-    fill(0, "80.6"); keyboard_away(); tap("Choose the day"); time.sleep(1); shot("weigh-day"); dump("the calendar for a weigh-in"); back(); time.sleep(0.6); up(900); time.sleep(0.6); shot("weigh-ins"); may_tap("Show all", wait=2, scroll=True); time.sleep(1); shot("all-weigh-ins"); dump("all weigh-ins")
+    fill(0, "80.6"); keyboard_away(); tap("Choose the day"); time.sleep(1); shot("weigh-day"); dump("the calendar for a weigh-in"); tap("January 9, 2027", exact=False); time.sleep(0.5); tap("Choose"); time.sleep(0.8); shot("weigh-day-chosen"); tap("Log"); time.sleep(1.2); w = {x["day"]: x["kg"] for x in data()["weights"]}
+    note("N43", w.get("2027-01-09") == 80.6 and MON not in w, f"80.6 kg logged for Saturday the 9th: {dict(list(w.items())[-3:])}"); shot("weigh-day-logged"); up(900); time.sleep(0.6); shot("weigh-ins"); may_tap("Show all", wait=2, scroll=True); time.sleep(1); shot("all-weigh-ins"); dump("all weigh-ins")
 
 
 def parts():

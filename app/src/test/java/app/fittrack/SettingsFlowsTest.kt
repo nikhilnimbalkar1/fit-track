@@ -16,13 +16,16 @@ import app.fittrack.data.PROGRAMS
 import app.fittrack.data.Regular
 import app.fittrack.data.SavedMeal
 import app.fittrack.data.SetupDraft
+import app.fittrack.data.Store
 import app.fittrack.data.Weigh
 import app.fittrack.data.WorkoutPlan
 import app.fittrack.data.WorkoutState
 import app.fittrack.data.plansOf
 import app.fittrack.ui.App
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -30,6 +33,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.io.File
 
 /** The guided setup, the first time and again later, and the settings, on a phone of the usual size. */
 @RunWith(RobolectricTestRunner::class)
@@ -151,6 +155,23 @@ class SettingsFlowsTest : Flows() {
         assertEquals(own.plans, saved().workout.plans)
         rule.onNodeWithText("Undo").performClick(); settle()
         waitFor("today's weight as it was") { it.weights == listOf(old, Weigh(today, 80.0)) }
+    }
+
+    @Test
+    fun theWelcomePageSaysWhenTheDataCouldNotBeRead() {
+        val files = rule.activity.filesDir
+        seed(sam)
+        File(files, "fittrack.json").writeText("not the data")
+        File(files, "fittrack.json.bak").delete()
+        closeStore()
+        runBlocking { Store.load(rule.activity) }
+        show { App(MutableStateFlow(null)) }
+        frames()
+        assertTrue(seen("Welcome to FitTrack") && seen("Your data couldn't be read") && seen("Restore"))
+        assertFalse("one button for it is enough", seen("Restore a backup"))
+        assertEquals("not the data", Store.damaged(rule.activity).readText())
+        closeStore()
+        files.listFiles()?.forEach { it.delete() }
     }
 
     @Test

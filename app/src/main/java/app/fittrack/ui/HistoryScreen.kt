@@ -101,7 +101,7 @@ fun SessionScreen(d: AppData, snack: SnackbarHostState, t: Long) = Domain(Tab.Wo
     val name = sessionName(w, s)
     fun change(message: String? = null, f: (Session) -> Session) = nav.scope.launch {
         val x = Store.change(ctx) { editSession(it, t, f) }
-        if (message != null) snack.undoable(ctx, message, x)
+        if (message != null) snack.undoable(ctx, message, x, long = true)
     }
     fun sets(message: String? = null, i: Int, f: (List<SetLog>) -> List<SetLog>) =
         change(message) { x -> x.copy(lifts = x.lifts.mapIndexed { n, l -> if (n == i) l.copy(sets = f(l.sets)) else l }) }
@@ -141,7 +141,7 @@ fun SessionScreen(d: AppData, snack: SnackbarHostState, t: Long) = Domain(Tab.Wo
         item {
             TextButton(onClick = {
                 nav.pop()
-                nav.scope.launch { snack.undoable(ctx, "Deleted $name", Store.change(ctx) { deleteSession(it, t, today) }) }
+                nav.scope.launch { snack.undoable(ctx, "Deleted $name", Store.change(ctx) { deleteSession(it, t, today) }, long = true) }
             }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
                 Icon(Icons.Filled.Delete, contentDescription = null, tint = c.error)
                 Text("Delete workout", style = MaterialTheme.typography.titleMedium, color = c.error, modifier = Modifier.padding(start = 10.dp))

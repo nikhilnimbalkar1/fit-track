@@ -32,6 +32,7 @@ import app.fittrack.data.INTENSITY_NAMES
 import app.fittrack.data.WORKOUT_TYPES
 import app.fittrack.data.fmt
 import app.fittrack.data.kg1
+import app.fittrack.data.setsText
 
 fun activityIcon(type: String): ImageVector = when (type) {
     "walk" -> Icons.AutoMirrored.Filled.DirectionsWalk
@@ -82,7 +83,7 @@ fun ActivityDialog(a: Activity, onDismiss: () -> Unit, onAgain: () -> Unit, onDe
                 a.ex.forEach { x ->
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text(x.n, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        Facts(if (x.sets != null && x.reps != null) "${x.sets} × ${x.reps}" else x.sets?.let { "$it sets" } ?: "–", x.kg?.let { "${kg1(it)} kg" })
+                        Facts(if (x.sets != null && x.reps != null) "${x.sets} × ${x.reps}" else x.sets?.let { setsText(it) } ?: "–", x.kg?.let { "${kg1(it)} kg" })
                     }
                 }
             }

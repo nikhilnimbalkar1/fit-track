@@ -132,7 +132,7 @@ private fun ProgramsScreenIn(d: AppData, snack: SnackbarHostState) {
             nav.scope.launch {
                 val x = Store.change(ctx) { it.copy(workout = applyProgram(it.workout, key, days)) }
                 nav.pop()
-                snack.undoable(ctx, "Now on ${p.name}", x)
+                snack.undoable(ctx, "Now on ${p.name}", x, long = true)
             }
         }
     }

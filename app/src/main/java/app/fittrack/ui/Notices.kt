@@ -120,13 +120,16 @@ fun rememberNotices(d: AppData): List<Notice> {
     return listOfNotNull(
         when (store) {
             StoreProblem.Full -> Notice(Icons.Filled.SdCardAlert, "Can't save", "Free some space on the phone.", "Try again") { nav.scope.launch { Store.retry(ctx) } }
-            StoreProblem.Damaged -> Notice(Icons.Filled.SdCardAlert, "Your data couldn't be read", "The damaged file is kept.", "Restore") { nav.push("settings/backup") }
+            StoreProblem.Damaged -> damagedNotice { nav.push("settings/backup") }
             null -> null
         },
         if (AutoBackup.stopped(s)) Notice(Icons.Filled.Backup, "Daily backup stopped", "The folder can't be written to.", "Fix") { nav.push("settings/backup") } else null,
         gate?.let { Notice(Icons.Filled.Lock, "App gate isn't working", it, "Fix") { nav.push("settings/ignore") } },
     )
 }
+
+/** The data file was damaged and there was no good copy: said on the welcome page the app then starts with, and on Today. */
+fun damagedNotice(onRestore: () -> Unit) = Notice(Icons.Filled.SdCardAlert, "Your data couldn't be read", "The damaged file is kept.", "Restore", onRestore)
 
 /** Why the app gate can't show, in a few words; null when it can, or is off. */
 fun gateNotice(context: Context, d: AppData): String? = when (Gate.problem(context, d)) {

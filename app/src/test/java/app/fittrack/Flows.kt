@@ -42,6 +42,15 @@ import org.robolectric.Shadows.shadowOf
 import java.time.LocalDate
 import java.time.ZoneId
 
+/** As when the app was closed: the store has nothing in memory, and reads its file again. */
+internal fun closeStore() {
+    for (name in listOf("state", "trouble")) {
+        val f = Store::class.java.getDeclaredField(name).apply { isAccessible = true }.get(Store)
+        @Suppress("UNCHECKED_CAST")
+        (f as MutableStateFlow<Any?>).value = null
+    }
+}
+
 /** What the tests that tap through the app share: a phone with the real store underneath, and ways to tap, type and wait. */
 abstract class Flows {
     @get:Rule
@@ -164,7 +173,7 @@ abstract class Flows {
 
     /** Lets a message with Undo go away, so it doesn't lie over what's tapped next. */
     protected fun messageGone() {
-        repeat(400) { rule.mainClock.advanceTimeByFrame() }
+        repeat(700) { rule.mainClock.advanceTimeByFrame() }
         settle()
     }
 

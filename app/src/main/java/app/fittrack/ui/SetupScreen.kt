@@ -1,5 +1,7 @@
 package app.fittrack.ui
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.fittrack.data.StoreProblem
 import app.fittrack.system.Notify
 import app.fittrack.data.withProgram
 import app.fittrack.data.withKit
@@ -120,6 +122,7 @@ fun SetupScreen(d: AppData, snack: SnackbarHostState? = null, startStep: Int? = 
     var wiping by rememberSaveable { mutableStateOf(false) }
     var leaving by rememberSaveable { mutableStateOf(false) }
     val notifyPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    val damaged = Store.problem.collectAsStateWithLifecycle().value == StoreProblem.Damaged
     val restore = rememberRestore { change ->
         nav.tab(TAB_TODAY)
         if (fresh) snack?.say("Backup restored")
@@ -151,7 +154,7 @@ fun SetupScreen(d: AppData, snack: SnackbarHostState? = null, startStep: Int? = 
             nav.tab(TAB_TODAY)
             // A new plan ends the timers of the one before.
             if (x.after.workout != x.before.workout) settle(ctx, x.after) else Reminders.reschedule(ctx, x.after)
-            if (!fresh && snack?.undoable(ctx, "Saved", x) == true) settle(ctx, Store.load(ctx))
+            if (!fresh && snack?.undoable(ctx, "Saved", x, long = true) == true) settle(ctx, Store.load(ctx))
         }
     }
 
@@ -197,12 +200,13 @@ fun SetupScreen(d: AppData, snack: SnackbarHostState? = null, startStep: Int? = 
                                 BigIcon(Icons.Filled.FitnessCenter)
                             }
                             BigTitle("Welcome to FitTrack")
+                            if (damaged) NoticeCard(damagedNotice(restore))
                             if (!fresh) {
                                 Text("You already have data in the app", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))
                                 Choice("Keep my data", null, Icons.Filled.Inventory2, false) { s = s.copy(step = 1) }
                                 Choice("Start fresh", "Deletes all data", Icons.Filled.DeleteForever, false) { wiping = true }
                             }
-                            Choice("Restore a backup", null, Icons.Filled.SettingsBackupRestore, false, restore)
+                            if (!damaged) Choice("Restore a backup", null, Icons.Filled.SettingsBackupRestore, false, restore)
                         }
                         1 -> {
                             Title("About you")

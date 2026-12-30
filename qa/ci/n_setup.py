@@ -82,7 +82,7 @@ def twice():
     from t_double import twice as two
     tab("Today"); tap("Activity", scroll=True); time.sleep(1); b = next(t for t, c, b, n in items(PKG) if t.startswith("Log ") and "activity" not in t); two(b); a = [x["name"] for x in (data()["days"].get(T) or {}).get("act", [])]; shot("activity-twice"); note("N25-activity", len(a) == 1, f"'{b}' tapped twice: {a}")
     tab("Food"); tap("Log food"); time.sleep(1); fill(0, "Milk 120 kcal"); keyboard_away(); two("Log it"); a = [f["name"] for f in (data()["days"].get(T) or {}).get("food", [])]; note("N25-food", len(a) == 1, f"Log it tapped twice: {a}")
-    b = find("More water"); x, y = (b[0][0] + b[0][2]) // 2, (b[0][1] + b[0][3]) // 2; sh("; ".join([f"input tap {x} {y}"] * 8)); time.sleep(1.5); note("N25-water", (data()["days"][T]).get("water") == 8, f"eight quick taps on + for water count eight: {data()['days'][T].get('water')}")
+    time.sleep(4); b = find("More water") or (up(500), find("More water"))[1]; x, y = (b[0][0] + b[0][2]) // 2, (b[0][1] + b[0][3]) // 2; sh("; ".join([f"input tap {x} {y}"] * 8)); time.sleep(1.5); note("N25-water", (data()["days"][T]).get("water") == 8, f"eight quick taps on + for water count eight: {data()['days'][T].get('water')}")
 
 
 def parts():

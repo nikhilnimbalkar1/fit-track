@@ -11,7 +11,6 @@ import app.fittrack.data.Store
 import app.fittrack.data.StoreProblem
 import app.fittrack.data.Weigh
 import app.fittrack.data.readBackup
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -36,10 +35,7 @@ class StoreTest {
     private val one = AppData(setupDone = true, profile = Profile(name = "Sam"), weights = listOf(Weigh("2026-12-01", 80.0)))
     private val two = one.copy(weights = one.weights + Weigh("2026-12-02", 79.8))
 
-    /** As when the app was closed: nothing is in memory. */
-    private fun close() {
-        for (name in listOf("state", "trouble")) Store::class.java.getDeclaredField(name).apply { isAccessible = true }.let { (it.get(Store) as MutableStateFlow<*>).also { f -> @Suppress("UNCHECKED_CAST") (f as MutableStateFlow<Any?>).value = null } }
-    }
+    private fun close() = closeStore()
 
     private fun save(d: AppData) = runBlocking { Store.update(ctx) { d } }
     private fun load() = runBlocking { Store.load(ctx) }

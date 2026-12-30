@@ -41,6 +41,7 @@ import app.fittrack.data.fmt
 import app.fittrack.data.kg1
 import app.fittrack.data.mmss
 import app.fittrack.data.plan
+import app.fittrack.data.setsText
 import app.fittrack.data.target
 import app.fittrack.data.totals
 import app.fittrack.data.weekReport
@@ -91,7 +92,7 @@ private fun ReportScreenIn(d: AppData, start0: String?) {
             FitCard(color = c.primaryContainer, padding = 16.dp) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Big("kcal a day", if (r.daysLogged > 0) fmt(r.avgKcal) else "–", "target ${fmt(r.target)}")
-                    Big("Workouts", "${r.workouts}", "${r.sets} sets")
+                    Big("Workouts", "${r.workouts}", setsText(r.sets))
                     Big("Trend", r.trendChange?.let { (if (it > 0) "+" else if (it < 0) "−" else "±") + kg1(abs(it)) } ?: "–", "kg this week")
                 }
             }

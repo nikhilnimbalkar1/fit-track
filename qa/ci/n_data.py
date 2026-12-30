@@ -53,11 +53,11 @@ def turning():
 
 def undo():
     """Undo takes back only its own entry."""
-    sheet("Poha 300 kcal"); tap("Log it", scroll=True); time.sleep(0.6); b = find("Undo")
-    top(); w = find("More water"); shot("food-undo")
+    d = fix.base(T); d["days"][T] = {"food": [{"id": 5, "name": "Poha", "kcal": 300, "p": 6, "c": 45, "f": 8, "meal": "breakfast", "t": fix.ms(T, 9), "src": "list"}], "act": [], "water": 0}
+    write_data(d); launch(3, fresh=True); tab("Food"); up(700); time.sleep(0.6); w = find("More water"); tap("Poha"); time.sleep(0.8); tap("Delete"); time.sleep(0.6); b = find("Undo"); gone = not foods(); shot("food-undo")
     if not (b and w): note("N7", None, f"not both on screen: Undo {bool(b)}, water {bool(w)}: {' | '.join(words())[:300]}"); return
-    x, y = (w[0][0] + w[0][2]) // 2, (w[0][1] + w[0][3]) // 2; u = b[0]; sh(f"input tap {x} {y}; sleep 0.9; input tap {x} {y}; sleep 0.9"); mid = day().get("water"); f = find("Undo"); u = f[0] if f else u
-    click((u[0] + u[2]) // 2, (u[1] + u[3]) // 2); time.sleep(1.5); note("N7", day().get("water") == mid == 2 and not foods(), f"a food, two glasses of water, then Undo on the food: foods {foods()}, water {mid} -> {day().get('water')}"); shot("after-undo")
+    x, y = (w[0][0] + w[0][2]) // 2, (w[0][1] + w[0][3]) // 2; u = b[0]; sh(f"input tap {x} {y}; sleep 0.9; input tap {x} {y}; sleep 0.9"); mid = day().get("water")
+    click((u[0] + u[2]) // 2, (u[1] + u[3]) // 2); time.sleep(1.5); note("N7", gone and day().get("water") == mid == 2 and foods() == ["Poha"], f"a food deleted, two glasses of water, then Undo: foods {foods()}, water {mid} -> {day().get('water')}"); shot("after-undo")
 
 
 def full():
@@ -81,6 +81,7 @@ def damaged():
 def finish():
     """Finish says what's still open; the numbers fit the short time."""
     d = fix.base(T); d["workout"]["plans"][0]["warmup"] = False; write_data(d); launch(3, fresh=True); tab("Workout"); may_tap("Log without timing", wait=2, scroll=True) or may_tap("Log set", wait=2, scroll=True); time.sleep(1.2); may_tap("Skip rest", wait=2); time.sleep(0.5); shot("one-set")
+    top()
     if not see("Finish workout"): tap("List"); time.sleep(1)
     tap("Finish workout", scroll=True); time.sleep(1.2); shot("finish-asks"); left = [w for w in words() if "left" in w]; note("N14", bool(left), f"Finish after one set says {left}: {' | '.join(words())[-260:]}")
     for w in ("Finish workout", "Finish", "Finish anyway"):
@@ -123,12 +124,17 @@ def removed():
     if m: tap(m); time.sleep(0.8); shot("today-menu"); dump("its menu"); r = may_tap("Remove from today", wait=2, scroll=True); time.sleep(1.2); note("N11-today", r and len(data()["workout"]["plans"][0]["lifts"]) == n0, f"Remove from today {r}: the plan still has {len(data()['workout']['plans'][0]['lifts'])} of {n0}; Undo offered {see('Undo', exact=True)}"); shot("removed-today")
 
 
+def pick_folder(name):
+    """In Android's own folder picker."""
+    may_tap("Download", wait=2); time.sleep(1); may_tap(name, wait=3); time.sleep(1); may_tap("USE THIS FOLDER", wait=3, exact=False); time.sleep(1); (may_tap("ALLOW", wait=3) or may_tap("Allow", wait=1)); time.sleep(1)
+
+
 def backups():
     sh(f"rm -rf {DL}/*; mkdir -p {DL}/Backups; echo mine > {DL}/Backups/fittrack-2020-01-01.json; echo mine > {DL}/Backups/fittrack-notes.json; echo mine > {DL}/Backups/holiday.json; echo mine > {DL}/Backups/fittrack-backup-2026-12-01.json")
-    settings("Backup and restore"); tap("Back up every day"); time.sleep(2); may_tap("Download", wait=2); time.sleep(1); may_tap("Backups", wait=3); time.sleep(1); may_tap("USE THIS FOLDER", wait=3, exact=False); time.sleep(1); (may_tap("ALLOW", wait=3) or may_tap("Allow", wait=1)); time.sleep(2.5); shot("daily-on"); log(sh(f"ls {DL}/Backups"))
+    settings("Backup and restore"); tap("Back up every day"); time.sleep(2); pick_folder("Backups"); time.sleep(1.5); shot("daily-on"); log(sh(f"ls {DL}/Backups"))
     for i in range(1, 18):
         d = fix.add(T, i); set_date(f"{d} 09:00:00"); stop(); launch(2.2); tab("Food"); may_tap("More water", wait=1, quiet=True); time.sleep(1)
-    ls = sh(f"ls {DL}/Backups").split(); own = [x for x in ls if x.startswith("fittrack-20") or x.startswith("FitTrack")]; mine = [x for x in ("fittrack-notes.json", "fittrack-2020-01-01.json", "holiday.json", "fittrack-backup-2026-12-01.json") if x in ls]; note("N13", len(mine) == 4, f"after 17 days {len(ls)} files; the four that were there before are all kept: {mine}; {ls}")
+    ls = sh(f"ls {DL}/Backups").split(); own = [x for x in ls if x.startswith("fittrack-daily-")]; mine = [x for x in ("fittrack-notes.json", "fittrack-2020-01-01.json", "holiday.json", "fittrack-backup-2026-12-01.json") if x in ls]; note("N13", len(mine) == 4 and len(own) == 14, f"after 17 days {len(own)} daily files; the four that were there before are all kept: {mine}; {ls}")
     sh(f"rm -rf {DL}/Backups"); d = fix.add(T, 18); set_date(f"{d} 09:00:00"); stop(); launch(3.5); tab("Food"); may_tap("More water", wait=1); time.sleep(1.5); tab("Today"); top(); time.sleep(1); shot("backup-stopped"); note("N12", see("Daily backup stopped"), f"the folder is gone, the next day Today says: {' | '.join(words())[:220]}; notifications {notifications()}")
     may_tap("Fix", wait=2); time.sleep(1); shot("backup-fix"); dump("Fix"); set_date(T + " 10:00:00")
 

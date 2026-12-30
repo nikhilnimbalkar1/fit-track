@@ -395,7 +395,7 @@ private fun FoodPage(d: AppData, snack: SnackbarHostState) {
     val set = rememberSaver()
     val s = d.settings
     fun remove(message: String, f: (AppData) -> AppData) = nav.scope.launch {
-        snack.undoable(ctx, message, Store.change(ctx, f))
+        snack.undoable(ctx, message, Store.change(ctx, f), long = true)
     }
     ScreenScaffold("Food and water", onBack = nav.pop, edgeToEdgeBottom = true) {
         item {

@@ -80,7 +80,8 @@ fun LiftEditor(d: AppData, snack: SnackbarHostState, letter: String, liftId: Str
     }
     fun change(message: String? = null, f: (WorkoutState) -> WorkoutState) = nav.scope.launch {
         val x = Store.change(ctx) { it.copy(workout = f(it.workout)) }
-        if (message != null) snack.undoable(ctx, message, x)
+        // The only message here is about a set that's gone.
+        if (message != null) snack.undoable(ctx, message, x, long = true)
     }
     fun save(rows: List<SetSpec>, message: String? = null) = change(message) { editRows(it, letter, lift.id, rows) }
     val rows = rowsOf(lift)

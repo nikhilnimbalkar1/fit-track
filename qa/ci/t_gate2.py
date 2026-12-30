@@ -98,7 +98,7 @@ def rules():
         time.sleep(2)
     time.sleep(30); adb("root"); time.sleep(3); adb("wait-for-device"); sh("input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard"); settle(60); connect(); calm()
     log("after the restart: service", sh(f"dumpsys activity services {PKG} | grep -c GateService"), notifications()); set_date(MON + " 15:00:00"); home(); time.sleep(4); open_app(c); g = gated(12); shot("gate-after-restart"); note("R-reboot", g is not None, f"after the phone restarted, FitTrack not opened: gate over {name} after {g} s")
-    home(); install("2.6"); time.sleep(8); open_app(other); g = gated(12); note("R-update", g is not None, f"after an update, FitTrack not opened: gate after {g} s; service {sh(f'dumpsys activity services {PKG} | grep -c GateService')}")
+    home(); install("new"); time.sleep(8); open_app(other); g = gated(12); note("R-update", g is not None, f"after an update, FitTrack not opened: gate after {g} s; service {sh(f'dumpsys activity services {PKG} | grep -c GateService')}")
     sh("cmd alarm set-timezone Asia/Kolkata")  # the emulator goes back to UTC when it restarts
     # When it should stay away.
     def done(d): d["workout"]["sessions"] = [{"day": MON, "letter": "A", "minutes": 40, "sets": 20, "rounds": 3, "t": fix.ms(MON, 9), "lifts": [], "week": 1}]
@@ -200,6 +200,6 @@ def late():
 
 
 def main(what="apps"):
-    install("2.6", clean=True)
+    install("new", clean=True)
     {"apps": apps, "rules": rules, "squats": squats, "late": late, "midnight": midnight, "inuse": inuse}[what]()
     crashes("in " + what)

@@ -91,5 +91,5 @@ def undo():
 
 
 def parts():
-    install("2.6", clean=True); set_date(MON + " 10:00:00")
+    install("new", clean=True); set_date(MON + " 10:00:00")
     for id, fn, st in (("T1", limits, None), ("F6r", ready, half), ("F6q", ready_quick, half), ("F7h", change, half), ("G1u", undo, lambda: fix.base(MON))): part(id, fn, start=st)

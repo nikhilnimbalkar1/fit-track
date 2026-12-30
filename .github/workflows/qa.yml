@@ -1,6 +1,7 @@
-# Runs the QA scripts in qa/ci/ on real Android emulators. Only on the QA branch; nothing is built, released or pushed.
-# Which scripts run, and on which Android version, is in qa/ci/jobs.json. Screenshots are printed in the log as text,
-# because the place this is read from can't download artifacts.
+# Checks FitTrack on real Android emulators, and runs chosen tests. Only on the QA branch; nothing is released or pushed.
+# Which scripts run, and on which Android version, is in qa/ci/jobs.json; which tests in qa/ci/tests.txt. An empty list
+# leaves that part out. Screenshots are printed in the log as text, because the place this is read from can't download
+# artifacts.
 name: QA on an emulator
 
 on:
@@ -16,13 +17,78 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       list: ${{ steps.read.outputs.list }}
+      tests: ${{ steps.read.outputs.tests }}
+      pictures: ${{ steps.read.outputs.pictures }}
     steps:
       - uses: actions/checkout@v4
       - id: read
-        run: echo "list=$(jq -c . qa/ci/jobs.json)" >> "$GITHUB_OUTPUT"
+        run: |
+          echo "list=$(jq -c . qa/ci/jobs.json)" >> "$GITHUB_OUTPUT"
+          echo "tests=$(grep -v '^#' qa/ci/tests.txt | sed -n 's/^test //p' | xargs)" >> "$GITHUB_OUTPUT"
+          echo "pictures=$(grep -v '^#' qa/ci/tests.txt | sed -n 's/^picture //p' | xargs)" >> "$GITHUB_OUTPUT"
+
+  # The chosen tests, with every failure and the chosen pictures in the log.
+  unit:
+    needs: jobs
+    name: unit
+    if: needs.jobs.outputs.tests != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+      - env:
+          TESTS: ${{ needs.jobs.outputs.tests }}
+          PICTURES: ${{ needs.jobs.outputs.pictures }}
+        run: |
+          set -f
+          ok=0
+          ./gradlew --no-daemon testDebugUnitTest $(for t in $TESTS; do printf -- '--tests app.fittrack.%s ' "$t"; done) > gradle.log 2>&1 || ok=1
+          grep -E "^e: |BUILD|tests completed|error:" gradle.log | head -60 || true
+          pip install -q pillow
+          python3 qa/ci/report.py $PICTURES
+          exit $ok
+
+  # The release build, as it will be, signed with a key made for this run. The released versions get the same key, so
+  # updating from them can be tried.
+  build:
+    needs: jobs
+    name: build
+    if: needs.jobs.outputs.list != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+      - run: ./gradlew --no-daemon assembleRelease
+      - run: |
+          mkdir apks
+          keytool -genkeypair -keystore qa.jks -storepass android -keypass android -alias qa -keyalg RSA -keysize 2048 -validity 30 -dname "CN=QA"
+          signer=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner
+          cp app/build/outputs/apk/release/app-release.apk apks/new.apk
+          for v in 2.3:ae46b94 2.4:78e6863 2.5:5d9370b 2.5.1:82d9a1a 2.5.2:5adf1f1 2.6:0cdc94a; do
+            git show "${v#*:}:dist/FitTrack.apk" > "apks/${v%%:*}.apk"
+          done
+          for a in apks/*.apk; do "$signer" sign --ks qa.jks --ks-pass pass:android --v1-signing-enabled false "$a"; done
+          rm -f apks/*.idsig; ls -la apks
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apks
+          path: apks
+          retention-days: 3
 
   test:
-    needs: jobs
+    needs: [jobs, build]
     name: ${{ matrix.job.name }}
     runs-on: ubuntu-latest
     timeout-minutes: 75
@@ -34,6 +100,10 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          name: apks
+          path: /tmp/apks
       - name: Let the emulator use the processor's virtualization
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules

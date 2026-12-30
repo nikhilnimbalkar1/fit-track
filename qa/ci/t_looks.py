@@ -82,7 +82,7 @@ def walk(tag, pages=2):
 
 
 def main(*looks):
-    install("2.6", clean=True); set_date(T + " 18:00:00")
+    install("new", clean=True); set_date(T + " 18:00:00")
     for tag in looks or ("plain",):
         write_data(fix.month(T, 21)); cmd, undo = LOOKS.get(tag, ("true", "true")); sh(cmd); time.sleep(3)
         try:

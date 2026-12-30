@@ -36,7 +36,7 @@ def gone():
 def two():
     """Each tab left open in the evening and opened from its icon the next morning; swiped away; and after a restart."""
     import fix
-    install("2.6", clean=True)
+    install("new", clean=True)
     for name in ("Workout", "Today", "Food", "Progress"):
         set_date("2027-01-10 20:00:00"); d = fix.base("2027-01-10")
         write_data(d); launch(3, fresh=True); tab(name); where(f"sun-2000-{name}"); home(); set_date("2027-01-11 08:00:00"); launch(3); t, f = where(f"mon-0800-{name}")
@@ -50,7 +50,7 @@ def two():
 
 def main(which="one"):
     if which == "two": return two()
-    install("2.6", clean=True)
+    install("new", clean=True)
     set_date("2027-01-05 20:00:00")  # a Tuesday
     launch(5)
     setup()

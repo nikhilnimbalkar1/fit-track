@@ -60,5 +60,5 @@ def deep():
 
 
 def parts():
-    install("2.6", clean=True); set_date(T + " 10:00:00")
+    install("new", clean=True); set_date(T + " 10:00:00")
     for id, fn, st in (("F5", reps, None), ("D13", undo, None), ("C5", quick, lambda: fix.base(T)), ("F5d", deep, None)): part(id, fn, start=st)

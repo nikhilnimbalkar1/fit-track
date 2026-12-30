@@ -20,7 +20,7 @@ def whole(name, pages=6):
 
 
 def main(mode="light"):
-    install("2.6", clean=True)
+    install("new", clean=True)
     launch(5)
     shot("welcome")
     dump("welcome")

@@ -134,7 +134,7 @@ def main(how="files"):
         by_files()
         sh(f"pm grant {PKG} android.permission.POST_NOTIFICATIONS")
     else:
-        install("2.6")
+        install("new")
     log("ops after install", ops())
     launch(4)
     setup()

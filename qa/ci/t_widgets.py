@@ -107,7 +107,7 @@ def midnight():
 
 
 def main(kind="food"):
-    install("2.6", clean=True); set_date(MON + " 10:00:00"); write_data(fix.base(MON)); launch(3)
+    install("new", clean=True); set_date(MON + " 10:00:00"); write_data(fix.base(MON)); launch(3)
     place(NAME[kind], first=True); log(placed())
     for id, fn in ((f"M2-{kind}", {"food": food, "next": nexte, "water": water}[kind]), ("M3", midnight), ("M1-looks", looks), ("M1-sizes", lambda: sizes(kind)), ("M4", lambda: two(kind))):
         fn.__name__ = id; part(id, fn)

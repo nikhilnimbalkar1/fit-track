@@ -7,7 +7,7 @@ T = "2027-01-04"
 
 
 def main(*seeds):
-    install("2.6", clean=True); set_date(T + " 10:00:00")
+    install("new", clean=True); set_date(T + " 10:00:00")
     for s in seeds or ("7",):
         write_data(fix.month(T, 14, with_today=int(s) % 2 == 0)); launch(3, fresh=True)
         out = adb("shell", f"monkey -p {PKG} --pct-syskeys 0 --pct-appswitch 3 --pct-rotation 2 -s {s} --throttle 60 --ignore-crashes --ignore-timeouts --ignore-security-exceptions 9000", timeout=1500)

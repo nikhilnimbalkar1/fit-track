@@ -133,6 +133,15 @@ class WorkoutLogTest {
     }
 
     @Test
+    fun heavyWeightsAreKeptAsTyped() {
+        assertEquals(260.0, setKg(WorkoutState(), "leg", 260.0).kg["leg"]!!, 0.0)
+        assertEquals("no weight at all", 0.0, setKg(WorkoutState(), "leg", -5.0).kg["leg"]!!, 0.0)
+        val w = WorkoutState(suggest = mapOf("leg" to 210.0))
+        assertEquals("still suggested", mapOf("leg" to 210.0), setKg(w, "leg", 205.0).suggest)
+        assertTrue("reached", setKg(w, "leg", 212.5).suggest.isEmpty())
+    }
+
+    @Test
     fun heavierWeightSuggestedAtTheTopOfTheRange() {
         var w = warmedUp()
         repeat(4) { w = tick(w, "A", today, SetLog(10, 10.0)) }

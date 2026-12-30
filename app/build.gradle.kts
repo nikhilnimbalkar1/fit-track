@@ -15,8 +15,8 @@ android {
         applicationId = "app.fittrack"
         minSdk = 26
         targetSdk = 35
-        versionCode = 19
-        versionName = "2.6"
+        versionCode = 20
+        versionName = "2.7"
     }
 
     // The release key and its password are kept out of git. To sign updates that install over the existing app,

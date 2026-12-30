@@ -20,7 +20,7 @@ def main(*olds):
                 try: tab(t)
                 except RuntimeError: pass
             may_tap("Done", wait=2, scroll=True); time.sleep(1); a = data(); shot(f"{old}-before"); home()
-            install("2.6"); time.sleep(3); launch(4); shot(f"{old}-to-2.6"); b = data(); bad = crashes(f"update from {old}")
+            install("new"); time.sleep(3); launch(4); shot(f"{old}-to-2.6"); b = data(); bad = crashes(f"update from {old}")
             same = {k: (len(a.get(k) or []), len(b.get(k) or [])) for k in ("days", "weights", "regulars", "meals")}; same["sessions"] = (len(a["workout"]["sessions"]), len(b["workout"]["sessions"]))
             note("A2", not bad and all(x == y for x, y in same.values()), f"{old} to 2.6: {same}, profile the same {a['profile'] == b['profile']}, plans {[(p['id'], p['name'], len(p['lifts'])) for p in b['workout']['plans']]}, half-done sets {(b['workout'].get('progress') or {}).get('A', {}).get('sets')}, crash {bad}")
             for t in ("Workout", "Food", "Progress", "Today"): tab(t); time.sleep(0.8); shot(f"{old}-2.6-{t.lower()}")

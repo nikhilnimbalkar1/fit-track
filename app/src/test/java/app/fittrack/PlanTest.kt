@@ -1,6 +1,8 @@
 package app.fittrack
 
 import app.fittrack.data.*
+import app.fittrack.data.forToday
+import app.fittrack.data.setTurns
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -91,6 +93,27 @@ class PlanTest {
         assertEquals("B", letterOn(done, "2026-12-16", today))
         assertEquals("✓", app.fittrack.ui.dayBadge(done, today, today))
         assertEquals("Rest", app.fittrack.ui.dayBadge(done, "2026-12-17", today))
+    }
+
+    @Test
+    fun takingTurnsCanBeSwitchedOnAndOff() {
+        val days = noProgram.copy(scheduleOn = true, schedule = mapOf(1 to "A", 3 to "A", 5 to "B"))
+        val on = setTurns(days, true)
+        assertTrue(on.turns)
+        assertEquals("the days stay", days.schedule, on.schedule)
+        assertEquals("off again, each day has its workout back", days, setTurns(on, false))
+        // Days that were only switched on, with no workout chosen for them.
+        val fresh = setTurns(noProgram.copy(scheduleOn = true, turns = true, schedule = mapOf(1 to "A", 3 to "A", 5 to "A")), false)
+        assertEquals(mapOf(1 to "A", 3 to "B", 5 to "A"), fresh.schedule)
+    }
+
+    @Test
+    fun aChangeForTodayRemembersThePlanOnlyForTodaysWorkout() {
+        val w = forToday(noProgram, "A", today)
+        assertEquals(planOf(noProgram, "A")!!.lifts, progressOf(w, "A").base)
+        assertEquals("changed twice, it's still the plan from before", w, forToday(w, "A", today))
+        assertEquals("another workout is changed for good", noProgram, forToday(noProgram, "B", today))
+        assertEquals(noProgram, forToday(noProgram, null, today))
     }
 
     @Test

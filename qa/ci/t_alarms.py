@@ -97,6 +97,6 @@ def k3doze():
 
 
 def parts():
-    install("2.6", clean=True)
+    install("new", clean=True)
     for id, fn in (("K1a", k1a), ("K1b", k1b), ("K1c", k1c), ("K1d", k1d), ("K1e", k1e), ("K1f", k1f), ("K1g", k1g), ("K2", k2), ("K1s", single), ("K1w", k_water), ("K3z", k3zone), ("K3d", k3doze), ("K3r", k3reboot)):
         part(id, fn)

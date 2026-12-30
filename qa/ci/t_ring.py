@@ -116,5 +116,5 @@ def history():
 
 
 def parts():
-    install("2.6", clean=True); set_date(MON + " 18:00:00"); b = lambda: fix.base(MON)
+    install("new", clean=True); set_date(MON + " 18:00:00"); b = lambda: fix.base(MON)
     for id, fn, st in (("E1", ring, b), ("E2", lst, b), ("E3", minus, None), ("E14", history, None)): part(id, fn, start=st)

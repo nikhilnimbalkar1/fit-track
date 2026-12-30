@@ -152,7 +152,7 @@ def b7():
 
 
 def parts():
-    install("2.6", clean=True)
+    install("new", clean=True)
     set_date(T + " 10:00:00")
     for id, fn in (("B1", b1), ("B2", b2), ("B3", b3), ("B4", b4), ("B5", b5), ("B6", b6), ("B7", b7)):
         part(id, fn)

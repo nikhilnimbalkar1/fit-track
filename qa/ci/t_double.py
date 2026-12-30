@@ -56,7 +56,7 @@ def notice():
 
 
 def main(*only):
-    install("2.6", clean=True); set_date(T + " 10:00:00"); b = lambda: fix.base(T)
+    install("new", clean=True); set_date(T + " 10:00:00"); b = lambda: fix.base(T)
     for id, fn in (("Xf", food), ("Xw", weight), ("Xa", activity), ("Xm", meal), ("Xp", workout), ("Xe", finish), ("Xu", notice)):
         if not only or id in only: part(id, fn, start=b)
     crashes("double taps")

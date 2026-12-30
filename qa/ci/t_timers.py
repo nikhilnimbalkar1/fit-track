@@ -108,7 +108,7 @@ def finisher():
 
 
 def parts():
-    install("2.6", clean=True)
+    install("new", clean=True)
     set_date(MON + " 18:00:00")
     for id, fn in (("E8app", r_app), ("E8tab", r_tab), ("E8home", r_home), ("E8off", r_off), ("E8closed", r_closed), ("E8killed", r_killed), ("E15", awake), ("K4", two)):
         part(id, fn, start=short_rest)

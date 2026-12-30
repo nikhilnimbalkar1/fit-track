@@ -1,3 +1,5 @@
 [
- {"name": "old workouts after a new plan", "api": 35, "script": "t_code", "args": "C1"}
+ {"name": "widgets from 2.6, Android 14", "api": 34, "script": "n_widget", "args": "2.6"},
+ {"name": "widgets from 2.6, Android 15", "api": 35, "script": "n_widget", "args": "2.6"},
+ {"name": "widgets from 2.6, Android 16", "api": 36, "script": "n_widget", "args": "2.6"}
 ]

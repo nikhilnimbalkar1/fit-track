@@ -4,9 +4,11 @@ import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Rect
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.TextView
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.DpSize
@@ -14,26 +16,36 @@ import androidx.compose.ui.unit.dp
 import androidx.glance.appwidget.ExperimentalGlanceRemoteViewsApi
 import androidx.glance.appwidget.GlanceRemoteViews
 import androidx.test.core.app.ApplicationProvider
+import app.fittrack.anim.Anims
 import app.fittrack.data.AppData
 import app.fittrack.data.Day
 import app.fittrack.data.DayLog
 import app.fittrack.data.Food
-import app.fittrack.data.Profile
-import app.fittrack.data.Weigh
-import app.fittrack.data.addWater
 import app.fittrack.data.Lift
+import app.fittrack.data.Profile
 import app.fittrack.data.SetLog
 import app.fittrack.data.SetSpec
 import app.fittrack.data.SetType
 import app.fittrack.data.Store
+import app.fittrack.data.Weigh
 import app.fittrack.data.WorkoutPlan
 import app.fittrack.data.WorkoutState
+import app.fittrack.data.addWater
 import app.fittrack.data.doneRows
+import app.fittrack.data.finishWorkout
+import app.fittrack.data.liftsOf
 import app.fittrack.data.progressOf
+import app.fittrack.data.renamePlan
+import app.fittrack.data.resume
+import app.fittrack.data.tick
 import app.fittrack.data.tickSet
+import app.fittrack.data.weekday
 import app.fittrack.data.withRows
 import app.fittrack.widget.FoodWaterBody
 import app.fittrack.widget.WaterBody
+import app.fittrack.widget.WorkoutBody
+import java.io.File
+import kotlin.math.roundToInt
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -42,8 +54,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import java.io.File
-import kotlin.math.roundToInt
 
 /** Renders the home-screen widgets the way a launcher does (Glance's RemoteViews, applied to real views) into PNGs. */
 @RunWith(RobolectricTestRunner::class)
@@ -53,6 +63,7 @@ class WidgetsTest {
     private val ctx: Context get() = ApplicationProvider.getApplicationContext()
     private val today = Day.today()
     private val now = System.currentTimeMillis()
+    private val anims by lazy { runBlocking { Anims.load(ctx) } }
 
     private fun sample(water: Int = 5, extra: Int = 0) = AppData(
         days = mapOf(
@@ -70,17 +81,36 @@ class WidgetsTest {
         setupDone = true,
     )
 
-    /** Every text in a view tree, in order. */
-    private fun texts(v: View): List<String> = when (v) {
-        is TextView -> listOfNotNull(v.text?.toString()?.trim()?.takeIf { it.isNotEmpty() })
-        is ViewGroup -> (0 until v.childCount).flatMap { texts(v.getChildAt(it)) }
-        else -> emptyList()
+    /** The texts a widget shows, in order; [says] is what a screen reader reads out for its pictures and buttons. */
+    private class Shown(texts: List<String>, val says: List<String>) : List<String> by texts
+
+    /** Every view in a tree that's showing, with where it is from the top left corner of the widget. */
+    private fun views(v: View, x: Int = 0, y: Int = 0): List<Pair<View, Rect>> {
+        if (v.visibility != View.VISIBLE) return emptyList()
+        val at = Rect(x + v.left, y + v.top, x + v.right, y + v.bottom)
+        return listOf(v to at) + if (v is ViewGroup) (0 until v.childCount).flatMap { views(v.getChildAt(it), at.left, at.top) } else emptyList()
+    }
+
+    /** What doesn't show whole: a word cut short, or a text, picture or button that sticks out of the widget. */
+    private fun cutOff(all: List<Pair<View, Rect>>, w: Int, h: Int): List<String> = all.mapNotNull { (v, at) ->
+        val name = (v as? TextView)?.text?.toString() ?: v.contentDescription?.toString() ?: v.javaClass.simpleName
+        val l = (v as? TextView)?.layout
+        when {
+            v !is TextView && v !is ImageView -> null
+            at.left < -1 || at.top < -1 || at.right > w + 1 || at.bottom > h + 1 -> "$name sticks out at $at of $w×$h"
+            l == null -> null
+            (0 until l.lineCount).any { l.getEllipsisCount(it) > 0 } -> "$name is cut short"
+            (0 until l.lineCount).any { l.getLineWidth(it) > v.width - v.totalPaddingLeft - v.totalPaddingRight + 1 } -> "$name is wider than its room"
+            l.height > v.height + 2 -> "$name is higher than its room"
+            else -> null
+        }
     }
 
     @OptIn(ExperimentalGlanceRemoteViewsApi::class)
-    private fun shot(name: String, w: Int, h: Int, dark: Boolean = false, content: @Composable () -> Unit): List<String> {
+    private fun shot(name: String, w: Int, h: Int, dark: Boolean = false, font: Float = 1f, picture: Boolean = true, content: @Composable () -> Unit): Shown {
         val conf = Configuration(ctx.resources.configuration).apply {
             uiMode = (uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or (if (dark) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO)
+            fontScale = font
         }
         val c = ctx.createConfigurationContext(conf)
         val rv = runBlocking { GlanceRemoteViews().compose(c, DpSize(w.dp, h.dp)) { content() }.remoteViews }
@@ -93,6 +123,15 @@ class WidgetsTest {
         parent.addView(v, FrameLayout.LayoutParams(pw, ph))
         parent.measure(View.MeasureSpec.makeMeasureSpec(pw, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(ph, View.MeasureSpec.EXACTLY))
         parent.layout(0, 0, pw, ph)
+        val all = views(v)
+        val t = Shown(
+            all.mapNotNull { (it.first as? TextView)?.text?.toString()?.trim()?.takeIf { x -> x.isNotEmpty() } },
+            all.mapNotNull { it.first.contentDescription?.toString() },
+        )
+        assertTrue("$name has dotted text: $t", t.none { " · " in it })
+        assertTrue("$name has long text: $t", t.none { it.length > 24 })
+        assertEquals("$name shows everything whole", emptyList<String>(), cutOff(all, pw, ph))
+        if (!picture) return t
         val bmp = Bitmap.createBitmap(pw + pad * 2, ph + pad * 2, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
         canvas.drawColor(if (dark) 0xFF1B1F24.toInt() else 0xFFAEBBB2.toInt())
@@ -102,10 +141,7 @@ class WidgetsTest {
         File(out, "widget-$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
         // The look, cut to the widget alone, for the launcher's widget list.
         File(out, "widget-$name-bare.png").outputStream().use { Bitmap.createBitmap(bmp, pad, pad, pw, ph).compress(Bitmap.CompressFormat.PNG, 100, it) }
-        val t = texts(parent)
-        File(out, "widget-$name.txt").writeText(t.joinToString("\n"))
-        assertTrue("$name has dotted text: $t", t.none { " · " in it })
-        assertTrue("$name has long text: $t", t.none { it.length > 24 })
+        File(out, "widget-$name.txt").writeText((t + t.says.map { "[$it]" }).joinToString("\n"))
         return t
     }
 
@@ -158,6 +194,78 @@ class WidgetsTest {
         assertEquals(0, addWater(addWater(one, today, -1), today, -1).days.getValue(today).water)
     }
 
+    // Sizes a launcher gives on a phone, from two cells wide and one high up to the whole width.
+    private val sizes = listOf(110 to 60, 175 to 92, 270 to 92, 362 to 92, 175 to 196, 270 to 196, 362 to 196, 300 to 170, 175 to 300, 362 to 300, 175 to 404, 362 to 404, 600 to 196)
+
+    /** How many sets the built-in workout A has. */
+    private val total = liftsOf(WorkoutState(programOn = false), "A", today).sumOf { it.sets }
+
+    /** Today's built-in workout A with the warm-up and [sets] sets done. */
+    private fun training(sets: Int = 0, rest: Boolean = false, change: (WorkoutState) -> WorkoutState = { it }): AppData {
+        var w = WorkoutState(programOn = false)
+        repeat(5) { w = tick(w, "A", today, now = now - 60_000) }
+        repeat(sets) { w = tick(if (progressOf(w, "A").hold != null) resume(w, "A", today) else w, "A", today, now = now - 60_000) }
+        if (progressOf(w, "A").hold != null && !rest) w = resume(w, "A", today)
+        return sample().copy(workout = change(w.copy(restEnd = if (rest) now + 60_000 else null)))
+    }
+
+    private fun work(name: String, w: Int, h: Int, d: AppData, dark: Boolean = false, font: Float = 1f, picture: Boolean = true) =
+        shot("workout-$name", w, h, dark, font, picture) { WorkoutBody(d, today, now, anims) }
+
+    @Test
+    fun theWorkoutWidgetShowsWhatsNextWithItsPicture() {
+        val wide = work("4x2", 362, 196, training(1))
+        assertTrue("$wide", wide.containsAll(listOf("Workout A", "Set 2 of 4", "8–10 × 10 kg", "Done", "Skip", "1", "/$total")))
+        assertTrue("the exercise's name is drawn, and read out: ${wide.says}", "Goblet squat" in wide.says)
+        val bar = work("4x1", 362, 92, training(1))
+        assertTrue("$bar ${bar.says}", "Set 2 of 4" in bar && listOf("Goblet squat", "Done").all { it in bar.says })
+        work("4x2-dark", 362, 196, training(6), dark = true)
+        work("2x2", 175, 196, training(1))
+        work("3x2", 270, 196, training(6))
+        work("2x4", 175, 404, training(1))
+        work("4x4", 362, 404, training(6))
+        work("4x4-dark", 362, 404, training(1), dark = true)
+        work("2x1", 175, 92, training(1))
+        work("4x1-dark", 362, 92, training(1), dark = true)
+    }
+
+    @Test
+    fun theWorkoutWidgetSaysWhereTheDayIs() {
+        assertTrue(work("rest", 362, 196, training(1, rest = true)).any { it.startsWith("Rest until") })
+        assertTrue("Start" in work("start", 362, 196, training(4, rest = true)))
+        val all = training(total)
+        val over = work("finisher", 362, 196, all)
+        assertTrue("$over ${over.says}", "Open timer" in over && "Finisher" in over.says)
+        val done = all.copy(workout = tick(all.workout, "A", today, now = now))
+        assertTrue("Finish workout" in work("finish", 362, 196, done))
+        val finished = finishWorkout(done, "A", today, now)
+        val after = work("done", 362, 196, finished)
+        assertTrue("$after ${after.says}", "Done today" in after && "Workout A" in after.says && "Workout B tomorrow" in after)
+        val off = sample().copy(workout = WorkoutState(scheduleOn = true, schedule = mapOf(weekday(Day.add(today, 1)) to "A")))
+        val rest = work("rest-day", 362, 196, off)
+        assertTrue("$rest ${rest.says}", "Rest day" in rest && "Workout A tomorrow" in rest.says)
+        assertTrue("No workouts yet" in work("none", 362, 196, sample().copy(workout = WorkoutState(plans = emptyList()))))
+    }
+
+    @Test
+    fun theWorkoutWidgetIsWholeInEverySizeAndTextSize() {
+        val long = training(1) { w -> renamePlan(w, "A", "Chest, shoulders and triceps").let { x -> x.copy(plans = x.plans!!.map { p -> p.copy(lifts = p.lifts.map { l -> l.copy(name = "Single-arm overhead triceps extension") }) }) } }
+        val all = training(total)
+        val states = mapOf(
+            "lift" to training(1), "rest" to training(1, rest = true), "start" to training(4, rest = true), "warm-up" to sample().copy(workout = WorkoutState()), "long" to long,
+            "finisher" to all, "finish" to all.copy(workout = tick(all.workout, "A", today, now = now)), "done" to finishWorkout(training(6), "A", today, now),
+        )
+        for ((w, h) in sizes) for ((name, d) in states) for (font in listOf(1f, 1.3f, 2f)) work("$name-${w}x$h-$font", w, h, d, font = font, picture = false)
+    }
+
+    @Test
+    fun foodAndWaterAreWholeWithLargeText() {
+        for ((w, h) in sizes) for (font in listOf(1f, 1.3f, 2f)) {
+            shot("food-${w}x$h-$font", w, h, font = font, picture = false) { FoodWaterBody(sample(water = 12, extra = 9000), today) }
+            shot("water-${w}x$h-$font", w, h, font = font, picture = false) { WaterBody(sample(water = 12), today) }
+        }
+    }
+
     @Test
     fun doneOnTheWorkoutWidgetTakesTheNextOpenSet() = runBlocking {
         val rows = listOf(SetSpec(SetType.Warmup), SetSpec(), SetSpec(SetType.Drop))
@@ -167,10 +275,15 @@ class WidgetsTest {
         Store.update(ctx) { sample().copy(workout = w) }
         val id = object : androidx.glance.GlanceId {}
         val none = androidx.glance.action.actionParametersOf()
+        // Two taps right after each other count as one, so there's a pause before each.
+        Thread.sleep(750)
         app.fittrack.widget.DoneSetAction().onAction(ctx, id, none)
         val one = Store.data.value!!.workout
         assertEquals(listOf(0, 1), doneRows(progressOf(one, "A"), "bp"))
         assertTrue("a rest after the warm-up", one.restEnd != null)
+        app.fittrack.widget.DoneSetAction().onAction(ctx, id, none)
+        assertEquals("a double tap", 2, progressOf(Store.data.value!!.workout, "A").sets["bp"])
+        Thread.sleep(750)
         app.fittrack.widget.DoneSetAction().onAction(ctx, id, none)
         assertEquals(3, progressOf(Store.data.value!!.workout, "A").sets["bp"])
         app.fittrack.widget.FinishAction().onAction(ctx, id, none)

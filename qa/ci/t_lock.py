@@ -39,7 +39,7 @@ def l3():
 
 
 def parts():
-    install("2.6", clean=True); set_date(MON + " 10:00:00"); sh("locksettings set-disabled false; svc power stayon false")
+    install("new", clean=True); set_date(MON + " 10:00:00"); sh("locksettings set-disabled false; svc power stayon false")
     b = lambda: fix.month(MON, 10)
     for id, fn in (("L1", l1), ("L2", l2), ("L3", l3)):
         part(id, fn, start=b)

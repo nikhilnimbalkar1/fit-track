@@ -223,7 +223,7 @@ def f9():
 
 
 def parts():
-    install("2.6", clean=True)
+    install("new", clean=True)
     set_date(MON + " 10:00:00")
     b = lambda: fix.base(MON)
     for id, fn, st in (("F1", f1, b), ("F2a", f2, b), ("F2z", f2z, None), ("F3a", f3, b), ("F3s", f3s, b), ("F3w", f3w, b), ("F3d", f3d, b), ("F4", f4, None), ("F5a", f5, None), ("F5x", f5x, None), ("F6", f6, b), ("F7", f7, b), ("F8", f8, b), ("F9", f9, b)):

@@ -65,6 +65,6 @@ def prog():
 
 def main(*parts):
     lib.only = parts
-    install("2.6", clean=True); set_date(T + " 09:30:00"); b = lambda: fix.month(T, 30)
+    install("new", clean=True); set_date(T + " 09:30:00"); b = lambda: fix.month(T, 30)
     for id, fn in (("O13a", goals), ("O13b", act), ("O13c", ai), ("O13d", food), ("O13e", prog)): part(id, fn, b)
     crashes("with the keyboard")

@@ -189,7 +189,7 @@ def d15():
 
 
 def parts():
-    install("2.6", clean=True)
+    install("new", clean=True)
     set_date(T + " 13:00:00")
     b = lambda: fix.base(T)
     m = lambda: fix.month(T, with_today=True)

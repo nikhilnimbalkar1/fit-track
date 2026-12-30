@@ -14,7 +14,7 @@ def cold(n=5):
 
 
 def a1():
-    adb("uninstall", PKG); install("2.6", notify=False); set_date(T + " 09:00:00"); out = launch(4); m = re.search(r"TotalTime: (\d+)", out); shot("first-start"); note("A1-first", see("Let's go"), f"first start after installing: {m and m.group(1)} ms, {' | '.join(words())[:120]}; asks for nothing yet: {not see('Allow')}")
+    adb("uninstall", PKG); install("new", notify=False); set_date(T + " 09:00:00"); out = launch(4); m = re.search(r"TotalTime: (\d+)", out); shot("first-start"); note("A1-first", see("Let's go"), f"first start after installing: {m and m.group(1)} ms, {' | '.join(words())[:120]}; asks for nothing yet: {not see('Allow')}")
     write_data(fix.base(T)); note("A1-empty", None, f"opening with no history, five times: {cold()} ms")
     write_data(fix.month(T, 365)); size = sh(f"stat -c %s {DATA}"); note("A1-year", None, f"opening with a year of history ({int(size) // 1024} KB), five times: {cold()} ms"); time.sleep(2); shot("year-today")
     home(); time.sleep(1); out = launch(0.5); note("A1-warm", None, f"back from the home screen: {re.search(r'TotalTime: ([0-9]+)', out) and re.search(r'TotalTime: ([0-9]+)', out).group(1)} ms")
@@ -36,9 +36,9 @@ def a3():
 
 
 def a4():
-    adb("uninstall", PKG); install("2.6", notify=False); launch(4); note("A4", see("Let's go"), f"after uninstalling and installing again: {' | '.join(words())[:100]}"); log(sh(f"dumpsys package {PKG} | grep -iE 'allowBackup|flags=' | head -3"))
+    adb("uninstall", PKG); install("new", notify=False); launch(4); note("A4", see("Let's go"), f"after uninstalling and installing again: {' | '.join(words())[:100]}"); log(sh(f"dumpsys package {PKG} | grep -iE 'allowBackup|flags=' | head -3"))
 
 
 def parts():
-    install("2.6", clean=True)
+    install("new", clean=True)
     for id, fn in (("A1", a1), ("A3", a3), ("A4", a4)): part(id, fn)

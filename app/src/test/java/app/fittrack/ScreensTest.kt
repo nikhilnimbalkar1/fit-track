@@ -211,13 +211,23 @@ class ScreensTest {
     ))
     @Test fun todaySteps() { stepsOnPhone(); shot("62-today-steps") { TodayScreen(walked(sample()), SnackbarHostState()) } }
     @Test fun todayStepsOff() { stepsOnPhone(); shot("63-today-steps-off", Settings(mode = "dark")) { TodayScreen(sample(), SnackbarHostState()) } }
-    @Test fun progressBody() { stepsOnPhone(); shot("64-progress-body") { ProgressScreen(walked(sample()), SnackbarHostState(), "body") } }
-    @Test fun progressStrengthDark() = shot("65-progress-strength-dark", Settings(theme = "berry", mode = "dark")) { ProgressScreen(sample(), SnackbarHostState(), "strength") }
+    @Test fun progressBody() { stepsOnPhone(); shot("64-progress-body") { ProgressScreen(walked(sample()), SnackbarHostState(), start = "body") } }
+    @Test fun progressStrengthDark() = shot("65-progress-strength-dark", Settings(theme = "berry", mode = "dark")) { ProgressScreen(sample(), SnackbarHostState(), start = "strength") }
     @Test fun workoutSetTimer() = shot("23-workout-set-timer") {
         val d = sample()
         WorkoutScreen(d.copy(workout = d.workout.copy(setStart = now - 34_000)), SnackbarHostState())
     }
-    @Test fun progressStrength() = shot("24-progress-strength") { ProgressScreen(sample(), SnackbarHostState(), "strength") }
+    @Test fun progressStrength() = shot("24-progress-strength") { ProgressScreen(sample(), SnackbarHostState(), start = "strength") }
+    @Test fun progressFood() = shot("103-progress-food") { ProgressScreen(sample(), SnackbarHostState(), start = "food") }
+
+    /** A year of weigh-ins on the way up to the goal: the charts show the years. */
+    @Test fun progressGaining() = shot("104-progress-gaining", Settings(mode = "dark")) {
+        val d = sample()
+        ProgressScreen(d.copy(profile = d.profile.copy(startKg = 60.0, goalKg = 70.0), weights = (0..60).map { Weigh(day(-6 * (60 - it)), 60 + it * 0.12) }), SnackbarHostState())
+    }
+    @Test fun history() = shot("100-history") { app.fittrack.ui.HistoryScreen(sample()) }
+    @Test fun finishedWorkout() = shot("101-finished-workout") { sample().let { app.fittrack.ui.SessionScreen(it, SnackbarHostState(), it.workout.sessions.last().t) } }
+    @Test fun finishedWorkoutDark() = shot("102-finished-workout-dark", Settings(mode = "dark")) { sample().let { app.fittrack.ui.SessionScreen(it, SnackbarHostState(), it.workout.sessions.last().t) } }
     @Test fun settingsWorkouts() = shot("25-settings-workouts") { SettingsScreen(sample(), SnackbarHostState(), "workouts") }
     @Test fun settingsAi() = shot("26-settings-ai") { SettingsScreen(sample(), SnackbarHostState(), "ai") }
     @Test fun workoutDeload() = shot("04-workout-deload", Settings(theme = "ocean")) {
@@ -279,6 +289,10 @@ class ScreensTest {
     @Test fun setupWelcome() = shot("34-setup-welcome") { app.fittrack.ui.SetupScreen(AppData()) }
     @Test fun setupExisting() = shot("35-setup-existing", Settings(mode = "dark")) { app.fittrack.ui.SetupScreen(sample().copy(setupDone = false)) }
     @Test fun setupGoal() = shot("36-setup-goal") { app.fittrack.ui.SetupScreen(sample().copy(setupDone = false), startStep = 2) }
+    @Test fun setupYou() = shot("105-setup-you") { app.fittrack.ui.SetupScreen(AppData(), startStep = 1) }
+    @Test fun setupHabits() = shot("106-setup-habits") { app.fittrack.ui.SetupScreen(AppData(), startStep = 4) }
+    @Test fun setupLook() = shot("107-setup-look", Settings(mode = "dark")) { app.fittrack.ui.SetupScreen(AppData(), startStep = 5) }
+    @Test fun setupKey() = shot("108-setup-key") { app.fittrack.ui.SetupScreen(AppData(), startStep = 6) }
     @Test fun setupTraining() = shot("37-setup-training") { app.fittrack.ui.SetupScreen(AppData(), startStep = 3) }
     @Test fun setupDone() = shot("38-setup-tour", Settings(theme = "forest")) { app.fittrack.ui.SetupScreen(sample(), startStep = 7) }
     @Test fun planSuperset() = shot("39-plan-superset") {
@@ -415,7 +429,7 @@ class ScreensTest {
     @Test fun setType() = shot("72-set-type") { app.fittrack.ui.Domain(app.fittrack.ui.Tab.Workout) { app.fittrack.ui.SetTypeContent(bench(), 3, {}, {}) } }
     @Test fun setTypeDark() = shot("73-set-type-dark", Settings(mode = "dark")) { app.fittrack.ui.Domain(app.fittrack.ui.Tab.Workout) { app.fittrack.ui.SetTypeContent(bench(), 5, {}, {}) } }
     @Composable private fun Finish() = app.fittrack.ui.Domain(app.fittrack.ui.Tab.Workout) {
-        app.fittrack.ui.FinishContent("Push day", app.fittrack.data.planChanges(typed().workout, "A", today), app.fittrack.anim.rememberAnims(), {}, {})
+        app.fittrack.ui.FinishContent("Push day", app.fittrack.data.planChanges(typed().workout, "A", today), 3, app.fittrack.anim.rememberAnims(), {}, {})
     }
     @Test fun finishSave() = shot("74-finish-save") { Finish() }
     @Test fun finishSaveDark() = shot("75-finish-save-dark", Settings(mode = "dark")) { Finish() }

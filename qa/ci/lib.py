@@ -289,6 +289,10 @@ def keyboard_away():
 # --- the app --------------------------------------------------------------------------------------------------------
 
 def apk(version):
+    """The new build and the released ones, all signed with the key of this run, or a released one as it was published."""
+    p = f"/tmp/apks/{version}.apk"
+    if os.path.exists(p):
+        return p
     p = f"/tmp/FitTrack-{version}.apk"
     if not os.path.exists(p):
         with open(p, "wb") as f:
@@ -296,7 +300,7 @@ def apk(version):
     return p
 
 
-def install(version="2.6", clean=False, notify=True):
+def install(version="new", clean=False, notify=True):
     if clean:
         adb("uninstall", PKG)
     out = adb("install", "-r", "-t", apk(version), timeout=300)

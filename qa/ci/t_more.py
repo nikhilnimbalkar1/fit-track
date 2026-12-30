@@ -199,7 +199,7 @@ def streak():
 
 
 def parts():
-    install("2.6", clean=True)
+    install("new", clean=True)
     set_date(T + " 09:30:00")
     b = lambda: fix.base(T); m = lambda: fix.month(T)
     for id, fn, st in (("G1", g1, b), ("G2", g2, b), ("G3", g3, None), ("H1", h1, b), ("H2", h2, None), ("H3", h3, m), ("H3m", muscles, m), ("H4", h4, m), ("H5", h5, m), ("I1", i1, b), ("I2", i2, b), ("I3a", i3, None), ("I3s", streak, None), ("I4", i4, b)):

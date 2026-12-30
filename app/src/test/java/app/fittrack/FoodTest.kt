@@ -3,18 +3,21 @@ package app.fittrack
 import app.fittrack.data.AppData
 import app.fittrack.data.Food
 import app.fittrack.data.FoodDb
+import app.fittrack.data.FoodItem
 import app.fittrack.data.FoodSearch
 import app.fittrack.data.addWater
 import app.fittrack.data.logMeal
 import app.fittrack.data.mealFrom
 import app.fittrack.data.portion
+import app.fittrack.data.timesFood
 import app.fittrack.data.withDay
+import app.fittrack.data.withKcal
+import java.io.File
+import kotlin.math.roundToInt
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
-import kotlin.math.roundToInt
 
 class FoodTest {
     private val fs = FoodSearch(FoodDb.parse(File("src/main/assets/foods.json").readText()))
@@ -176,6 +179,24 @@ class FoodTest {
         assertEquals("150 g", portion(fs.byName("Paneer")!!, 1.5))
         assertEquals("1 glass · 250 ml", portion(fs.byName("Toned milk")!!, 1.0))
         assertEquals("1.5 bowls · 225 g", portion(fs.byName("Dal tadka")!!, 1.5))
+    }
+
+    @Test
+    fun aLoggedFoodCanBeTheRightAmountOrCalories() {
+        val x = Food(1, "2 rotis, dal", 420, 14, 70, 9, "lunch", 5, listOf(FoodItem("Roti", "2 pieces", 220, 6, 40, 4), FoodItem("Dal", "1 bowl", 200, 8, 30, 5)), "list")
+        val half = timesFood(x, 0.5)
+        assertEquals(listOf(210, 7, 35, 5), listOf(half.kcal, half.p, half.c, half.f))
+        assertEquals(listOf(110, 100), half.items.map { it.kcal })
+        assertEquals("the same entry, still lunch", listOf(1L, "lunch", 5L), listOf(half.id, half.meal, half.t))
+        assertEquals("once as much changes nothing", x, timesFood(x, 1.0))
+
+        val more = withKcal(x, 630)
+        assertEquals("the macros follow", listOf(630, 21, 105), listOf(more.kcal, more.p, more.c))
+        assertEquals("the amounts are as eaten", x.items.map { it.q }, more.items.map { it.q })
+        assertEquals(x, withKcal(x, 420))
+        assertEquals("from nothing there's no proportion", 90, withKcal(x.copy(kcal = 0), 90).kcal)
+        val plain = withKcal(Food(2, "Toast", 100), 150)
+        assertEquals("macros that aren't known stay unknown", listOf(150, null), listOf(plain.kcal, plain.p))
     }
 
     @Test

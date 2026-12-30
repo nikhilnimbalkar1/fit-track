@@ -95,7 +95,7 @@ def e15():
 
 
 def parts():
-    install("2.6", clean=True); set_date(T + " 10:00:00")
+    install("new", clean=True); set_date(T + " 10:00:00")
     def nowarm():
         d = fix.base(T)
         for p in d["workout"]["plans"]: p["warmup"] = False

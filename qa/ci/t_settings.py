@@ -155,7 +155,7 @@ def guided():
 
 
 def parts():
-    install("2.6", clean=True)
+    install("new", clean=True)
     set_date(T + " 10:00:00")
     b = lambda: fix.base(T); m = lambda: fix.month(T)
     for id, fn, st in (("J1", j1, m), ("J2a", j2, b), ("J2p", j2p, None), ("J3", j3, m), ("J5", j5, m), ("J6", j6, None), ("J4", j4, b), ("J7", j7, b), ("J8", j8, b), ("J9", guided, m)):

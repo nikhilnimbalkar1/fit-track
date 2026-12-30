@@ -110,7 +110,7 @@ def o5():
 
 
 def parts():
-    install("2.6", clean=True); set_date(T + " 10:00:00")
+    install("new", clean=True); set_date(T + " 10:00:00")
     b = lambda: fix.base(T); m = lambda: fix.month(T, 14)
     def nowarm():
         d = fix.base(T)

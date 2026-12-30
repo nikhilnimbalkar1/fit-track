@@ -117,6 +117,23 @@ class HistoryTest {
     }
 
     @Test
+    fun whatWasSavedByItselfCanGoOnTheNextDay() {
+        val x = rollOver(AppData().train("A", mon, at(mon, 18), 11), tue, at(tue, 8))
+        val s = x.workout.sessions.single()
+        assertEquals("the person is told about this one", s.t, x.workout.savedAlone)
+        assertTrue(canReopen(x.workout, s, tue))
+        val on = reopenSession(x, s.t, tue, at(tue, 8, 1))
+        assertEquals("A", todayLetter(on.workout, tue))
+        assertTrue(on.workout.sessions.isEmpty() && dayLog(on, mon).act.isEmpty())
+        val done = finishWorkout(on, "A", tue, at(tue, 8, 5)).workout.sessions.single()
+        assertEquals("the same sets, on the day they were finished", tue to s.lifts, done.day to done.lifts)
+        assertFalse("not once the person has been told", canReopen(x.workout.copy(savedAlone = null), s, tue))
+        assertFalse("not days later", canReopen(x.workout, s, "2026-12-30"))
+        val busy = x.train("A", tue, at(tue, 9), 1)
+        assertFalse("not over the same workout under way", canReopen(busy.workout, s, tue))
+    }
+
+    @Test
     fun oneThatRunsPastMidnightGoesOnAndCountsForItsEvening() {
         var d = AppData(workout = WorkoutState(scheduleOn = true, schedule = mapOf(1 to "A"))).train("A", mon, at(mon, 23, 30), 10)
         d = rollOver(d, tue, at(tue, 0, 1))

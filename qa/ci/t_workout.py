@@ -214,7 +214,7 @@ def e14():
 
 
 def parts():
-    install("2.6", clean=True)
+    install("new", clean=True)
     set_date(MON + " 18:00:00")
     b = lambda: fix.base(MON)
     for id, fn, st in (("E1", e1, b), ("E2", e2, b), ("E3", e3, b), ("E9", e9, b), ("E9b", e9b, None), ("E11", e11, b), ("E14", e14, None), ("E12", e12, b)):

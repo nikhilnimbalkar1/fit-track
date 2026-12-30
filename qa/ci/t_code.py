@@ -49,7 +49,7 @@ def ring():
 
 
 def parts():
-    install("2.6", clean=True); set_date(MON + " 10:00:00")
+    install("new", clean=True); set_date(MON + " 10:00:00")
     part("C1", names, start=lambda: fix.month(MON, 21)); part("C2", deload, start=lambda: one_set(0))
     if lib.only and not any("C3".startswith(o) for o in lib.only): return
     launch(2); home(); place("Next exercise")

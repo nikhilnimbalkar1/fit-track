@@ -1,5 +1,10 @@
 package app.fittrack.ui
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.material3.TopAppBar
@@ -296,6 +301,25 @@ fun Avatar(name: String, size: Dp = 36.dp, onClick: (() -> Unit)? = null) {
     }
 }
 
+/** How high the buttons pinned under a page are, in pixels, so that messages show above them and not over them. */
+class Pinned {
+    var height by mutableIntStateOf(0)
+        private set
+    private var owner: Any? = null
+
+    /** The page that opened last counts: while one page makes way for the next, both are there. */
+    fun set(page: Any, px: Int) {
+        owner = page
+        height = px
+    }
+
+    fun clear(page: Any) {
+        if (owner == page) height = 0
+    }
+}
+
+val LocalPinned = staticCompositionLocalOf { Pinned() }
+
 /**
  * A page with a large title that collapses as the list scrolls, like current Android apps.
  * [onBack] adds a back arrow; [bottomBar] stays pinned (such as a main button).
@@ -314,7 +338,6 @@ fun ScreenScaffold(
     headerExtra: (@Composable ColumnScope.() -> Unit)? = null,
     /** On a tab: what tapping the title does, and its label for screen readers. */
     onTitle: Pair<String, () -> Unit>? = null,
-    floating: @Composable () -> Unit = {},
     bottomBar: (@Composable () -> Unit)? = null,
     contentPadding: PaddingValues = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 32.dp),
     spacing: Dp = 12.dp,
@@ -326,8 +349,15 @@ fun ScreenScaffold(
     val low = lowScreen()
     // With the keyboard open on a phone on its side there's room for the field alone.
     val bar = bottomBar?.takeUnless { low && WindowInsets.ime.getBottom(LocalDensity.current) > 0 }
+    val under = LocalPinned.current
+    val me = remember { Any() }
     val pinned: @Composable () -> Unit = {
-        if (bar != null) Surface(color = MaterialTheme.colorScheme.surface) { Column(if (edgeToEdgeBottom) Modifier.navigationBarsPadding() else Modifier) { bar() } }
+        if (bar != null) {
+            Surface(color = MaterialTheme.colorScheme.surface) {
+                Column((if (edgeToEdgeBottom) Modifier.navigationBarsPadding() else Modifier).onSizeChanged { under.set(me, it.height) }) { bar() }
+            }
+            DisposableEffect(under) { onDispose { under.clear(me) } }
+        }
     }
     if (onMenu != null && onBack == null) {
         // A tab: the header is a colour band at the top of the list and scrolls away with it.
@@ -337,7 +367,6 @@ fun ScreenScaffold(
             // The page ends above the keyboard, so the list scrolls the field being typed in into view.
             modifier = Modifier.imePadding(),
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
-            floatingActionButton = floating,
             bottomBar = pinned,
             containerColor = MaterialTheme.colorScheme.surface,
         ) { pad ->
@@ -370,7 +399,6 @@ fun ScreenScaffold(
             if (low) TopAppBar(name, navigationIcon = back, actions = actions, scrollBehavior = behavior, colors = TopAppBarDefaults.topAppBarColors(containerColor = c.surface, scrolledContainerColor = c.surfaceContainer))
             else LargeTopAppBar(name, navigationIcon = back, actions = actions, scrollBehavior = behavior, colors = TopAppBarDefaults.largeTopAppBarColors(containerColor = c.surface, scrolledContainerColor = c.surfaceContainer))
         },
-        floatingActionButton = floating,
         bottomBar = pinned,
         containerColor = MaterialTheme.colorScheme.surface,
     ) { pad ->

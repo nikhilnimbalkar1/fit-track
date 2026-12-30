@@ -1,5 +1,6 @@
 package app.fittrack.ui
 
+import androidx.compose.ui.platform.LocalDensity
 import app.fittrack.data.reopenSession
 import app.fittrack.data.canReopen
 import app.fittrack.ACTION_WATER
@@ -209,6 +210,8 @@ fun App(launches: MutableStateFlow<String?>, source: StateFlow<AppData?> = Store
     // back or switching tabs lands where you were. A page's state is dropped when it's closed, so opening it again starts fresh.
     val saved = rememberSaveableStateHolder()
     val drawer = rememberDrawerState(DrawerValue.Closed)
+    val underTab = remember { Pinned() }
+    val underPage = remember { Pinned() }
     val nav = remember {
         fun closeFrom(depth: Int) {
             val now = stack.split('|').filter { it.isNotEmpty() }
@@ -341,7 +344,7 @@ fun App(launches: MutableStateFlow<String?>, source: StateFlow<AppData?> = Store
                         CircularProgressIndicator(Modifier.align(Alignment.Center))
                     } else {
                         AnimatedContent(tab, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "tab") { t ->
-                            CompositionLocalProvider(LocalFresh provides fresh[t]) {
+                            CompositionLocalProvider(LocalFresh provides fresh[t], LocalPinned provides underTab) {
                                 saved.SaveableStateProvider("tab$t") {
                                     when (t) {
                                         TAB_TODAY -> TodayScreen(d, snack)
@@ -360,14 +363,16 @@ fun App(launches: MutableStateFlow<String?>, source: StateFlow<AppData?> = Store
             if (d != null) {
                 val top = routes.lastOrNull()?.let { pageKey(routes.size - 1, it) }
                 AnimatedContent(top, transitionSpec = { (slideInHorizontally { it / 5 } + fadeIn()) togetherWith fadeOut() }, label = "page") { k ->
-                    if (k != null) {
+                    if (k != null) CompositionLocalProvider(LocalPinned provides underPage) {
                         saved.SaveableStateProvider(k) {
                             Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) { Route(k.substringAfter(':'), d, snack) }
                         }
                     }
                 }
             }
-            SnackbarHost(snack, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().imePadding().padding(bottom = if (routes.isEmpty() && !low) 80.dp else 8.dp))
+            // Messages show above the tabs and the page's main button, so neither has to wait for them.
+            val button = with(LocalDensity.current) { (if (routes.isEmpty()) underTab else underPage).height.toDp() }
+            SnackbarHost(snack, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().imePadding().padding(bottom = button + if (routes.isEmpty() && !low) 80.dp else if (button > 0.dp) 0.dp else 8.dp))
         }
         }
     }

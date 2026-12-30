@@ -107,7 +107,8 @@ private fun LibraryScreenIn(d: AppData, snack: SnackbarHostState, mode: List<Str
     val baseEx = swapId?.let { id -> BASE.values.flatten().firstOrNull { it.id == id }?.ex }
     var query by rememberSaveable { mutableStateOf("") }
     var gear by rememberSaveable { mutableStateOf("Your gear") }
-    var muscle by rememberSaveable(all == null) { mutableStateOf(groupOf(all?.firstOrNull { it.id == baseEx })) }
+    val like = remember(all) { groupOf(all?.firstOrNull { it.id == baseEx }) }
+    var muscle by rememberSaveable(all == null) { mutableStateOf(like) }
     var animated by rememberSaveable { mutableStateOf(false) }
     val list = remember(all, query, gear, muscle, animated) { all?.let { findExercises(it, query, gear, muscle, animated) } }
     val suffix = mode.joinToString("") { "/" + seg(it) }
@@ -123,7 +124,8 @@ private fun LibraryScreenIn(d: AppData, snack: SnackbarHostState, mode: List<Str
     ) {
         item {
             OutlinedTextField(
-                query, { query = it.take(40) },
+                // A swap starts at the same muscles; a name typed in is looked for everywhere.
+                query, { if (query.isEmpty() && muscle == like) muscle = null; query = it.take(40) },
                 placeholder = { Text("Search") },
                 leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                 trailingIcon = if (query.isNotEmpty()) ({ IconButton(onClick = { query = "" }) { Icon(Icons.Filled.Close, contentDescription = "Clear") } }) else null,

@@ -190,7 +190,6 @@ fun WarmupCard(moves: List<Warm>, p: Progress, anims: Map<String, Anim>, current
     }
 }
 
-/** Today's workout name with a Change button, and one line of progress. */
 /** Under the workout's name in the band: how many sets are done, a lighter week, and Change. */
 @Composable
 fun WorkoutBandExtra(phase: Phase?, done: Int, total: Int, onChange: () -> Unit, views: @Composable (Modifier) -> Unit) {

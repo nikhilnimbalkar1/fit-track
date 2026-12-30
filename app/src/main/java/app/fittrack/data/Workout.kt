@@ -454,9 +454,8 @@ fun startTimedSet(w: WorkoutState, seconds: Int, now: Long = System.currentTimeM
 /** The countdown of a timed move, if one is running. */
 fun countdownOn(w: WorkoutState): Boolean = w.setStart != null && w.setEnd != null
 
-/** Ticks off whatever is next: a warm-up move, a set (with its reps, kg and time), or the finisher. */
 /**
- * Logs the next thing to do. When that finishes an exercise (all its sets, or its whole superset) or the warm-up,
+ * Ticks off whatever is next: a warm-up move, a set (with its reps, kg and time), or the finisher. When that finishes an exercise (all its sets, or its whole superset) or the warm-up,
  * the workout pauses there ([Progress.hold]) until the person starts the next one.
  */
 fun tick(w: WorkoutState, letter: String, today: String, log: SetLog? = null, now: Long = System.currentTimeMillis()): WorkoutState {
@@ -512,7 +511,7 @@ fun setFinisherDone(w: WorkoutState, letter: String, done: Boolean, today: Strin
     withProgress(w, letter, today) { it.copy(fin = done, skipped = it.skipped - "fin") }
 
 fun setKg(w: WorkoutState, liftId: String, kg: Double): WorkoutState {
-    val v = roundKg(kg.coerceIn(0.0, 200.0))
+    val v = roundKg(kg.coerceIn(Ranges.LOAD))
     val s = w.suggest[liftId]
     return w.copy(kg = w.kg + (liftId to v), suggest = if (s != null && v >= s - 1e-9) w.suggest - liftId else w.suggest)
 }

@@ -1,5 +1,6 @@
 package app.fittrack.ui
 
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.material3.TopAppBar
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -165,7 +166,7 @@ fun TabHeader(
                 actions()
             }
             Column(Modifier.padding(start = 12.dp, end = 12.dp, top = 6.dp)) {
-                if (label != null) Text(label, style = MaterialTheme.typography.labelLarge.copy(letterSpacing = 1.sp), color = t.label, maxLines = 1)
+                if (label != null) Fit(label, MaterialTheme.typography.labelLarge.copy(letterSpacing = 1.sp), color = t.label)
                 Text(
                     title, color = t.onBand, maxLines = 2, overflow = TextOverflow.Ellipsis,
                     modifier = if (onTitle != null) Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClickLabel = onTitle.first, onClick = onTitle.second) else Modifier,
@@ -253,7 +254,7 @@ fun ListRow(
             Spacer(Modifier.width(16.dp))
         }
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleMedium)
+            Fit(title, MaterialTheme.typography.titleMedium, lines = 4)
             if (!subtitle.isNullOrEmpty()) Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         when {
@@ -271,7 +272,7 @@ fun SwitchItem(shape: Shape, title: String, subtitle: String?, checked: Boolean,
             Spacer(Modifier.width(16.dp))
         }
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleMedium)
+            Fit(title, MaterialTheme.typography.titleMedium, lines = 4)
             if (!subtitle.isNullOrEmpty()) Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Spacer(Modifier.width(12.dp))
@@ -360,7 +361,7 @@ fun ScreenScaffold(
         modifier = Modifier.imePadding().nestedScroll(behavior.nestedScrollConnection),
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
-            val name: @Composable () -> Unit = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            val name: @Composable () -> Unit = { Fit(title) }
             val back: @Composable () -> Unit = {
                 if (onBack != null) IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
                 else if (onMenu != null) IconButton(onClick = onMenu) { Icon(Icons.Filled.Menu, contentDescription = "Open menu") }
@@ -468,7 +469,7 @@ fun StatTile(label: String, value: String, modifier: Modifier = Modifier, note: 
                 Icon(icon, contentDescription = null, tint = if (highlight) fg else c.primary, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
             }
-            Text(label, style = MaterialTheme.typography.labelLarge, color = soft, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Fit(label, MaterialTheme.typography.labelLarge, color = soft)
         }
         Fit(value, MaterialTheme.typography.displaySmall.copy(fontSize = 26.sp, lineHeight = 32.sp), Modifier.padding(top = 6.dp), fg)
         if (note != null) Text(note, style = MaterialTheme.typography.bodySmall, color = soft, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -503,7 +504,7 @@ fun Stats(items: List<Pair<String, String>>, modifier: Modifier = Modifier, colo
         items.forEach { (value, label) ->
             Column(Modifier.weight(1f)) {
                 Fit(value, MaterialTheme.typography.titleLarge, color = color)
-                Text(label, style = MaterialTheme.typography.labelMedium, color = soft, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Fit(label, MaterialTheme.typography.labelMedium, color = soft)
             }
         }
         // Fewer than three short numbers keep the width of three, so they line up across cards; long ones get the room.
@@ -514,8 +515,8 @@ fun Stats(items: List<Pair<String, String>>, modifier: Modifier = Modifier, colo
 /** Two short facts on one line with space between them, in place of "4 × 8–10 · 12 kg". */
 @Composable
 fun Facts(first: String, second: String?, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.onSurfaceVariant, style: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.bodyMedium) {
-    Row(modifier, horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(first, style = style, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+    FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        Fit(first, style, color = color)
         if (!second.isNullOrEmpty()) Text(second, style = style.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold), color = color, maxLines = 1)
     }
 }

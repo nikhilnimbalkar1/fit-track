@@ -446,7 +446,7 @@ internal fun FoodPane(d: AppData, day: String, openCamera: Boolean, startMeal: S
             }
             else -> {
                 Icon(Icons.Filled.AutoAwesome, contentDescription = null)
-                Text("  Estimate with Gemini")
+                Fit("  Estimate with Gemini")
             }
         }
     }
@@ -478,7 +478,7 @@ private fun SourceButton(label: String, icon: ImageVector, modifier: Modifier, o
     FilledTonalButton(onClick = onClick, modifier = modifier.height(64.dp), contentPadding = PaddingValues(horizontal = 4.dp)) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Icon(icon, contentDescription = null)
-            Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+            Fit(label, MaterialTheme.typography.labelLarge)
         }
     }
 }

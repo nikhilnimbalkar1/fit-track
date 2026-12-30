@@ -302,7 +302,7 @@ private fun NotificationsPage(d: AppData) {
 @Composable
 private fun TimeItem(shape: androidx.compose.ui.graphics.Shape, label: String, min: Int, onChange: (Int) -> Unit) {
     GroupItem(shape) {
-        Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        Fit(label, MaterialTheme.typography.bodyLarge, Modifier.weight(1f))
         Stepper(hhmm(min), { onChange((min - 30 + 1440) % 1440) }, { onChange((min + 30) % 1440) }, "$label time")
     }
 }
@@ -469,7 +469,7 @@ private fun WidthField(label: String, cm: Int?, modifier: Modifier, onChange: (I
     val wrong = text.isNotEmpty() && width(text) == null
     OutlinedTextField(
         text, { v -> text = digits(v, 2); onChange(width(text)) },
-        label = { Text(label) }, suffix = { Text("cm") }, singleLine = true,
+        label = { Fit(label) }, suffix = { Text("cm") }, singleLine = true,
         isError = wrong, supportingText = if (wrong) ({ Text("${Dishes.WIDTHS.first} to ${Dishes.WIDTHS.last} cm") }) else null,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
         modifier = modifier,

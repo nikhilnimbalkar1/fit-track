@@ -1,5 +1,7 @@
 package app.fittrack.ui
 
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.ui.platform.LocalDensity
 import androidx.core.content.ContextCompat
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.activity.result.contract.ActivityResultContracts
@@ -50,15 +52,19 @@ class Notice(val icon: ImageVector, val title: String, val detail: String, val a
 @Composable
 fun NoticeCard(n: Notice, modifier: Modifier = Modifier) {
     val c = MaterialTheme.colorScheme
+    // With large text or on a small phone the button goes under the words.
+    val under = narrowScreen() || LocalDensity.current.fontScale > 1.3f
+    val button: @Composable (Modifier) -> Unit = { m -> Button(onClick = n.run, modifier = m.heightIn(min = 48.dp)) { Text(n.action) } }
     FitCard(modifier, color = c.errorContainer, padding = 16.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconBadge(n.icon, tint = c.onError, background = c.error)
-            Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
+            Column(Modifier.weight(1f).padding(start = 14.dp, end = if (under) 0.dp else 14.dp)) {
                 Text(n.title, style = MaterialTheme.typography.titleMedium, color = c.onErrorContainer)
                 Text(n.detail, style = MaterialTheme.typography.bodyMedium, color = c.onErrorContainer)
             }
-            Button(onClick = n.run, modifier = Modifier.heightIn(min = 48.dp)) { Text(n.action) }
+            if (!under) button(Modifier)
         }
+        if (under) button(Modifier.padding(top = 12.dp).fillMaxWidth())
     }
 }
 

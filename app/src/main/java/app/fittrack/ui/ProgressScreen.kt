@@ -269,7 +269,7 @@ private fun ProgressScreenIn(d: AppData, snack: SnackbarHostState, weigh: Weighi
                                             .background(if (acts[i].isNotEmpty()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest),
                                     )
                                     val m = acts[i].sumOf { it.min }
-                                    Text(if (m > 0) "${m}m" else "", style = MaterialTheme.typography.labelSmall)
+                                    Fit(if (m > 0) "${m}m" else "", MaterialTheme.typography.labelSmall)
                                 }
                             }
                         }

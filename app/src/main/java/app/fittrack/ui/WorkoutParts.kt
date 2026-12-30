@@ -73,7 +73,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.fittrack.anim.Anim
 import app.fittrack.data.Lift
@@ -103,10 +102,9 @@ fun MoveRow(
         Row(verticalAlignment = Alignment.CenterVertically) {
             AnimBox(anim, Modifier.size(56.dp), background = c.surfaceContainerHighest, interactive = false)
             Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
-                Text(
-                    title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                    textDecoration = if (state == MoveState.Skipped) TextDecoration.LineThrough else null,
-                    color = if (state == MoveState.Done || state == MoveState.Skipped) c.onSurfaceVariant else c.onSurface,
+                Fit(
+                    title, MaterialTheme.typography.titleMedium.copy(textDecoration = if (state == MoveState.Skipped) TextDecoration.LineThrough else null),
+                    color = if (state == MoveState.Done || state == MoveState.Skipped) c.onSurfaceVariant else c.onSurface, lines = 3,
                 )
                 if (state == MoveState.Skipped) Text("Skipped", style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant)
                 else Facts(meta, weight)
@@ -241,9 +239,9 @@ fun WorkoutSwitcher(plans: List<WorkoutPlan>, current: String?, planned: String?
                         PlanBadge(p.id, selected = on)
                         Column(Modifier.weight(1f).padding(start = 14.dp)) {
                             Text(planName(p), style = MaterialTheme.typography.titleMedium)
-                            Text(planSummary(p), style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant)
+                            Fit(planSummary(p), MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant, lines = 2)
                         }
-                        if (p.id == planned) Pill("Planned", c.secondaryContainer, c.onSecondaryContainer)
+                        if (p.id == planned) Tight(1f) { Pill("Planned", c.secondaryContainer, c.onSecondaryContainer) }
                     }
                 }
             }

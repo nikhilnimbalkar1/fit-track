@@ -1,5 +1,10 @@
 package app.fittrack.ui
 
+import androidx.compose.foundation.text.modifiers.TextAutoSizeLayoutScope
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.text.BasicText
@@ -121,11 +126,15 @@ fun BigStepper(
 ) {
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Tight(1.3f) { Text(label.uppercase(), style = MaterialTheme.typography.titleSmall, color = LocalContentColor.current.copy(alpha = 0.8f), maxLines = 2, overflow = TextOverflow.Ellipsis) }
-            if (!hint.isNullOrEmpty()) Text(hint, style = MaterialTheme.typography.bodyMedium, color = LocalContentColor.current.copy(alpha = 0.8f), maxLines = 1)
+            Tight(1.3f) {
+                // One word is made smaller rather than broken in two.
+                val quiet = LocalContentColor.current.copy(alpha = 0.8f)
+                Fit(label.uppercase(), MaterialTheme.typography.titleSmall, color = quiet, lines = if (' ' in label) 2 else 1)
+            }
+            if (!hint.isNullOrEmpty()) Fit(hint, MaterialTheme.typography.bodyMedium, color = LocalContentColor.current.copy(alpha = 0.8f))
         }
         StepButton(Icons.Filled.Remove, "Less ${label.lowercase()}", onMinus, Modifier.size(56.dp), minusEnabled, big = true)
-        StepValue(value, label.lowercase(), typed, MaterialTheme.typography.displaySmall.copy(fontSize = 32.sp, lineHeight = 40.sp), Modifier.widthIn(min = 88.dp))
+        StepValue(value, label.lowercase(), typed, MaterialTheme.typography.displaySmall.copy(fontSize = 32.sp, lineHeight = 40.sp), Modifier.widthIn(min = if (narrowScreen()) 64.dp else 88.dp))
         StepButton(Icons.Filled.Add, "More ${label.lowercase()}", onPlus, Modifier.size(56.dp), big = true)
     }
 }
@@ -179,9 +188,9 @@ fun StepValue(value: String, what: String, typed: Typed?, style: TextStyle, modi
         contentAlignment = Alignment.Center,
     ) {
         Tight(1.3f) {
-            Text(
-                value, style = style, textAlign = TextAlign.Center, maxLines = 1, softWrap = false,
-                modifier = if (typed == null) Modifier else Modifier.drawBehind {
+            Fit(
+                value, style.copy(textAlign = TextAlign.Center),
+                if (typed == null) Modifier else Modifier.drawBehind {
                     val y = size.height - 1.dp.toPx()
                     drawLine(line, Offset(0f, y), Offset(size.width, y), 1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx())))
                 },
@@ -241,7 +250,7 @@ fun BigButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, 
 fun MacroBar(name: String, value: Int, target: Int, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.primary) = Tight {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(name, style = MaterialTheme.typography.labelMedium)
-        Text("$value / $target g", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        Fit("$value / $target g", MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold))
         LinearProgressIndicator(
             progress = { if (target > 0) (value.toFloat() / target).coerceIn(0f, 1f) else 0f },
             modifier = Modifier.fillMaxWidth().padding(top = 4.dp).height(6.dp).clip(RoundedCornerShape(3.dp)),
@@ -284,6 +293,10 @@ class Taps {
 @Composable
 fun rememberTaps(): Taps = remember { Taps() }
 
+/** The smallest phones, or a larger display size: two things side by side may have to go under each other. */
+@Composable
+fun narrowScreen(): Boolean = LocalConfiguration.current.screenWidthDp < 340
+
 /** A window with little height, such as a phone on its side: headers and bars take less of it. */
 @Composable
 fun lowScreen(): Boolean = LocalConfiguration.current.screenHeightDp < 480
@@ -324,13 +337,36 @@ fun NumberField(
 /** How many digits to let through: enough to see that a number is too big, rather than have it cut to one that isn't. */
 private fun wholeDigits(range: ClosedFloatingPointRange<Double>) = max(4, "${range.endInclusive.toInt()}".length)
 
-/** [text] on one line, made smaller where it wouldn't fit, so its words show in full with large text too. */
+/**
+ * Text that's made smaller, down to [SMALLEST] of its size, where its words wouldn't show whole: on one line when it
+ * wouldn't fit, on up to [lines] when a word would be broken in two. Large text and small phones stay readable that way.
+ */
 @Composable
-fun Fit(text: String, style: TextStyle = LocalTextStyle.current, modifier: Modifier = Modifier, color: Color = LocalContentColor.current) {
+fun Fit(text: String, style: TextStyle = LocalTextStyle.current, modifier: Modifier = Modifier, color: Color = LocalContentColor.current, lines: Int = 1) {
+    val one = lines == 1
     BasicText(
-        text, modifier, style.copy(color = color), overflow = TextOverflow.Clip, softWrap = false, maxLines = 1,
-        autoSize = TextAutoSize.StepBased(minFontSize = style.fontSize * 0.6f, maxFontSize = style.fontSize, stepSize = 0.5.sp),
+        text, modifier, style.copy(color = color), overflow = if (one) TextOverflow.Clip else TextOverflow.Ellipsis, softWrap = !one, maxLines = lines,
+        autoSize = if (one) TextAutoSize.StepBased(minFontSize = style.fontSize * SMALLEST, maxFontSize = style.fontSize, stepSize = 0.5.sp) else WholeWords(style.fontSize),
     )
+}
+
+private const val SMALLEST = 0.6f
+
+/** The largest size at which no word is broken in two. */
+private data class WholeWords(val most: TextUnit) : TextAutoSize {
+    override fun TextAutoSizeLayoutScope.getFontSize(constraints: Constraints, text: AnnotatedString): TextUnit {
+        var share = 1f
+        while (share > SMALLEST) {
+            if (!performLayout(constraints, text, most * share).breaksAWord()) return most * share
+            share -= 0.05f
+        }
+        return most * SMALLEST
+    }
+
+    private fun TextLayoutResult.breaksAWord(): Boolean {
+        val t = layoutInput.text.text
+        return (0 until lineCount - 1).any { i -> getLineEnd(i).let { it in 1 until t.length && t[it - 1].isLetterOrDigit() && t[it].isLetterOrDigit() } }
+    }
 }
 
 /** Text in a narrow place, such as a row of seven days or three tiles side by side, grows less than the rest: whole words matter more there. */

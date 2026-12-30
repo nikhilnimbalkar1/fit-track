@@ -1,5 +1,6 @@
 package app.fittrack.ui
 
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.ui.text.style.TextAlign
 import app.fittrack.data.setsLeft
 import app.fittrack.data.sessionOf
@@ -746,7 +747,7 @@ private fun UpNext(
                     val plainSet = rowAt(lift, setNo).type == SetType.Normal
                     when {
                         resting -> {
-                            Text(clock(restEnd - now), style = big, color = on, maxLines = 1)
+                            Fit(clock(restEnd - now), big, color = on)
                             Text(if (plainSet) "Set ${setBadge(lift, setNo)} next" else "$of next", style = MaterialTheme.typography.titleMedium, color = on)
                         }
                         readying -> {
@@ -754,11 +755,11 @@ private fun UpNext(
                             Text(of, style = MaterialTheme.typography.titleMedium, color = on)
                         }
                         countdown -> {
-                            Text(clock(setEnd!! - now), style = big, color = on, maxLines = 1)
+                            Fit(clock(setEnd!! - now), big, color = on)
                             Text(of, style = MaterialTheme.typography.titleMedium, color = on)
                         }
                         timing -> {
-                            Text(clock(now - setStart!!), style = big, color = on, maxLines = 1)
+                            Fit(clock(now - setStart!!), big, color = on)
                             Text(of, style = MaterialTheme.typography.titleMedium, color = on)
                         }
                         else -> {
@@ -766,7 +767,7 @@ private fun UpNext(
                             Text(setBadge(lift, setNo), style = MaterialTheme.typography.displayLarge.copy(fontSize = 64.sp, lineHeight = 66.sp, fontWeight = FontWeight.Bold), color = on)
                             if (plainSet) Text("of ${rowsOf(lift).count { it.type == SetType.Normal }}", style = MaterialTheme.typography.titleMedium, color = on)
                             lastSet(w, letter, lift, setNo)?.let { s ->
-                                Text("Last " + if (timedMove) "${s.reps} s" else setText(s), style = MaterialTheme.typography.bodyMedium, color = on, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
+                                Fit("Last " + if (timedMove) "${s.reps} s" else setText(s), MaterialTheme.typography.bodyMedium, Modifier.padding(top = 6.dp), on)
                             }
                         }
                     }
@@ -867,7 +868,7 @@ private fun UpNext(
             }
         }
         if (held != null && !resting) {
-            Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+            FlowRow(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                 if (restFirst > 0) TextButton(onClick = { onRestFirst(restFirst) }, colors = quiet, modifier = Modifier.heightIn(min = 48.dp)) {
                     Icon(Icons.Filled.Timer, contentDescription = null, modifier = Modifier.size(18.dp))
                     Text("  Rest ${clock(restFirst * 1000L)} first", style = MaterialTheme.typography.titleSmall)
@@ -876,7 +877,7 @@ private fun UpNext(
             }
         }
         if (next != Next.Done && !resting && held == null) {
-            Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+            FlowRow(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                 when {
                     next is Next.Lifting && timing -> TextButton(onClick = onCancelSet, colors = quiet, modifier = Modifier.heightIn(min = 48.dp)) { Text("Stop timer", style = MaterialTheme.typography.titleSmall) }
                     next is Next.Lifting && (timeSets || timedMove) -> TextButton(onClick = { onDone(log) }, colors = quiet, modifier = Modifier.heightIn(min = 48.dp)) { Text("Log without timing", style = MaterialTheme.typography.titleSmall) }

@@ -1,5 +1,7 @@
 package app.fittrack.ui
 
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import app.fittrack.data.Ranges
@@ -172,7 +174,7 @@ fun SetListCard(
             AnimBox(lift.anim?.let { anims[it] }, Modifier.size(if (open) 48.dp else 52.dp), background = c.surfaceContainerHighest, interactive = false)
             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                 Text(
-                    lift.name, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    lift.name, style = MaterialTheme.typography.titleMedium, maxLines = 3, overflow = TextOverflow.Ellipsis,
                     color = if (!open && (all || skipped)) c.onSurfaceVariant else c.onSurface, textDecoration = if (skipped) TextDecoration.LineThrough else null,
                 )
                 if (!open) SetDashes(lift, p)
@@ -197,7 +199,7 @@ fun SetListCard(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         SetBadge(lift, k) { onType(k) }
-                        Text(rowText(lift, k, s), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = if (on) c.onPrimaryContainer else c.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(horizontal = 12.dp))
+                        Fit(rowText(lift, k, s), MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), Modifier.weight(1f).padding(horizontal = 12.dp), if (on) c.onPrimaryContainer else c.onSurface)
                         if (!on) previousSet(w, lift, k)?.let { Text(shortText(lift, k, it), style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant, maxLines = 1, modifier = Modifier.padding(end = 12.dp)) }
                         Tick(on, setTitle(lift, k)) { if (on) { Sounds.click(); onUntick(k) } else onTick(k, planned) }
                     }
@@ -247,16 +249,19 @@ private fun CurrentSet(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             SetBadge(lift, k, onType)
-            Text(if (rowAt(lift, k).type == SetType.Normal) "Set ${setBadge(lift, k)}" else setTitle(lift, k), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f).padding(horizontal = 12.dp))
+            Fit(if (rowAt(lift, k).type == SetType.Normal) "Set ${setBadge(lift, k)}" else setTitle(lift, k), MaterialTheme.typography.titleMedium, Modifier.padding(horizontal = if (narrowScreen()) 6.dp else 12.dp))
+            Spacer(Modifier.weight(0.01f))
             when {
                 t.countdown -> Text(if (t.readying) "${t.readyLeft}" else clock(w.setEnd!! - t.now), style = MaterialTheme.typography.headlineMedium.copy(fontFamily = Sans, fontFeatureSettings = "tnum"), color = c.primary)
                 t.timing -> Text(clock(t.setSec * 1000L), style = MaterialTheme.typography.headlineMedium.copy(fontFamily = Sans, fontFeatureSettings = "tnum"), color = c.primary)
-                else -> previousSet(w, lift, k)?.let { Text("Last ${shortText(lift, k, it)}", style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant, maxLines = 1) }
+                else -> previousSet(w, lift, k)?.let { Fit("Last ${shortText(lift, k, it)}", MaterialTheme.typography.bodyMedium.copy(textAlign = TextAlign.End), Modifier.weight(1f), c.onSurfaceVariant) }
             }
             if (t.timing) TextButton(onClick = onStopTimer, modifier = Modifier.heightIn(min = 48.dp)) { Text("Stop") }
             else if (stopwatch && !timed) IconButton(onClick = onStartSet) { Icon(Icons.Filled.Timer, contentDescription = "Time this set", tint = c.primary) }
         }
-        if (!t.countdown) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        // Side by side on most phones; under each other where that would leave no room for the numbers.
+        val narrow = narrowScreen()
+        if (!t.countdown) FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp), maxItemsInEachRow = if (narrow) 1 else 2) {
             if (!isBodyweight(lift) || draft.kg > 0) PillStepper(
                 "kg", kg1(draft.kg), { onDraft(draft.copy(kg = roundKg((draft.kg - w.step).coerceAtLeast(0.0)))) }, { onDraft(draft.copy(kg = roundKg(draft.kg + w.step))) },
                 Modifier.weight(1f), minusEnabled = draft.kg > 0, typed = Typed(Ranges.LOAD, "kg") { onDraft(draft.copy(kg = roundKg(it))) },

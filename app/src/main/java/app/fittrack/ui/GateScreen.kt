@@ -195,7 +195,7 @@ private fun UpNext(d: AppData, today: String, modifier: Modifier) {
 @Composable
 private fun GateTitle(label: String, title: String, color: Color) {
     Column(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 24.dp, end = 24.dp, top = 56.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(label, style = MaterialTheme.typography.titleSmall, color = tabColors().label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Fit(label, MaterialTheme.typography.titleSmall, color = tabColors().label)
         Text(title, style = MaterialTheme.typography.headlineLarge.copy(fontSize = 42.sp, lineHeight = 46.sp), color = color, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
     }
 }

@@ -82,7 +82,7 @@ fun ProfileScreen(d: AppData) {
                         rowCells.forEach { (label, value) ->
                             Column(Modifier.weight(1f)) {
                                 Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text(value, style = MaterialTheme.typography.titleMedium, maxLines = 1)
+                                Fit(value, MaterialTheme.typography.titleMedium)
                             }
                         }
                     } }

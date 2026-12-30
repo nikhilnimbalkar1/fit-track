@@ -308,7 +308,7 @@ private fun QuickAdd(quick: List<Quick>, meals: List<SavedMeal>, edit: Boolean, 
                     label = { ChipLabel(m.name, fmt(m.parts.sumOf { it.kcal })) },
                     leadingIcon = { Icon(Icons.Filled.Bookmark, contentDescription = null, modifier = Modifier.size(16.dp)) },
                     trailingIcon = { Icon(if (edit) Icons.Filled.Close else Icons.Filled.Add, contentDescription = if (edit) "Remove" else "Add", modifier = Modifier.size(18.dp)) },
-                    modifier = Modifier.widthIn(max = 260.dp),
+                    modifier = Modifier.widthIn(max = 320.dp),
                 )
             }
             items(quick.filter { !edit || it.regularId != null }) { q ->
@@ -317,7 +317,7 @@ private fun QuickAdd(quick: List<Quick>, meals: List<SavedMeal>, edit: Boolean, 
                     label = { ChipLabel(q.name, fmt(q.kcal)) },
                     leadingIcon = if (q.regularId != null) ({ Icon(Icons.Filled.Star, contentDescription = null, modifier = Modifier.size(16.dp)) }) else null,
                     trailingIcon = { Icon(if (edit) Icons.Filled.Close else Icons.Filled.Add, contentDescription = if (edit) "Remove" else "Add", modifier = Modifier.size(18.dp)) },
-                    modifier = Modifier.widthIn(max = 260.dp),
+                    modifier = Modifier.widthIn(max = 320.dp),
                 )
             }
         }
@@ -353,7 +353,7 @@ private fun MealCard(meal: String, list: List<Food>, d: AppData, onAdd: () -> Un
             list.forEach { e ->
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { onOpen(e) }.padding(horizontal = 4.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (isRegular(d, e.name)) Icon(Icons.Filled.Star, contentDescription = "Favourite", tint = c.primary, modifier = Modifier.size(16.dp).padding(end = 2.dp))
-                    Text(e.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = 4.dp))
+                    Text(e.name, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = 4.dp))
                     Text(fmt(e.kcal), style = MaterialTheme.typography.titleSmall)
                 }
             }
@@ -369,8 +369,8 @@ private fun WaterCard(glasses: Int, goal: Int, glassMl: Int, onSet: (Int) -> Uni
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Filled.WaterDrop, contentDescription = null, tint = c.primary, modifier = Modifier.size(20.dp))
                 Column(Modifier.weight(1f).padding(start = 8.dp)) {
-                    Text("Water", style = MaterialTheme.typography.titleMedium)
-                    Text("${dec2(glasses * glassMl / 1000.0)} L of ${dec2(goal * glassMl / 1000.0)}", style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant, maxLines = 1)
+                    Fit("Water", MaterialTheme.typography.titleMedium)
+                    Fit("${dec2(glasses * glassMl / 1000.0)} L of ${dec2(goal * glassMl / 1000.0)}", MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
                 }
                 Stepper("$glasses", { onSet(glasses - 1) }, { onSet(glasses + 1) }, "water", minusEnabled = glasses > 0)
             }

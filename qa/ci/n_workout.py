@@ -96,6 +96,14 @@ def history():
     if f: click((f[0] + f[2]) // 2, (f[1] + f[3]) // 2); time.sleep(1.2); shot("one-of-them"); dump("one of them"); tap("Delete workout", scroll=True); time.sleep(1); a = len(W()["sessions"]); shot("deleted"); u = may_tap("Undo", wait=3); time.sleep(1); note("N29-delete", a == n - 1 and len(W()["sessions"]) == n, f"deleted {n} -> {a}, Undo {u} -> {len(W()['sessions'])}")
 
 
+def seconds():
+    """A plank in a finished workout is in seconds, also in the box to change it."""
+    d = fix.month(MON, 14); s = d["workout"]["sessions"][-1]; s["lifts"].insert(0, {"id": "t_cx_plank", "name": "Forearm plank", "sets": [{"reps": 45, "kg": 0.0, "sec": 45}, {"reps": 40, "kg": 0.0}]}); s["sets"] += 2
+    write_data(d); set_date(MON + " 10:00:00"); launch(3, fresh=True); tab("Workout"); tap("All", scroll=True); time.sleep(1.2)
+    f = next((b for t, c, b, n_ in items(PKG) if re.fullmatch(r"Workout [AB]", t) and b[1] > 300), None); click((f[0] + f[2]) // 2, (f[1] + f[3]) // 2); time.sleep(1.2); shot("plank"); a = see("45 s") and see("40 s") and not see("45 reps")
+    may_tap("45 s", wait=1); time.sleep(0.8); shot("plank-change"); b = see("Seconds"); may_tap("More seconds", wait=1); may_tap("Save", wait=1); time.sleep(1); x = W()["sessions"][-1]["lifts"][0]["sets"][0]; note("N29-seconds", a and b and x["reps"] == x["sec"] == 50, f"a plank reads 45 s and 40 s: {a}, its box says Seconds: {b}, after + it's {x}")
+
+
 def names():
     """Old workouts keep their name after another plan is chosen."""
     write_data(fix.month(MON, 21)); launch(3, fresh=True); menu("Plan"); time.sleep(1); shot("plan"); tap("Ready-made plans", scroll=True); time.sleep(1); shot("ready-made"); tap("Upper / Lower", scroll=True); time.sleep(1); tap("Use this plan", scroll=True); time.sleep(2.5); shot("new-plan"); launch(2, fresh=True); tab("Workout"); tap("All", scroll=True); time.sleep(1); shot("old-names"); ws = " | ".join(words()); note("N34", "Workout A" in ws or "Workout B" in ws, f"last week's workouts after a new plan: {ws[:300]}")
@@ -129,5 +137,5 @@ def odd():
 
 def parts():
     install("new", clean=True); set_date(MON + " 10:00:00"); b = lambda: fix.base(MON)
-    for id, fn, st in (("N28", whole, b), ("N32", typing, None), ("N31", today_only, b), ("N30", turns, None), ("N29", history, None), ("N34", names, None), ("N36", deload, None), ("N21", half, None), ("N33", new_workout, b), ("N35", odd, b)):
+    for id, fn, st in (("N28", whole, b), ("N32", typing, None), ("N31", today_only, b), ("N30", turns, None), ("N29", history, None), ("N29s", seconds, None), ("N34", names, None), ("N36", deload, None), ("N21", half, None), ("N33", new_workout, b), ("N35", odd, b)):
         part(id, fn, start=st)

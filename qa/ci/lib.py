@@ -202,7 +202,7 @@ def tap(text, exact=True, wait=6, scroll=False, pkg=None, long=False, quiet=Fals
             time.sleep(0.9)
             return True
         if scroll and swipes < 14:
-            ws = words()
+            ws = words() or words(None)  # another app's window, such as the one files are picked in
             if passed[-1:] == [ws]:
                 swipes = 14; continue  # the end of the page
             passed.append(ws)
@@ -336,6 +336,11 @@ def kill():
     log("process now:", sh(f"pidof {PKG}") or "gone")
 
 
+def version_name():
+    """The version being tested, as the project's build file says."""
+    return re.search(r'versionName = "(.+?)"', open(f"{ROOT}/app/build.gradle.kts", encoding="utf-8").read()).group(1)
+
+
 def running():
     return bool(sh(f"pidof {PKG}"))
 
@@ -387,9 +392,10 @@ def setup(name="Test Person", age="30", height="175", weight="82", goal="75", pr
 
 def tab(name):
     """One of the four tabs at the bottom: the lowest thing on screen with this name. Leaves an inner page first."""
-    for i in range(5):
+    for i in range(8):
         its = items(PKG); shown = {t for t, c, b, n in its}
-        if {"Today", "Workout", "Food", "Progress"} <= shown or i == 4: break
+        if {"Today", "Workout", "Food", "Progress"} <= shown or i == 7: break
+        if "Save your changes?" in shown: tap("Discard"); time.sleep(0.6); continue
         log("no tabs on this page, so Back"); back()
     best = None
     for t, c, b, n in its:

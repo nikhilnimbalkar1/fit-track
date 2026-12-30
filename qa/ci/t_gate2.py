@@ -51,10 +51,13 @@ def apps():
     a = begin(); names = list(a); tally = {n: [] for n in names}; bad = 0
     for r, gap in enumerate((1.5, 4, 8, 2.5)):
         for n in (names if r % 2 == 0 else names[::-1]):
-            home(); time.sleep(gap); sh("logcat -c"); t0 = sh("date +%s.%N | cut -c1-14"); open_app(a[n]); g = gated()
+            home(); time.sleep(gap); sh("logcat -c"); t0 = sh("date +%s.%N | cut -c1-14"); open_app(a[n]); g = gated(); asked = ""
+            if g is None and "GrantPermissions" in front():
+                # The app comes back with its question still open, and can't be used before that's answered.
+                shot(f"question-{n}-{r + 1}"); may_tap("Don", exact=False, wait=2); g = gated(); asked = " after its question"
             if g is not None:
                 # Up isn't enough: a second screen of the app itself may come over it.
-                time.sleep(2.5); f = front(); tally[n].append(f"{g} s" if "GateActivity" in f else f"{g} s, THEN COVERED")
+                time.sleep(2.5); f = front(); tally[n].append(f"{g} s{asked}" if "GateActivity" in f else f"{g} s, THEN COVERED")
                 if "GateActivity" not in f:
                     bad += 1; log(f"the gate over {n} (round {r + 1}) came after {g} s and is gone 2.5 s later; in front: {f}")
                     if bad <= 6:

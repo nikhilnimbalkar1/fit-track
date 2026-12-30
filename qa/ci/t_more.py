@@ -51,7 +51,9 @@ def g2():
     if "Bench press" not in t: tap("Add exercise", exact=False, scroll=True); time.sleep(0.5); up(400); row(len(texts()) - 4)
     tap("Add exercise", exact=False, scroll=True); time.sleep(0.6); b = next(t for t, c, b, n in items(PKG) if t.startswith("Log ") and "activity" not in t); tap(b); time.sleep(1.2)
     a = (data()["days"].get(T) or {}).get("act", [{}])[-1]; note("G2", None, f"gym logged with one full and one empty exercise: {a}")
-    activity(); tap("Describe it", scroll=True); time.sleep(0.6); up(500); fill(len(texts()) - 1, "45 min gym: bench 3x10 at 20 kg"); keyboard_away(); tap("Fill in", exact=False, scroll=True); time.sleep(1.5); shot("describe"); dump("Describe it without a key"); note("G2-describe", see("key"), "Describe it without a Gemini key: " + " | ".join(w for w in words() if "key" in w.lower()))
+    activity()
+    for _ in range(4): up(700); time.sleep(0.3)
+    shot("without-a-key"); note("G2-describe", not see("Describe it", exact=True), "without a Gemini key the page doesn't offer to describe a workout")
 
 
 def g3():

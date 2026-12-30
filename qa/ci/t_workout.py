@@ -26,7 +26,8 @@ def big():
 
 def step(again=True):
     """Presses whatever the big button offers, like someone in a hurry; returns what was pressed. The button can be below the edge of the screen."""
-    for w in ("Skip rest", "Log set", "Done", "Mark done", "Log without timing"):
+    # "Done" comes last: the finished warm-up says it too.
+    for w in ("Skip rest", "Log set", "Mark done", "Log without timing"):
         if find(w):
             tap(w, quiet=True, wait=2); return w
     for t, c, b, n in items(PKG):
@@ -36,6 +37,8 @@ def step(again=True):
         tap("Start set", quiet=True, wait=2); return "Start set"
     if find("Finish workout"):
         return "Finish workout"
+    if find("Done"):
+        tap("Done", quiet=True, wait=2); return "Done"
     if again:
         up(600)
         return step(False)
@@ -149,15 +152,16 @@ def e9b():
     tap("Goblet squat", scroll=True); time.sleep(1); shot("ready-for-more"); dump("ready for more")
     if may_tap("Use it", wait=2): time.sleep(0.8); note("E9-use", None, f"Use it: kg {W()['kg']} suggest {W()['suggest']}")
     back(); time.sleep(0.5); up(700)
-    tap("Seated shoulder press", scroll=True); time.sleep(0.8); tap("Remove from this workout", scroll=True); time.sleep(1); shot("removed-exercise")
-    note("E9-remove", None, "Remove from this workout takes it out of the plan for good: " + str([l["name"] for l in W()["plans"][0]["lifts"]]))
-    may_tap("Undo", wait=3); time.sleep(0.8); log("undo:", len(W()["plans"][0]["lifts"]))
+    tap("Seated shoulder press", scroll=True); time.sleep(0.8); tap("Remove from today", scroll=True); time.sleep(1); shot("removed-exercise"); a = [l["name"] for l in (prog().get("base") or W()["plans"][0]["lifts"])]; now = [l["name"] for l in W()["plans"][0]["lifts"]]
+    # The message with Undo names the exercise too, so the data tells whether it's gone.
+    note("E9-remove", "Seated shoulder press" in a and "Seated shoulder press" not in now, f"Remove from today takes it off today's workout ({len(now)} left) and keeps the plan's own list: {a}")
+    may_tap("Undo", wait=3); time.sleep(0.8); note("E9-remove-undo", see("Seated shoulder press"), f"Undo brings it back: {see('Seated shoulder press')}")
 
 
 def e3():
     tab("Workout")
     for _ in range(5): may_tap("Done", wait=2, quiet=True); time.sleep(0.2)
-    may_tap("Start Goblet squat", wait=2); time.sleep(0.8); may_tap("Stop timer", wait=2); time.sleep(0.4)
+    may_tap("Start Goblet squat", wait=2); time.sleep(0.8); may_tap("Stop timer", wait=2); time.sleep(0.4); up(250)
     dump("steppers"); fs = [(t or c, b) for t, c, b, n in items(PKG) if (t or c) in ("Less reps", "More reps", "Less kg", "More kg", "Less", "More")]
     log("stepper buttons:", fs)
     less = [b for w, b in fs if "Less" in w]
@@ -166,7 +170,7 @@ def e3():
         time.sleep(0.6); shot("kg-to-zero"); log("kg down to the bottom:", big())
         for _ in range(14): click((less[0][0] + less[0][2]) // 2, (less[0][1] + less[0][3]) // 2)
         time.sleep(0.6); shot("reps-to-one"); log("reps down to the bottom:", big())
-    tap("Log without timing", scroll=True); time.sleep(0.8)
+    may_tap("Log set", wait=1) or may_tap("Log without timing", scroll=True, wait=2) or (top() or tap("Log without timing", scroll=True)); time.sleep(0.8)
     note("E3", None, f"after pressing minus 14 times on each: logged {prog()['logs'].get('gs')}")
     # Hold plus: does the number run up?
     may_tap("Skip rest", wait=2); time.sleep(0.6)
@@ -200,17 +204,16 @@ def e12():
     log("Monday:", prog()); home()
     set_date("2027-01-11 18:00:00"); stop(); launch(3); tab("Workout"); shot("next-monday"); dump("a week later")
     note("E12-week", not prog().get("sets"), f"a workout left half done a week ago: today's shows {[w for w in words() if 'sets' in w][:2]}, ticked {prog().get('sets')}")
-    top(); tap("Finish"); time.sleep(0.8); may_tap("Finish", wait=2) or may_tap("Only today", wait=2); time.sleep(1.2)
-    s = W()["sessions"][-1]; note("E12-180", s["minutes"] <= 60, f"finishing it then saves {s['minutes']} minutes for {s['sets']} sets, {data()['days']['2027-01-11']['act'][-1]['kcal']} kcal burned")
-    shot("done-week-later")
+    # What was done that Monday is kept as a workout of that Monday, of a length that makes sense.
+    s = W()["sessions"]; note("E12-180", len(s) == 1 and s[0]["day"] == MON and s[0]["minutes"] <= 60, f"what was done is saved by itself: {[(x['day'], x['minutes'], x['sets']) for x in s]}")
 
 
 def e14():
     write_data(fix.month(MON)); launch(3); tab("Workout"); up(); up(); up(); shot("recent-workouts"); dump("recent workouts")
     f = [b for t, c, b, n in items(PKG) if t in ("Workout A", "Workout B") and b[1] > 500]
-    if f: click((f[-1][0] + f[-1][2]) // 2, (f[-1][1] + f[-1][3]) // 2); time.sleep(1); shot("old-session"); dump("an old session"); note("E14-delete", see("Delete", exact=False), "an old workout's page offers: " + " | ".join(words())[-200:]); may_tap("Close", wait=2)
+    if f: click((f[-1][0] + f[-1][2]) // 2, (f[-1][1] + f[-1][3]) // 2); time.sleep(1); shot("old-session"); dump("an old session"); [up() for _ in range(6) if not see("Delete workout")]; note("E14-delete", see("Delete workout"), "an old workout's page ends with: " + " | ".join(words())[-200:]); back()
     # Replace the plan with another and look at the history again.
-    top(); tap("Plan your workouts"); time.sleep(1); tap("Ready-made plans", scroll=True); time.sleep(1.2); shot("programs"); dump("ready-made plans")
+    tab("Workout"); top(); tap("Plan your workouts"); time.sleep(1); tap("Ready-made plans", scroll=True); time.sleep(1.2); shot("programs"); dump("ready-made plans")
 
 
 def parts():

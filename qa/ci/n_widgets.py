@@ -20,7 +20,10 @@ def nexte():
     give(d, "next-start"); press("Done"); show("next-after-done"); s = ws(); p = prog()
     note("N60-rest", (p.get("sets") or {}).get("gs") == 1 and "Rest until" in s, f"Done: sets {p.get('sets')}, rest until {W().get('restEnd')}; it says {s[-220:]}")
     press("Done", twice=True); p = prog(); redraw(); show("next-done-twice"); note("N25-widget", (p.get("sets") or {}).get("gs") == 2, f"Done tapped twice quickly: {p.get('sets')}")
-    press("Done"); p = prog(); redraw(); show("next-held"); s = ws(); note("N61-hold", W().get("restEnd") is None and "Start" in s, f"after the exercise's last set: sets {p.get('sets')}, hold {p.get('hold')}, rest {W().get('restEnd')}, it says {s[-220:]}")
+    for _ in range(4):
+        if (prog().get("sets") or {}).get("gs", 0) >= 4: break
+        press("Done"); time.sleep(1.5)
+    p = prog(); redraw(); show("next-held"); s = ws(); note("N61-hold", W().get("restEnd") is None and "Start" in s, f"after the exercise's last set: sets {p.get('sets')}, hold {p.get('hold')}, rest {W().get('restEnd')}, it says {s[-220:]}")
     press("Start"); show("next-started"); log("after Start:", prog().get("hold")); press("Skip"); p = prog(); show("next-skip"); note("M2-skip", bool(p.get("skipped")), f"Skip: skipped {p.get('skipped')}, a rest {W().get('restEnd')}")
     d = fix.base(MON); give(d, "next-warmup"); press("Done"); show("next-warmup-2"); note("M2-warmup", len(prog().get("warm") or []) == 1, f"warm-up moves done: {prog().get('warm')}")
     d = fix.base(MON); a = d["workout"]["plans"][0]; a["warmup"] = False; a["finisher"] = None; a["lifts"] = a["lifts"][:1]; a["lifts"][0]["sets"] = 1; a["lifts"][0]["name"] = "Single-arm dumbbell overhead triceps extension with a pause"

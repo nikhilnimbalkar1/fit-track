@@ -4,6 +4,9 @@ import java.time.DayOfWeek
 import java.time.LocalDate
 import kotlin.math.roundToInt
 
+/** What was logged on some days: on how many of them, how many of those met the target, and the average protein and water. */
+data class Eaten(val days: Int = 0, val logged: Int = 0, val onTarget: Int = 0, val protein: Int = 0, val water: Double = 0.0)
+
 data class WeekReport(
     val start: String,
     val end: String,
@@ -31,6 +34,8 @@ data class WeekReport(
     val way: GoalWay = GoalWay.Lose,
     /** How many workouts the days that are over had room for: the plan's own days, or three a week. */
     val planned: Int = 0,
+    /** The days that are over, for the tips: one that's still going looks like too little of everything. */
+    val over: Eaten = Eaten(),
 ) {
     /** From the rounded start and end, so it matches the numbers shown. */
     val trendChange: Double? get() = if (trendStart != null && trendEnd != null) ((trendEnd * 10).roundToInt() - (trendStart * 10).roundToInt()) / 10.0 else null
@@ -63,6 +68,12 @@ fun weekReport(d: AppData, start: String, today: String = Day.today()): WeekRepo
     val planned = if (d.workout.scheduleOn) over.count { weekday(it) in d.workout.schedule } else over.size * 3 / 7
     val tr = trend(d.weights)
     val waterDays = days.filter { dayLog(d, it).water > 0 }
+    val fed = logged.filter { it in over }
+    val past = Eaten(
+        days = over.size, logged = fed.size, onTarget = fed.count { onTarget(totals(dayLog(d, it).food).kcal, target(d, it, pl), pl.way) },
+        protein = if (fed.isEmpty()) 0 else fed.map { totals(dayLog(d, it).food).p }.average().roundToInt(),
+        water = if (over.isEmpty()) 0.0 else over.sumOf { dayLog(d, it).water }.toDouble() / over.size,
+    )
     return WeekReport(
         start = start,
         end = end,
@@ -86,6 +97,7 @@ fun weekReport(d: AppData, start: String, today: String = Day.today()): WeekRepo
         activeMin = other.sumOf { it.min },
         way = pl.way,
         planned = planned,
+        over = past,
     )
 }
 

@@ -147,15 +147,20 @@ class WorkoutFlowsTest : Flows() {
     fun holdingPlusGoesOnAndLettingGoAddsNothing() {
         seed(sam.copy(workout = pushDay(), settings = quiet))
         show { WorkoutScreen(it, SnackbarHostState()) }
+        fun kg() = rule.onAllNodes(does("Type the kg")).fetchSemanticsNodes().single().config.toString()
+            .let { Regex("Text : '?\\[?(\\d+(\\.\\d+)?)").find(it)!!.groupValues[1].toDouble() }
         val plus = reach(rule.onNodeWithContentDescription("More kg"))
         plus.performTouchInput { down(center) }
         repeat(100) { rule.mainClock.advanceTimeByFrame() }
-        val held = rule.onAllNodes(does("Type the kg")).fetchSemanticsNodes().single().config.toString().let { Regex("Text : '?\\[?(\\d+(\\.\\d+)?)").find(it)?.groupValues?.get(1)?.toDouble() }
+        // Let go right after a step, so that no other is due while the finger lifts.
+        val was = kg()
+        var frames = 0
+        while (kg() == was && frames++ < 20) rule.mainClock.advanceTimeByFrame()
+        val held = kg()
         plus.performTouchInput { up() }
         settle()
-        assertTrue("held for a second and a half: $held kg", held!! >= 25)
-        val after = rule.onAllNodes(does("Type the kg")).fetchSemanticsNodes().single().config.toString().let { Regex("Text : '?\\[?(\\d+(\\.\\d+)?)").find(it)?.groupValues?.get(1)?.toDouble() }
-        assertEquals(held, after!!, 1e-9)
+        assertTrue("held for a second and a half: $held kg", held >= 25)
+        assertEquals(held, kg(), 1e-9)
         // A tap is one step.
         plus.performClick(); settle()
         assertTrue(seen(app.fittrack.data.kg1(held + 1)))
@@ -259,6 +264,25 @@ class WorkoutFlowsTest : Flows() {
         waitFor("back") { it.workout.sessions.size == 1 }
         assertEquals(before.t, saved().workout.sessions.single().t)
         assertEquals(50, dayLog(saved(), today).act.single().min)
+    }
+
+    @Test
+    fun aPlankIsCountedInSeconds() {
+        val plan = WorkoutPlan("A", "Core", listOf(Lift("mine", "Side plank", 1, "30 s"), Lift("mine2", "Dips", 1, "10")), warmup = false)
+        var d = sam.copy(workout = WorkoutState(programOn = false, plans = listOf(plan)), settings = quiet)
+        val from = System.currentTimeMillis() - 20 * 60_000
+        d = d.copy(workout = tick(d.workout, "A", today, SetLog(30, 0.0, 30), from))
+        d = d.copy(workout = tick(d.workout, "A", today, SetLog(12, 0.0), from + 60_000))
+        open(finishWorkout(d, "A", today, from + 120_000))
+        tap("Workout"); frames()
+        tap("Edit"); frames()
+        bringUp(hasText("Side plank"))
+        assertTrue(seen("30 s") && seen("12 reps"))
+        reach(rule.onAllNodes(does("Change this set")).onFirst()).performClick(); frames()
+        press("More seconds")
+        rule.onNodeWithText("Save").performClick(); frames()
+        waitFor("35 seconds, and that long") { it.workout.sessions.single().lifts[0].sets == listOf(SetLog(35, 0.0, 35)) }
+        assertTrue(seen("35 s"))
     }
 
     @Test

@@ -49,23 +49,26 @@ import app.fittrack.data.weekStart
 import kotlin.math.abs
 import kotlin.math.max
 
-/** Plain rules, no AI: up to two things to try next week. A week that has only just begun gets none. */
+/** Plain rules, no AI: up to two things to try next week, from the days that are over. There are none until three of them are. */
 fun nextWeekTips(r: WeekReport): List<String> {
+    val e = r.over
+    if (e.days < 3) return emptyList()
     val out = mutableListOf<String>()
-    if (r.daysLogged in 1..4) out += "You logged ${r.daysLogged} of 7 days. Logging every day, even roughly, is what makes the target work."
-    if (r.daysLogged > 0 && r.onTarget * 2 < r.daysLogged) out += when (r.way) {
+    // Four days of a whole week, or as few of a part of one.
+    if (e.logged > 0 && e.logged * 7 <= e.days * 4) out += "You logged ${e.logged} of ${e.days} days. Logging every day, even roughly, is what makes the target work."
+    if (e.logged > 0 && e.onTarget * 2 < e.logged) out += when (r.way) {
         GoalWay.Gain -> "Most days ended under the target. A shake or a handful of nuts between meals adds up."
         GoalWay.Hold -> "Most days were well off the target. Keep meals close to the same size each day."
         GoalWay.Lose -> "You went over on most days. Plan the evening meal first, so the day's last calories are already counted."
     }
-    if (r.daysLogged > 0 && r.avgProtein < r.proteinTarget * 0.85) out += "Protein averaged ${r.avgProtein} of ${r.proteinTarget} g. Add curd, paneer, eggs or a shake to two meals."
+    if (e.logged > 0 && e.protein < r.proteinTarget * 0.85) out += "Protein averaged ${e.protein} of ${r.proteinTarget} g. Add curd, paneer, eggs or a shake to two meals."
     if (r.workouts * 2 < r.planned) out += "${r.workouts} workout" + (if (r.workouts == 1) "" else "s") + " this week. Even a short session keeps the streak and the weights moving."
     r.trendChange?.let {
         if (it > 0.2 && r.way == GoalWay.Lose) out += "The trend went up ${kg1(it)} kg. A week like this happens; check the weekend days first."
         if (it < -0.2 && r.way == GoalWay.Gain) out += "The trend went down ${kg1(-it)} kg. Eat a little more, most of all on training days."
     }
-    if (r.waterGoal > 0 && r.waterAvg > 0 && r.waterAvg < r.waterGoal * 0.7) out += "Water averaged ${dec2(Math.round(r.waterAvg * 10) / 10.0)} glasses. Keep a bottle at your desk."
-    if (out.isEmpty() && r.daysLogged > 0) out += "A solid week. Keep the same routine and let the trend do its work."
+    if (r.waterGoal > 0 && e.water > 0 && e.water < r.waterGoal * 0.7) out += "Water averaged ${dec2(Math.round(e.water * 10) / 10.0)} glasses. Keep a bottle at your desk."
+    if (out.isEmpty() && e.logged > 0) out += "A solid week. Keep the same routine and let the trend do its work."
     return out.take(2)
 }
 

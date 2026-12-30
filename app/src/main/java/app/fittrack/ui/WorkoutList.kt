@@ -126,15 +126,8 @@ fun SetBadge(lift: Lift, k: Int, onClick: (() -> Unit)?) {
     ) { Text(setBadge(lift, k), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = t?.onSoft ?: c.onSurface) }
 }
 
-/** A logged or planned set in a few characters: "12 kg × 10", "10 reps" or "30 s". */
-private fun rowText(lift: Lift, k: Int, s: SetLog) = if (isTimed(repsAt(lift, k))) "${s.reps} s" else setText(s)
-
-/** The same, shorter still, for last time's set beside it. */
-private fun shortText(lift: Lift, k: Int, s: SetLog) = when {
-    isTimed(repsAt(lift, k)) -> "${s.reps} s"
-    s.kg > 0 -> "${kg1(s.kg)} × ${s.reps}"
-    else -> "${s.reps}"
-}
+/** A set in even fewer characters than [setText]: last time's, beside the one to do. */
+private fun shortText(lift: Lift, k: Int, s: SetLog) = (if (s.kg > 0) "${kg1(s.kg)} × " else "") + s.reps + if (isTimed(repsAt(lift, k))) " s" else ""
 
 /** Minus, value and plus in one pill, narrow enough for kg and reps to sit side by side. */
 @Composable
@@ -199,7 +192,7 @@ fun SetListCard(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         SetBadge(lift, k) { onType(k) }
-                        Fit(rowText(lift, k, s), MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), Modifier.weight(1f).padding(horizontal = 12.dp), if (on) c.onPrimaryContainer else c.onSurface)
+                        Fit(setText(s, isTimed(repsAt(lift, k))), MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), Modifier.weight(1f).padding(horizontal = 12.dp), if (on) c.onPrimaryContainer else c.onSurface)
                         if (!on) previousSet(w, lift, k)?.let { Text(shortText(lift, k, it), style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant, maxLines = 1, modifier = Modifier.padding(end = 12.dp)) }
                         Tick(on, setTitle(lift, k)) { if (on) { Sounds.click(); onUntick(k) } else onTick(k, planned) }
                     }

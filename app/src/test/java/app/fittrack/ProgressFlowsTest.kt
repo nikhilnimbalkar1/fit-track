@@ -183,6 +183,22 @@ class ProgressFlowsTest : Flows() {
     }
 
     @Test
+    fun aProfileThatIsntTouchedClosesWithoutAQuestion() {
+        // As an older version may have saved it: a space after the name, and more decimals than the page shows.
+        val p = sam.profile.copy(name = "Sam Rao ", heightCm = 170.55, goalKg = 72.25)
+        open(sam.copy(profile = p))
+        press("Open menu"); frames()
+        tap("Profile"); frames()
+        tap("Edit profile"); frames()
+        press("Back"); frames()
+        assertTrue(!seen("Save your changes?") && !seen("Height, cm"))
+        tap("Edit profile"); frames()
+        type("Age", "31")
+        rule.onNodeWithText("Save").performClick(); frames()
+        waitFor("only what was typed changes") { it.profile == p.copy(name = "Sam Rao", age = 31) }
+    }
+
+    @Test
     fun theReportGoesByWeeksAndCountsWalksApart() {
         val now = System.currentTimeMillis()
         val walk = Activity(1, "walk", "Walk", 30, "mod", 120, now - 3_600_000)

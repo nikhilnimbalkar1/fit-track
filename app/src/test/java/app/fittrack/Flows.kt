@@ -1,5 +1,7 @@
 package app.fittrack
 
+import org.junit.rules.ExternalResource
+import androidx.test.platform.app.InstrumentationRegistry
 import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.compose.material3.MaterialTheme
@@ -53,7 +55,16 @@ internal fun closeStore() {
 
 /** What the tests that tap through the app share: a phone with the real store underneath, and ways to tap, type and wait. */
 abstract class Flows {
-    @get:Rule
+    /** Touched with a finger, as on a phone: a mouse would give what it presses the focus, and the page would move for that. */
+    @get:Rule(order = 0)
+    val finger = object : ExternalResource() {
+        override fun before() = InstrumentationRegistry.getInstrumentation().setInTouchMode(true)
+    }
+
+    @get:Rule(order = 1)
+    val probe = Probe()
+
+    @get:Rule(order = 2)
     val rule = createAndroidComposeRule<ComponentActivity>()
 
     protected val today = Day.today()
@@ -83,6 +94,8 @@ abstract class Flows {
         rule.mainClock.autoAdvance = false
         rule.setContent {
             val d by Store.data.collectAsState()
+            val mode = androidx.compose.ui.platform.LocalInputModeManager.current
+            androidx.compose.runtime.SideEffect { probe.say("input mode ${mode.inputMode}, view in touch mode ${runCatching { (rule.activity as android.app.Activity).window.decorView.isInTouchMode }.getOrNull()}") }
             FitTheme(Settings()) { Surface(color = MaterialTheme.colorScheme.surface) { d?.let { screen(it) } } }
         }
         settle()

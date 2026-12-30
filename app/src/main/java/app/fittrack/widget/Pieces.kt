@@ -65,6 +65,10 @@ private fun paint(context: Context, size: Int, bold: Boolean) = Paint().apply {
 internal fun wordWidth(context: Context, text: String, size: Int = 15): Dp =
     (paint(context, size, bold = true).measureText(text) * 1.08f / context.resources.displayMetrics.density).dp
 
+/** The height of one line of type on a widget, in the phone's own font. */
+internal fun lineHeight(context: Context, size: Int): Dp =
+    paint(context, size, bold = false).fontMetrics.let { (it.bottom - it.top) / context.resources.displayMetrics.density + 1f }.dp
+
 /** [text] cut to [room], ending in "…" if it's too long, as a widget can't do that itself on every phone. */
 internal fun cut(context: Context, text: String, size: Int, room: Dp): String {
     if (wordWidth(context, text, size) <= room) return text

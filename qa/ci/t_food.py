@@ -145,7 +145,7 @@ def d13():
     n = len(day_food())
     f = day_food()[0][0]
     tap(f, scroll=True); time.sleep(0.8); shot("food-details"); dump("details of a logged food")
-    note("D13-edit", see("Edit", exact=False), "a logged food's page offers: " + " | ".join(words())[:300])
+    note("D13-edit", see("Save") and see("More of it"), "a logged food's page offers: " + " | ".join(words())[:300])
     tap("Log again", exact=False); time.sleep(1); note("D13-again", len(day_food()) == n + 1, f"Log again: {len(day_food())} entries, the new one {day_food()[-1]}")
     tap("Undo", wait=3); time.sleep(1); note("D13-undo", len(day_food()) == n, f"Undo: {len(day_food())} entries")
     tap(f, scroll=True); time.sleep(0.6); tap("Delete", exact=False); time.sleep(1); shot("deleted")
@@ -181,7 +181,7 @@ def d15():
     d = fix.base(T)
     d["regulars"] = [{"id": i, "name": n, "kcal": k} for i, (n, k) in enumerate([("A very long name of a favourite food that never seems to end at all", 1234), ("Tea", 5), ("X", 99999), ("Idli", 58), ("Dosa", 170), ("Vada", 97)])]
     write_data(d); launch(2.5); tab("Food"); shot("favourites-long"); dump("long favourites")
-    up(500); shot("favourites-long-2"); y = find("Tea")[0][1] + 20
+    up(500); shot("favourites-long-2"); y = find("A very long name", exact=False)[0][1] + 20
     for _ in range(4):
         if see("X", exact=True): break
         swipe_left(y, 500)

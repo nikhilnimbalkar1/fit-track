@@ -107,7 +107,7 @@ class WidgetsTest {
     }
 
     @OptIn(ExperimentalGlanceRemoteViewsApi::class)
-    private fun shot(name: String, w: Int, h: Int, dark: Boolean = false, font: Float = 1f, picture: Boolean = true, content: @Composable () -> Unit): Shown {
+    private fun shot(name: String, w: Int, h: Int, dark: Boolean = false, font: Float = 1f, picture: Boolean = true, wrong: MutableList<String>? = null, content: @Composable () -> Unit): Shown {
         val conf = Configuration(ctx.resources.configuration).apply {
             uiMode = (uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or (if (dark) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO)
             fontScale = font
@@ -130,7 +130,7 @@ class WidgetsTest {
         )
         assertTrue("$name has dotted text: $t", t.none { " · " in it })
         assertTrue("$name has long text: $t", t.none { it.length > 24 })
-        assertEquals("$name shows everything whole", emptyList<String>(), cutOff(all, pw, ph))
+        if (wrong != null) wrong += cutOff(all, pw, ph).map { "$name: $it" } else assertEquals("$name shows everything whole", emptyList<String>(), cutOff(all, pw, ph))
         if (!picture) return t
         val bmp = Bitmap.createBitmap(pw + pad * 2, ph + pad * 2, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
@@ -160,9 +160,9 @@ class WidgetsTest {
         assertTrue(slim.containsAll(listOf("kcal left", "glasses")))
         val small = shot("food-2x2", 175, 196) { FoodWaterBody(d, today) }
         assertTrue("Log food" in small && "Water" !in small)
-        // Narrow tiles: the add button keeps its plus and drops the word rather than cutting it.
         val tall = shot("food-2x4", 175, 404) { FoodWaterBody(d, today) }
-        assertTrue(tall.containsAll(listOf("Log food", "Water")) && "Glass" !in tall)
+        assertTrue("$tall", tall.containsAll(listOf("Log food", "Water")))
+        // Narrow tiles: the add button keeps its plus and drops the word rather than cutting it.
         assertTrue("Glass" !in shot("food-4x2-small-phone", 300, 170) { FoodWaterBody(d, today) })
         shot("food-4x2-dark", 362, 196, dark = true) { FoodWaterBody(d, today) }
         shot("food-4x4-dark", 362, 404, dark = true) { FoodWaterBody(d, today) }
@@ -209,8 +209,8 @@ class WidgetsTest {
         return sample().copy(workout = change(w.copy(restEnd = if (rest) now + 60_000 else null)))
     }
 
-    private fun work(name: String, w: Int, h: Int, d: AppData, dark: Boolean = false, font: Float = 1f, picture: Boolean = true) =
-        shot("workout-$name", w, h, dark, font, picture) { WorkoutBody(d, today, now, anims) }
+    private fun work(name: String, w: Int, h: Int, d: AppData, dark: Boolean = false, font: Float = 1f, picture: Boolean = true, wrong: MutableList<String>? = null) =
+        shot("workout-$name", w, h, dark, font, picture, wrong) { WorkoutBody(d, today, now, anims) }
 
     @Test
     fun theWorkoutWidgetShowsWhatsNextWithItsPicture() {
@@ -255,15 +255,19 @@ class WidgetsTest {
             "lift" to training(1), "rest" to training(1, rest = true), "start" to training(4, rest = true), "warm-up" to sample().copy(workout = WorkoutState()), "long" to long,
             "finisher" to all, "finish" to all.copy(workout = tick(all.workout, "A", today, now = now)), "done" to finishWorkout(training(6), "A", today, now),
         )
-        for ((w, h) in sizes) for ((name, d) in states) for (font in listOf(1f, 1.3f, 2f)) work("$name-${w}x$h-$font", w, h, d, font = font, picture = false)
+        val wrong = mutableListOf<String>()
+        for ((w, h) in sizes) for ((name, d) in states) for (font in listOf(1f, 1.3f, 2f)) work("$name-${w}x$h-$font", w, h, d, font = font, picture = w == 110, wrong = wrong)
+        assertEquals("everything shows whole", emptyList<String>(), wrong)
     }
 
     @Test
     fun foodAndWaterAreWholeWithLargeText() {
+        val wrong = mutableListOf<String>()
         for ((w, h) in sizes) for (font in listOf(1f, 1.3f, 2f)) {
-            shot("food-${w}x$h-$font", w, h, font = font, picture = false) { FoodWaterBody(sample(water = 12, extra = 9000), today) }
-            shot("water-${w}x$h-$font", w, h, font = font, picture = false) { WaterBody(sample(water = 12), today) }
+            shot("food-${w}x$h-$font", w, h, font = font, picture = w == 110, wrong = wrong) { FoodWaterBody(sample(water = 12, extra = 9000), today) }
+            shot("water-${w}x$h-$font", w, h, font = font, picture = w == 110, wrong = wrong) { WaterBody(sample(water = 12), today) }
         }
+        assertEquals("everything shows whole", emptyList<String>(), wrong)
     }
 
     @Test

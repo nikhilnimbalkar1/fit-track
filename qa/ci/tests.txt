@@ -1,30 +1,13 @@
 # Tests for the unit job: 'test Class' or 'test Class.method', and 'picture name*' for renders to print.
-test AssetsTest
-test CrashesTest
-test FlowsTest
-test FoodFlowsTest
-test FoodTest
+# This run: only the tests that failed in the last one, and those that changed since.
 test GateTest
-test GeminiTest
 test GoalsTest
 test HistoryTest
-test LogicTest
-test MigrationTest
-test MuscleTest
-test NudgeTest
-test PlanTest
-test ProgressFlowsTest
-test RandomTest
-test RemindersTest
-test ReportTest
-test ScreensTest
-test SetsTest
-test SettingsFlowsTest
-test SetupTest
-test StoreTest
-test UndoTest
 test WidgetsTest
-test WorkoutCardTest
+test FoodFlowsTest.undoingAFoodKeepsTheWaterLoggedSince
+test ProgressFlowsTest
+test SettingsFlowsTest.aWeightTypedInTheSetupIsTodaysAndTheWorkoutsStay
+test SettingsFlowsTest.trainingWithBodyweightGivesABodyweightPlan
+test SettingsFlowsTest.aPageReadToItsEndStaysOpenWhenThePhoneIsTurned
 test WorkoutFlowsTest
-test WorkoutLogTest
 picture widget-*

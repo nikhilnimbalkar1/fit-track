@@ -1,5 +1,7 @@
 package app.fittrack.ui
 
+import app.fittrack.data.with
+import app.fittrack.data.inSeconds
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -104,7 +106,7 @@ fun SessionScreen(d: AppData, snack: SnackbarHostState, t: Long) = Domain(Tab.Wo
         if (message != null) snack.undoable(ctx, message, x, long = true)
     }
     fun sets(message: String? = null, i: Int, f: (List<SetLog>) -> List<SetLog>) =
-        change(message) { x -> x.copy(lifts = x.lifts.mapIndexed { n, l -> if (n == i) l.copy(sets = f(l.sets)) else l }) }
+        change(message) { x -> x.copy(lifts = x.lifts.mapIndexed { n, l -> if (n == i) l.with(f(l.sets)) else l }) }
 
     val c = MaterialTheme.colorScheme
     ScreenScaffold(name, onBack = nav.pop, edgeToEdgeBottom = true) {
@@ -151,7 +153,7 @@ fun SessionScreen(d: AppData, snack: SnackbarHostState, t: Long) = Domain(Tab.Wo
     editing?.let { (i, k) ->
         val log = s.lifts.getOrNull(i)?.sets?.getOrNull(k) ?: return@let
         SetDialog(
-            s.lifts[i].name, log, w.step, onDismiss = { editing = null },
+            s.lifts[i].name, log, w.step, timed = s.lifts[i].inSeconds, onDismiss = { editing = null },
             onSave = { x -> editing = null; sets(i = i) { all -> all.mapIndexed { n, o -> if (n == k) x else o } } },
             // The time a set took belongs to the set as it was.
             onUntick = null,
@@ -176,7 +178,7 @@ private fun LoggedLift(l: LiftLog, onSet: (Int) -> Unit, onRemove: (Int) -> Unit
                     Box(Modifier.size(36.dp).clip(CircleShape).background(c.surfaceContainerHighest), contentAlignment = Alignment.Center) {
                         Text(badge, style = MaterialTheme.typography.titleSmall, textAlign = TextAlign.Center)
                     }
-                    Text(setText(s), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f).padding(start = 12.dp))
+                    Text(setText(s, l.inSeconds), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f).padding(start = 12.dp))
                     IconButton(onClick = { onRemove(k) }) { Icon(Icons.Filled.Close, contentDescription = "Remove set ${k + 1} of ${l.name}", tint = c.onSurfaceVariant) }
                 }
             }

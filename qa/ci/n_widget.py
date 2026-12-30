@@ -21,7 +21,7 @@ def on_page():
     for n in tree().iter("node"):
         label = n.get("content-desc")
         if label in NAMES and len(list(n.iter("node"))) > 1:
-            out[label] = [x.get("text") or x.get("content-desc") for x in n.iter("node") if x is not n and (x.get("text") or x.get("content-desc"))]
+            out[label] = [(x.get("text") or x.get("content-desc")).strip() for x in n.iter("node") if x is not n and (x.get("text") or x.get("content-desc"))]
     return out
 
 
@@ -39,12 +39,14 @@ def hosts(name=None):
     return out
 
 
-def check(id, what, name=None, wait=8):
+def check(id, what, name=None, wait=8, old=False):
     time.sleep(wait)
     got = hosts(name or id)
     for label, ts in got.items(): log(f"   {label}: {' | '.join(ts)}")
     wrong = {label: kind(ts) for label, ts in got.items() if kind(ts) != label}
-    note(id, not wrong and len(got) == len(placed()), f"{what}: {len(got)} of {len(placed())} widgets seen, {'each its own kind' if not wrong else f'WRONG {wrong}'}")
+    # What 2.6 itself does is only written down.
+    good = None if old else not wrong and len(got) == len(placed()) == len(NAMES)
+    note(id, good, f"{what}: {len(got)} of {len(placed())} widgets seen, {'each its own kind' if not wrong else f'WRONG {wrong}'}")
     return got
 
 
@@ -79,14 +81,14 @@ def main(first="2.6"):
             except RuntimeError as e:
                 log("couldn't place", w, str(e)[:300]); shot("couldnt-place-" + w.replace(" ", "-")); home()
     log("placed:", placed())
-    check("W1-placed", f"just placed in {first}")
+    check("W1-placed", f"just placed in {first}", old=first != "new")
     if first != "new":
-        add_water(); check("W2-old-water", f"a glass of water in {first} (the fault this version fixes)")
+        add_water(); check("W2-old-water", f"a glass of water in {first} (the fault this version fixes)", old=True)
         install("new"); check("W2-update", "right after the update, FitTrack not opened", wait=15)
     add_water(); g = check("W2-water", "a glass of water in the app")
     log_food(); g = check("W2-food", "a food logged in the app")
     home(); w0 = data()["days"][MON]["water"]; press("Add a glass of water"); g = check("W2-plus", "the widget's own +"); w1 = data()["days"][MON]["water"]
-    note("W2-plus-count", w1 == w0 + 1, f"water {w0} to {w1}")
+    if any("Water" in p or "Food" in p for _, p in placed()): note("W2-plus-count", w1 == w0 + 1, f"water {w0} to {w1}")
     home(); press("Done"); g = check("W2-done", "Done on the workout widget"); log("warm-up", (data()["workout"]["progress"].get("A") or {}).get("warm"))
     # The half-hour update, sent by hand to each widget.
     for wid, prov in placed(): sh(f"am broadcast -a android.appwidget.action.APPWIDGET_UPDATE -n {PKG}/.widget.{prov} --eia appWidgetIds {wid}"); time.sleep(2)
@@ -101,5 +103,9 @@ def main(first="2.6"):
         if sh("getprop sys.boot_completed").strip() == "1": break
         time.sleep(2)
     time.sleep(25); adb("root"); time.sleep(3); adb("wait-for-device"); sh("input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard"); settle(60); connect(); calm()
-    check("W4-restart", "after restarting the phone", wait=10)
+    for _ in range(8):
+        # The home screen itself takes a while to draw everything.
+        if len(hosts()) == len(placed()): break
+        time.sleep(8)
+    check("W4-restart", "after restarting the phone", wait=5)
     add_water(); check("W4-restart-water", "a glass of water after the restart")

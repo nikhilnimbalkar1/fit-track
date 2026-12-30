@@ -60,9 +60,9 @@ def j3():
     if not data()["workout"]["programOn"]: top(); flip("12-week program")
     may_tap("Start again at week 1", wait=1); time.sleep(0.8); note("J3-week1", data()["workout"]["programStart"] == T, f"Start again: {data()['workout']['programStart']}, Undo offered: {snack()}"); back()
     settings("Food and water") if not see("Food and water") else tap("Food and water"); time.sleep(0.8); shot("food-and-water"); dump("Food and water")
-    for _ in range(9): may_tap("Less water goal", wait=0.8, quiet=True)
+    for _ in range(9): may_tap("Less glasses", wait=0.8, quiet=True)
     a = S()["waterGoal"]
-    for _ in range(3): may_tap("More water goal", wait=0.8, quiet=True)
+    for _ in range(3): may_tap("More glasses", wait=0.8, quiet=True)
     note("J3-water", a == 1, f"water goal down 9 times: {a}, then up 3: {S()['waterGoal']}"); may_tap("500 ml", wait=1); time.sleep(0.4); log("glass", S().get("glassMl"))
     up(500); fs = texts(); log("dish widths", fs)
     for v in ("5", "99", "27", ""):
@@ -145,7 +145,7 @@ def j7():
 
 
 def j8():
-    sh(f"am crash {PKG}"); time.sleep(2); adb("logcat", "-b", "crash", "-c"); launch(3); settings("About"); shot("about"); dump("About"); note("J8-version", see("2.6"), f"About in version 2.6 says {[w for w in words() if 'ersion' in w]}")
+    sh(f"am crash {PKG}"); time.sleep(2); adb("logcat", "-b", "crash", "-c"); launch(3); settings("About"); shot("about"); dump("About"); note("J8-version", see(version_name()), f"About in version {version_name()} says {[w for w in words() if 'ersion' in w]}")
     tap("App exits", scroll=True); time.sleep(1); shot("exits"); dump("App exits after a crash"); tap("Copy details", scroll=True); time.sleep(0.6); shot("copied")
 
 

@@ -24,6 +24,10 @@ def f1():
     plan(); shot("plan"); dump("Plan")
     tap("Every day"); time.sleep(0.8); shot("every-day"); dump("Every day"); note("F1-every", W()["scheduleOn"] is False, f"Every day: scheduleOn {W()['scheduleOn']}")
     tap("Set days"); time.sleep(0.6)
+    # Workouts take turns: a tap on a day makes it a training day or a rest day.
+    tap("Monday, Workout A"); time.sleep(0.8); shot("turns-no-monday"); note("F1-turns", "1" not in W()["schedule"] and len(W()["schedule"]) == 2 and see("Monday, rest"), f"Monday taken off while workouts take turns: {W()['schedule']}")
+    tap("Monday, rest"); time.sleep(0.8); note("F1-turns-back", len(W()["schedule"]) == 3 and see("Monday, Workout A"), f"and put back: {W()['schedule']}")
+    flip("Workouts take turns"); note("F1-turns-off", W().get("turns") is False, f"Workouts take turns off: {W().get('turns')}, days {W()['schedule']}")
     tap("Monday, Workout A"); time.sleep(0.8); shot("day-sheet"); dump("Monday's sheet")
     b = [b for t, c, b, n in items(PKG) if t == "Workout B"][-1]; click((b[0] + b[2]) // 2, (b[1] + b[3]) // 2); time.sleep(1)
     note("F1-day", W()["schedule"].get("1") == "B", f"Monday given to B: {W()['schedule']}")
@@ -63,7 +67,7 @@ def f2z():
     write_data(d); launch(3); menu("Plan"); tap("New workout", scroll=True); time.sleep(0.8)
     may_tap("Create empty"); time.sleep(2); shot("workout-27"); bad = crashes("making the 27th workout")
     note("F2-27", not bad, f"the 27th workout: {'the app closes' if bad else 'made'}; running: {running()}, in front: {front_app()}")
-    launch(3); menu("Exercise library"); time.sleep(1); fill(0, "curl"); time.sleep(1.2); keyboard_away(); tap("Dumbbell curl", exact=False) if see("Dumbbell curl") else click(540, 1000); time.sleep(1.2)
+    launch(3, fresh=True); menu("Exercise library"); time.sleep(1); fill(0, "curl"); time.sleep(1.2); keyboard_away(); tap("Dumbbell curl", exact=False) if see("Dumbbell curl") else click(540, 1000); time.sleep(1.2)
     may_tap("Add to a workout"); time.sleep(2); bad = crashes("adding an exercise with 26 workouts"); shot("add-with-26")
     note("F2-26-add", not bad, f"with 26 workouts, 'Add to a workout' in the library: {'the app closes' if bad else 'works'}")
 
@@ -156,9 +160,11 @@ def add(reps, kg="", sets_less=0):
 def f5():
     for r, k in (("", ""), ("abc", "12,5"), ("0", "99999"), ("99999999999", ""), ("12–8", "0"), ("8-12", "2.25"), ("30 sec", "")):
         write_data(fix.base(MON)); launch(2.5); add(r, k); bad = crashes(f"reps {r!r}")
-        l = P()["lifts"][-1]; tab("Workout"); time.sleep(0.8); bad = bad or crashes(f"Workout with reps {r!r}")
-        note("F5", not bad, f"added with reps {r!r}, kg {k!r}: saved as reps {l['reps']!r}, kg {W()['kg'].get(l['id'], l['kg'])}, {l['sets']} sets{'; the app closed' if bad else ''}")
-        if r == "abc": d = W(); tap("List", wait=2); up(); up(); shot("reps-abc"); dump("list with reps abc")
+        no = see("Like 10 or 8–12"); l = P()["lifts"][-1]
+        if no: back()  # the box stays open with a hint
+        tab("Workout"); time.sleep(0.8); bad = bad or crashes(f"Workout with reps {r!r}")
+        note("F5", not bad and no == (r in ("", "abc", "0", "99999999999", "12–8")), f"reps {r!r}, kg {k!r}: " + ("refused, with a hint" if no else f"saved as reps {l['reps']!r}, kg {W()['kg'].get(l['id'], l['kg'])}, {l['sets']} sets") + ("; the app closed" if bad else ""))
+        if r == "8-12": d = W(); tap("List", wait=2); up(); up(); shot("reps-abc"); dump("list with reps abc")
 
 
 def f5x():

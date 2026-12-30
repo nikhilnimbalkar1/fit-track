@@ -147,8 +147,11 @@ internal fun clock(ms: Long): String {
     return String.format(Locale.US, "%d:%02d", s / 60, s % 60)
 }
 
-/** "12 × 10" — kg × reps; bodyweight sets show reps only. */
-fun setText(s: SetLog) = if (s.kg > 0) "${kg1(s.kg)} kg × ${s.reps}" else "${s.reps} reps"
+/** "12 kg × 10", "10 reps", or for a move done for time "30 s". */
+fun setText(s: SetLog, timed: Boolean = false): String {
+    val n = if (timed) "${s.reps} s" else "${s.reps}"
+    return if (s.kg > 0) "${kg1(s.kg)} kg × $n" else if (timed) n else if (s.reps == 1) "1 rep" else "$n reps"
+}
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -460,7 +463,7 @@ private fun WorkoutScreenIn(d: AppData, snack: SnackbarHostState, request: Strin
                         onClick = { if (p.fin) changeW { setFinisherDone(it, letter, false, today) } else doNow(letter, "fin") },
                         onAction = { doNow(letter, "fin") },
                         actionLabel = "Do the finisher now",
-                        weight = if (p.rounds > 0) "${p.rounds} rounds" else null,
+                        weight = if (p.rounds > 0) "${p.rounds} " + (if (p.rounds == 1) "round" else "rounds") else null,
                     )
                 }
             }
@@ -551,7 +554,7 @@ private fun WorkoutScreenIn(d: AppData, snack: SnackbarHostState, request: Strin
         val l = letter ?: return@let
         val log = logOf(progressOf(w, l), lift.id, k) ?: defaultSet(w, l, lift, k)
         SetDialog(
-            title = setTitle(lift, k), start = log, step = w.step,
+            title = setTitle(lift, k), start = log, step = w.step, timed = isTimed(repsAt(lift, k)),
             onDismiss = { editing = null },
             onSave = { s -> editing = null; changeW { editSet(it, l, lift, k, s, today) } },
             onUntick = { editing = null; changeW { untickSet(it, l, lift, k, today) } },
@@ -769,7 +772,7 @@ private fun UpNext(
                             Text(setBadge(lift, setNo), style = MaterialTheme.typography.displayLarge.copy(fontSize = 64.sp, lineHeight = 66.sp, fontWeight = FontWeight.Bold), color = on)
                             if (plainSet) Text("of ${rowsOf(lift).count { it.type == SetType.Normal }}", style = MaterialTheme.typography.titleMedium, color = on)
                             lastSet(w, letter, lift, setNo)?.let { s ->
-                                Fit("Last " + if (timedMove) "${s.reps} s" else setText(s), MaterialTheme.typography.bodyMedium, Modifier.padding(top = 6.dp), on)
+                                Fit("Last " + setText(s, timedMove), MaterialTheme.typography.bodyMedium, Modifier.padding(top = 6.dp), on)
                             }
                         }
                     }
@@ -958,16 +961,18 @@ fun dayBadge(w: WorkoutState, day: String, today: String): String? = when {
 }
 
 @Composable
-fun SetDialog(title: String, start: SetLog, step: Double, onDismiss: () -> Unit, onSave: (SetLog) -> Unit, onUntick: (() -> Unit)?) {
+fun SetDialog(title: String, start: SetLog, step: Double, onDismiss: () -> Unit, onSave: (SetLog) -> Unit, onUntick: (() -> Unit)?, timed: Boolean = false) {
     var s by rememberSaveable(stateSaver = jsonSaver<SetLog>()) { mutableStateOf(start) }
+    val what = if (timed) "Seconds" else "Reps"
+    val by = if (timed) 5 else 1
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Reps", modifier = Modifier.weight(1f))
-                    Stepper("${s.reps}", { s = s.copy(reps = (s.reps - 1).coerceAtLeast(1)) }, { s = s.copy(reps = (s.reps + 1).coerceAtMost(600)) }, "reps", minusEnabled = s.reps > 1, typed = Typed(Ranges.SECONDS, whole = true) { s = s.copy(reps = it.toInt()) })
+                    Text(what, modifier = Modifier.weight(1f))
+                    Stepper("${s.reps}", { s = s.copy(reps = (s.reps - by).coerceAtLeast(1)) }, { s = s.copy(reps = (s.reps + by).coerceAtMost(600)) }, what.lowercase(), minusEnabled = s.reps > 1, typed = Typed(Ranges.SECONDS, whole = true) { s = s.copy(reps = it.toInt()) })
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("kg", modifier = Modifier.weight(1f))
@@ -976,7 +981,8 @@ fun SetDialog(title: String, start: SetLog, step: Double, onDismiss: () -> Unit,
                 if (onUntick != null) TextButton(onClick = onUntick) { Text("Untick this set") }
             }
         },
-        confirmButton = { TextButton(onClick = { onSave(s) }) { Text("Save") } },
+        // A timed set lasted as long as it now says.
+        confirmButton = { TextButton(onClick = { onSave(if (timed && s.sec != null) s.copy(sec = s.reps) else s) }) { Text("Save") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }

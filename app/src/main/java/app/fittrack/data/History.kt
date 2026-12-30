@@ -76,7 +76,7 @@ fun reopenSession(d: AppData, t: Long, today: String, now: Long = System.current
     val lifts = s.lifts.filter { l -> base.none { it.id == l.id } }.fold(base) { ls, l ->
         val stoodIn = ls.firstOrNull { b -> baseIdOf(b.id) == baseIdOf(l.id) && s.lifts.none { it.id == b.id } }
         if (stoodIn != null) ls.map { if (it.id == stoodIn.id) it.copy(id = l.id, name = l.name, kg = l.sets.first().kg, ex = null, anim = null, tip = "") else it }
-        else ls + Lift(l.id, l.name, l.sets.size, "${l.sets.first().reps}", l.sets.first().kg, rest = 60, custom = true)
+        else ls + Lift(l.id, l.name, l.sets.size, "${l.sets.first().reps}" + if (l.inSeconds) " s" else "", l.sets.first().kg, rest = 60, custom = true)
     }
     val w = m.copy(plans = m.plans!!.map { if (it.id == s.letter) it.copy(lifts = lifts) else it })
     val planned = liftsOf(w.copy(progress = w.progress - s.letter), s.letter, today).associateBy { it.id }

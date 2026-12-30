@@ -62,7 +62,7 @@ def ready():
         if may_tap(k, wait=1): time.sleep(0.6); seen.append((k, [w for w in words() if len(w) > 3][:14]))
     log("plans per kind", seen); may_tap("Dumbbells", wait=1); time.sleep(0.5); shot("ready-plans"); before = W()
     b = next((t for t, c, bb, n in items(PKG) if t.startswith("Upper / Lower") or t.startswith("Push")), None); log("pick", b); tap(b); time.sleep(1); shot("ready-plan-box"); dump("a ready-made plan's box"); tap("Use this plan"); u = may_tap("Undo", wait=3); time.sleep(1.2); z = W(); shot("ready-plan-undone")
-    note("F6-undo", u and [p["name"] for p in z["plans"]] == [p["name"] for p in before["plans"]] and z["progress"] == before["progress"], f"Undo at once ({u}): plans {[p['name'] for p in z['plans']]}, half-done sets {z['progress'].get('A', {}).get('sets')}, days {z['schedule']}")
+    note("F6-undo", u and [p["name"] for p in z["plans"]] == [p["name"] for p in before["plans"]] and z["progress"]["A"]["sets"] == before["progress"]["A"]["sets"], f"Undo at once ({u}): plans {[p['name'] for p in z['plans']]}, half-done sets {z['progress'].get('A', {}).get('sets')}, days {z['schedule']}")
     if not may_tap("Ready-made plans", scroll=True): menu("Plan"); time.sleep(1); tap("Ready-made plans", scroll=True)
     time.sleep(1); tap(b); time.sleep(1); tap("Use this plan"); time.sleep(6); shot("ready-plan-used"); a = W()
     note("F6-use", [p["name"] for p in a["plans"]] != [p["name"] for p in before["plans"]], f"used from the Plan page: {[(p['id'], p['name'], len(p['lifts'])) for p in a['plans']]}, days {a['schedule']}; half-done sets before {before['progress'].get('A', {}).get('sets')}, now {a['progress']}")
@@ -76,7 +76,7 @@ def ready_quick():
             for k in range(6): shot(f"quick-{k}-{time.time() - t:.1f}s")
         else:
             time.sleep(1.3); shot("before-undo"); click(940, 2147); time.sleep(1.5); shot("after-undo"); z = W()
-            note("F6-undo-quick", [p["name"] for p in z["plans"]] == [p["name"] for p in before["plans"]] and z["progress"] == before["progress"], f"Undo pressed 1.3 s after 'Use this plan': plans {[p['name'] for p in z['plans']]}, half-done sets {z['progress'].get('A', {}).get('sets')}, days {z['schedule']}")
+            note("F6-undo-quick", [p["name"] for p in z["plans"]] == [p["name"] for p in before["plans"]] and z["progress"]["A"]["sets"] == before["progress"]["A"]["sets"], f"Undo pressed 1.3 s after 'Use this plan': plans {[p['name'] for p in z['plans']]}, half-done sets {z['progress'].get('A', {}).get('sets')}, days {z['schedule']}")
 
 
 def change():

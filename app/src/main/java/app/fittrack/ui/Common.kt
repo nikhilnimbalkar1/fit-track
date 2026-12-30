@@ -231,6 +231,17 @@ private fun TypeDialog(what: String, start: String, typed: Typed, onDismiss: () 
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
 }
 
+/** Asked when a page is left with changes that aren't saved yet. */
+@Composable
+fun SaveChanges(onSave: () -> Unit, onDiscard: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Save your changes?") },
+        confirmButton = { TextButton(onClick = { onDismiss(); onSave() }) { Text("Save") } },
+        dismissButton = { TextButton(onClick = { onDismiss(); onDiscard() }) { Text("Discard") } },
+    )
+}
+
 /** A full-width, tall pill: the one main action of a card or page. */
 @Composable
 fun BigButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, icon: ImageVector? = null, enabled: Boolean = true, tonal: Boolean = false, height: Dp = 64.dp) {

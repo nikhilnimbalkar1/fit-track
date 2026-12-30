@@ -1,5 +1,20 @@
 package app.fittrack
 
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.Modifier
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.Box
+import android.content.res.Configuration
+import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -53,6 +68,31 @@ class SettingsFlowsTest : Flows() {
     }
 
     private fun next() { rule.onNodeWithText("Next").performClick(); frames() }
+
+    /** A large title slides further than a low screen's title is high, so what had slid away may not be kept for the other way round. */
+    @Test
+    fun aPageReadToItsEndStaysOpenWhenThePhoneIsTurned() {
+        seed(sam)
+        var side by mutableStateOf(false)
+        val launch = MutableStateFlow<String?>(null)
+        show {
+            val w = if (side) 780 else 384
+            val h = if (side) 384 else 780
+            val conf = Configuration(LocalConfiguration.current).apply { screenWidthDp = w; screenHeightDp = h }
+            CompositionLocalProvider(LocalConfiguration provides conf) { Box(Modifier.requiredSize(w.dp, h.dp)) { App(launch) } }
+        }
+        frames()
+        press("Open menu"); frames()
+        tap("Plan"); frames()
+        fun list() = rule.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange) and hasAnyDescendant(hasText("Your workouts")))
+        val below = list().fetchSemanticsNode().boundsInRoot.top
+        repeat(2) { list().performTouchInput { swipeUp(durationMillis = 200) }; frames() }
+        assertTrue("the title slid away", list().fetchSemanticsNode().boundsInRoot.top < below)
+        side = true; frames()
+        assertTrue(shown("Back"))
+        side = false; frames()
+        assertTrue(shown("Back") && seen("Your workouts"))
+    }
 
     @Test
     fun theSetupCanBeLeftWithEverythingAsItWas() {
@@ -185,6 +225,32 @@ class SettingsFlowsTest : Flows() {
         assertTrue(seen("Delete everything?"))
         rule.onNodeWithText("Cancel").performClick(); frames()
         assertEquals(d.weights, saved().weights)
+    }
+
+    @Test
+    fun aKeyThatIsntSavedYetIsAskedAbout() {
+        open(sam)
+        press("Open menu"); frames()
+        tap("Settings"); frames()
+        tap("AI assistant"); frames()
+        type("Gemini API key", "a made up key")
+        press("Back"); frames()
+        assertTrue(seen("Save your changes?"))
+        tap("Discard"); frames()
+        assertTrue(seen("Backup and restore"))
+        assertEquals("", saved().apiKey)
+
+        tap("AI assistant"); frames()
+        type("Gemini API key", "a made up key")
+        press("Back"); frames()
+        // The dialog's button lies over the page's.
+        rule.onAllNodesWithText("Save").onLast().performClick(); frames()
+        waitFor("the key") { it.apiKey == "a made up key" }
+        assertTrue(seen("Backup and restore"))
+
+        tap("AI assistant"); frames()
+        press("Back"); frames()
+        assertTrue("nothing to save", !seen("Save your changes?") && seen("Backup and restore"))
     }
 
     @Test

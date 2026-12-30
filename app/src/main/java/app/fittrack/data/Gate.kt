@@ -33,6 +33,9 @@ data class GateState(
 
 fun hasPass(s: GateState, app: String, now: Long): Boolean = now < s.allUntil || now < (s.passes[app] ?: 0)
 
+/** Where Android's own permission questions come from. */
+private val QUESTIONS = setOf("com.google.android.permissioncontroller", "com.android.permissioncontroller")
+
 /**
  * [app] came to the front at [now]. Returns the new state and whether to show the gate over it.
  * The gate only shows as an app is opened, so a pass that runs out doesn't interrupt an app already in use.
@@ -52,11 +55,13 @@ fun onFront(s: GateState, app: String, now: Long, needed: Boolean, apps: Set<Str
 /**
  * Goes through the apps that came to the front since the last look, oldest first. Returns the new state and the app
  * to show the gate over: only the one still in front, not one that was opened and left again in between.
+ * A permission question stands over the app that asks it, so that app is still the one in front.
  */
 fun onFronts(s: GateState, opened: List<String>, now: Long, needed: Boolean, apps: Set<String>, own: String = ""): Pair<GateState, String?> {
     var state = s
     var gate: String? = null
     for (app in opened) {
+        if (app in QUESTIONS) continue
         val (next, show) = onFront(state, app, now, needed, apps, own)
         state = next
         if (show) gate = app else if (app != gate) gate = null

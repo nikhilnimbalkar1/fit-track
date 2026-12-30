@@ -18,10 +18,15 @@ for f in sorted(glob.glob("app/build/test-results/testDebugUnitTest/*.xml")):
         where = [l for l in lines if "app.fittrack" in l][:8]
         print(f"  FAILED {c.get('name')}\n    " + "\n    ".join(why + where))
 print(f"TESTS {total - bad} of {total} passed")
+for f in sorted(glob.glob("app/build/probe/*.txt")):
+    print("PROBE", os.path.basename(f)[:-4])
+    print("\n".join("    " + l[:300] for l in open(f).read().splitlines()))
 
 n = 0
 for pattern in sys.argv[1:]:
     for f in sorted(glob.glob(f"app/build/shots/{pattern}")):
+        if not f.endswith(".png"):
+            continue
         from PIL import Image
         n += 1
         name = os.path.splitext(os.path.basename(f))[0]

@@ -61,11 +61,27 @@ def undo():
 
 
 def full():
-    """The phone's storage is full while logging."""
+    """The phone's storage is full while logging, and when FitTrack starts."""
     n0 = len(data()["days"]); f0 = foods(); free = int(sh("df /data | tail -1").split()[3])
-    sh(f"fallocate -l {max(0, free - 200) * 1024} /data/local/tmp/fill || dd if=/dev/zero of=/data/local/tmp/fill bs=1048576 count={free // 1024}", timeout=300); sh("dd if=/dev/zero of=/data/local/tmp/fill2 bs=4096"); log("free now", sh("df /data | tail -1").split()[3])
-    sheet("Rice 200 kcal"); tap("Log it", scroll=True); time.sleep(2); shot("full"); c = crashes("storage full"); said = [w for w in words() if "storage" in w or "save" in w.lower()]; tab("Today"); top(); time.sleep(0.6); shot("full-today"); t = see("Can't save"); note("N8", not c and (said or t), f"full while logging: crash {c}; says {said}; Today says 'Can't save' {t}: {' | '.join(words())[:200]}")
-    sh("rm -f /data/local/tmp/fill /data/local/tmp/fill2"); may_tap("Try again", wait=2); time.sleep(1.5); shot("full-again"); gone = not see("Can't save"); stop(); launch(3); note("N8-after", gone and foods()[-1:] == ["Rice"] and len(data()["days"]) >= n0, f"room made and Try again: message gone {gone}; after starting again {len(data()['days'])} days (before {n0}), foods {f0} -> {foods()}")
+    try:
+        sh(f"fallocate -l {max(0, free - 200) * 1024} /data/local/tmp/fill || dd if=/dev/zero of=/data/local/tmp/fill bs=1048576 count={free // 1024}", timeout=300); sh("dd if=/dev/zero of=/data/local/tmp/fill2 bs=4096"); log("free now", sh("df /data | tail -1").split()[3])
+        sheet("Rice 200 kcal"); tap("Log it", scroll=True); time.sleep(2); shot("full"); c = crashes("storage full"); said = [w for w in words() if "storage" in w or "save" in w.lower()]; tab("Today"); top(); time.sleep(0.6); shot("full-today"); t = see("Can't save")
+        note("N8", bool(not c and (said or t)), f"full while logging: crash {c}; says {said}; Today says 'Can't save' {t}: {' | '.join(words())[:200]}")
+        home(); time.sleep(8); note("N8-later", not crashes("a full phone, FitTrack left"), "left on the full phone: FitTrack still runs")
+        launch(2)
+    finally:
+        sh("rm -f /data/local/tmp/fill /data/local/tmp/fill2")
+    may_tap("Try again", wait=2); time.sleep(1.5); shot("full-again"); gone = not see("Can't save"); stop(); launch(3)
+    note("N8-after", gone and foods()[-1:] == ["Rice"] and len(data()["days"]) >= n0, f"room made and Try again: message gone {gone}; after starting again {len(data()['days'])} days (before {n0}), foods {f0} -> {foods()}")
+    # Started while the phone is full already, with nothing of FitTrack's in memory.
+    home(); time.sleep(1); stop(); n1 = len(data()["days"]); free = int(sh("df /data | tail -1").split()[3])
+    try:
+        sh(f"fallocate -l {max(0, free - 200) * 1024} /data/local/tmp/fill || dd if=/dev/zero of=/data/local/tmp/fill bs=1048576 count={free // 1024}", timeout=300); sh("dd if=/dev/zero of=/data/local/tmp/fill2 bs=4096"); log("free now", sh("df /data | tail -1").split()[3])
+        launch(4); time.sleep(6); shot("full-start"); c = crashes("started on a full phone"); a = " | ".join(words()); note("N8-start", bool(not c and see("Food", exact=True)), f"FitTrack started on a full phone: crash {c}; shows {a[:240]}")
+        tab("Food"); may_tap("More water", wait=2, scroll=True); time.sleep(2); c = crashes("water on a full phone"); note("N8-start-water", not c, f"a glass of water then: crash {c}; {' | '.join(words())[:200]}")
+    finally:
+        sh("rm -f /data/local/tmp/fill /data/local/tmp/fill2")
+    stop(); launch(3); note("N8-start-after", len(data()["days"]) >= n1 and see("Food", exact=True), f"room made: {len(data()['days'])} days (before {n1})")
 
 
 def damaged():
@@ -114,6 +130,7 @@ def profile():
     i = field("Height, cm"); log("height is field", i)
     fill(i if i is not None else 2, "1000"); keyboard_away(); may_tap("Save", wait=2, scroll=True); time.sleep(1); shot("height-1000"); note("N23-height", see("100 to 250 cm") and data()["profile"]["heightCm"] == p0["heightCm"], f"height 1000, Save: says '100 to 250 cm' {see('100 to 250 cm')}, saved height {data()['profile']['heightCm']}")
     i = field("Height, cm"); fill(i if i is not None else 2, "176"); keyboard_away(); back(); time.sleep(1); shot("leave-profile"); q = see("Save your changes?"); note("N10", q, f"Back after a change: asks {q}"); may_tap("Save", wait=2); time.sleep(1); note("N10-saved", data()["profile"]["heightCm"] == 176, f"Save there: height {data()['profile']['heightCm']}")
+    settings("AI assistant"); time.sleep(0.8); fill(0, "not-a-real-key"); keyboard_away(); back(); time.sleep(1); shot("leave-key"); q = see("Save your changes?"); may_tap("Save", wait=2); time.sleep(1); note("N10-key", q and data()["apiKey"] == "not-a-real-key", f"a Gemini key typed and Back: asks {q}, kept after Save: {bool(data()['apiKey'])}")
 
 
 def removed():

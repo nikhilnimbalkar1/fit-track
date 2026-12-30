@@ -6,8 +6,6 @@ import app.fittrack.data.GoalWay
 import app.fittrack.data.GAIN_MAX
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.AlertDialog
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.layout.heightIn
 import androidx.activity.compose.BackHandler
@@ -77,9 +75,9 @@ private fun GoalsScreenIn(d: AppData, snack: SnackbarHostState) {
         name = name.trim().take(40),
         sex = sex,
         age = age.toIntOrNull()?.takeIf { inRange(age, Ranges.AGE) },
-        heightCm = height.toDoubleOrNull()?.takeIf { it in Ranges.HEIGHT } ?: p.heightCm,
-        startKg = start.toDoubleOrNull()?.takeIf { it in Ranges.KG } ?: p.startKg,
-        goalKg = goal.toDoubleOrNull()?.takeIf { it in Ranges.KG } ?: p.goalKg,
+        heightCm = typed(height, p.heightCm, Ranges.HEIGHT),
+        startKg = typed(start, p.startKg, Ranges.KG),
+        goalKg = typed(goal, p.goalKg, Ranges.KG),
         activity = act,
         rate = rate,
         ownKcal = own.toIntOrNull()?.takeIf { inRange(own, Ranges.KCAL) },
@@ -91,7 +89,7 @@ private fun GoalsScreenIn(d: AppData, snack: SnackbarHostState) {
         AT_GOAL.takeUnless { inRange(start, Ranges.KG) && inRange(goal, Ranges.KG) },
         AT_TARGET.takeUnless { inRange(own, Ranges.KCAL, optional = true) },
     )
-    val changed = draft != p || wrong.isNotEmpty()
+    val changed = draft != p.copy(name = p.name.trim().take(40)) || wrong.isNotEmpty()
     val preview = plan(d.copy(profile = draft))
 
     fun save() {
@@ -164,13 +162,12 @@ private fun GoalsScreenIn(d: AppData, snack: SnackbarHostState) {
             }
         }
     }
-    if (leaving) AlertDialog(
-        onDismissRequest = { leaving = false },
-        title = { Text("Save your changes?") },
-        confirmButton = { TextButton(onClick = { leaving = false; save() }) { Text("Save") } },
-        dismissButton = { TextButton(onClick = { leaving = false; nav.pop() }) { Text("Discard") } },
-    )
+    if (leaving) SaveChanges(::save, nav.pop) { leaving = false }
 }
+
+/** The number in a field. Left as it was, it's still exactly [now], which the field shows rounded; so is one that can't be right. */
+private fun typed(text: String, now: Double, range: ClosedFloatingPointRange<Double>): Double =
+    if (text == kg1(now)) now else text.toDoubleOrNull()?.takeIf { it in range } ?: now
 
 /** Where the cards with fields are in the list, to scroll to a number that can't be saved. */
 private const val AT_YOU = 2

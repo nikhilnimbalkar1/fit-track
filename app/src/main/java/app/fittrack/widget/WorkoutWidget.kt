@@ -140,18 +140,20 @@ fun WorkoutBody(d: AppData, day: String, now: Long, anims: Map<String, Anim>) {
     }
 
     if (size.height < SLIM) {
-        val round = if (card.step != null) 56.dp else 0.dp
         val pic = if (anim != null && size.width >= 250.dp) (size.height - 16.dp).coerceAtMost(84.dp) else 0.dp
         val side = if (pic > 0.dp) pic + GAP else 8.dp
+        // On the narrowest widget the exercise's name needs the button's room; a tap opens the workout.
+        val step = card.step?.takeIf { size.width - 16.dp - side - 56.dp >= 72.dp }
+        val round = if (step != null) 56.dp else 0.dp
         Row(box.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
             if (pic > 0.dp) Picture(pic, pic)
             Spacer(GlanceModifier.width(side - pic))
             Column(GlanceModifier.defaultWeight()) {
                 val title = Art.words(ctx, card.title, 20f, 15f, (size.width - 16.dp - side - round).value, lines = 2, most = size.height.value - 24f)
                 Tinted(title, p.ink, card.title)
-                if (size.height.value - 24f - title.hDp >= LINE) Text(card.details.firstOrNull() ?: card.label, style = TextStyle(color = p.onWorkSoft, fontSize = type(13)), maxLines = 1)
+                if (size.height - 24.dp - title.hDp.dp >= lineHeight(ctx, 13)) Text(card.details.firstOrNull() ?: card.label, style = TextStyle(color = p.onWorkSoft, fontSize = type(13)), maxLines = 1)
             }
-            card.step?.let { s ->
+            step?.let { s ->
                 Spacer(GlanceModifier.width(8.dp))
                 CircleIconButton(ImageProvider(icon(s)), s.words, run, GlanceModifier.size(48.dp), backgroundColor = p.work, contentColor = p.onWork)
             }
@@ -161,12 +163,13 @@ fun WorkoutBody(d: AppData, day: String, now: Long, anims: Map<String, Anim>) {
 
     val inner = size.width - PAD * 2
     // What the words and the picture share, once the label, the bar and the button have their room.
-    val room = size.height - PAD * 2 - 20.dp - 8.dp - (if (card.sets > 0) 6.dp + GAP else 0.dp) - (if (card.step != null) BUTTON + GAP else 0.dp)
+    val line = lineHeight(ctx, 14).value
+    val room = size.height - PAD * 2 - lineHeight(ctx, if (card.sets > 0) 15 else 14) - 8.dp - (if (card.sets > 0) 6.dp + GAP else 0.dp) - (if (card.step != null) BUTTON + GAP else 0.dp)
     val beside = anim != null && size.width >= 230.dp
     val picture = if (beside) minOf(inner * 0.42f, 150.dp) else 0.dp
     val title = Art.words(ctx, card.title, 24f, 17f, (inner - (if (beside) picture + GAP else 0.dp)).value, lines = 2, most = room.value)
-    val details = card.details.take(((room.value - title.hDp - 4f) / LINE).toInt().coerceAtLeast(0))
-    val under = room - (title.hDp + 4f + details.size * LINE).dp - GAP
+    val details = card.details.take(((room.value - title.hDp - 4f) / line).toInt().coerceAtLeast(0))
+    val under = room - (title.hDp + 4f + details.size * line).dp - GAP
     Column(box.padding(PAD)) {
         Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Label(R.drawable.ic_w_dumbbell, cut(ctx, card.label, 14, inner - 20.dp - (if (card.sets > 0) 52.dp else 0.dp)), p.onWorkSoft, GlanceModifier.defaultWeight())
@@ -200,9 +203,6 @@ fun WorkoutBody(d: AppData, day: String, now: Long, anims: Map<String, Anim>) {
         }
     }
 }
-
-/** The height of a line of details. */
-private const val LINE = 20f
 
 private fun icon(s: WorkoutCard.Step) = when (s) {
     WorkoutCard.Step.Start -> R.drawable.ic_w_play

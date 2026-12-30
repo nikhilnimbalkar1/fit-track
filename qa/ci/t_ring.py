@@ -27,6 +27,7 @@ def press(skip=()):
                 if o not in skip and (t == o or (o in ("Done at", "Start") and t.startswith(o))):
                     click((b[0] + b[2]) // 2, (b[1] + b[3]) // 2); return t, go
         if any(t == "Finish workout" for t, b in w): return "Finish workout", go
+        if see("Get ready"): time.sleep(1); return "Get ready", go
         up(420); time.sleep(0.4)
     return None, 4
 
@@ -112,7 +113,11 @@ def history():
     f = [b for t, c, b, x in items(PKG) if t in ("Workout A", "Workout B") and b[1] > y0]; log("old workouts listed", len(f), "of", n)
     for k in range(min(3, len(f))):
         click((f[k][0] + f[k][2]) // 2, (f[k][1] + f[k][3]) // 2); time.sleep(1.2); w = words(); shot(f"old-workout-{k}"); dump(f"old workout {k}")
-        note("E14", any("elete" in x or "Edit" in x for x in w), f"old workout {k + 1} of the {len(f)} listed ({n} saved): its box offers {w[-6:]}"); may_tap("Close", wait=1) or back(); time.sleep(0.6)
+        # What can be changed is on the page; deleting is at its end.
+        for _ in range(9):
+            if see("Delete workout", exact=True): break
+            up(900); time.sleep(0.4)
+        note("E14", see("Delete workout", exact=True), f"old workout {k + 1} of the {len(f)} listed ({n} saved): its page ends with {words()[-6:]}"); back(); time.sleep(0.8)
 
 
 def parts():

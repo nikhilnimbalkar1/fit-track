@@ -91,7 +91,11 @@ data class Lift(
 data class SetLog(val reps: Int, val kg: Double, val sec: Int? = null, val type: SetType = SetType.Normal)
 
 @Serializable
-data class LiftLog(val id: String, val name: String, val sets: List<SetLog>)
+data class LiftLog(
+    val id: String, val name: String, val sets: List<SetLog>,
+    /** Whether its sets are seconds; only kept where [inSeconds] would guess it wrong. */
+    val timed: Boolean? = null,
+)
 
 /** How far one workout (A, B, ...) has got. Each workout keeps its own. */
 @Serializable

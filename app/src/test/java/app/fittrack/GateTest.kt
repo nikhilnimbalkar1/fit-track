@@ -113,6 +113,30 @@ class GateTest {
     }
 
     @Test
+    fun aPermissionQuestionStandsOverTheAppThatAsks() {
+        val question = "com.google.android.permissioncontroller"
+        val fitTrack = "app.fittrack"
+        val home = GateState(front = "launcher")
+        // Asked as the app opens, in the same look.
+        assertEquals(insta, onFronts(home, listOf(insta, question), 0, true, apps, fitTrack).second)
+        // Asked over the gate: once it's answered the app itself is in front again, and the gate goes back over it.
+        var s = onFronts(home, listOf(insta), 0, true, apps, fitTrack).first
+        s = onFronts(s, listOf(fitTrack, question), 500, true, apps, fitTrack).first
+        assertEquals(insta, s.held)
+        val (answered, again) = onFronts(s, listOf(insta), 900, true, apps, fitTrack)
+        assertEquals(insta, again)
+        // Left with the question still open, and opened again: the gate comes once the app itself is back.
+        s = onFronts(answered, listOf("launcher"), 5000, true, apps, fitTrack).first
+        val (asked, none) = onFronts(s, listOf(question), 6000, true, apps, fitTrack)
+        assertEquals(null, none)
+        assertEquals(insta, onFronts(asked, listOf(insta), 7000, true, apps, fitTrack).second)
+        // Answering it in an app that's let through changes nothing.
+        val inUse = onFronts(waitPass(home, insta, 0), listOf(insta, question, insta), 1, true, apps, fitTrack)
+        assertEquals(null, inUse.second)
+        assertEquals("another app's question", null, onFronts(home, listOf("maps", question, "maps"), 0, true, apps, fitTrack).second)
+    }
+
+    @Test
     fun theGateDoesntFightForever() {
         var s = onFront(GateState(front = "launcher"), insta, 0, true, apps, "app.fittrack").first
         var shown = 0

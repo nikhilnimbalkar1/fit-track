@@ -33,7 +33,7 @@ def refused():
     """Notifications refused twice, then allowed in the phone's settings."""
     sh(f"pm revoke {PKG} android.permission.POST_NOTIFICATIONS; pm clear-permission-flags {PKG} android.permission.POST_NOTIFICATIONS user-set user-fixed"); write_data(fix.base(MON)); launch(3, fresh=True); settings("Notifications"); shot("off"); dump("Notifications are off")
     for i in range(3):
-        r = may_tap("Allow notifications", wait=2); time.sleep(1.8); asked = see("Don’t allow") or see("Don't allow"); f = sh("dumpsys activity activities | grep -m1 topResumedActivity")[-70:]; shot(f"allow-{i + 1}"); log(f"press {i + 1}: asked {asked}, in front {f}")
+        r = may_tap("Allow notifications", wait=2); time.sleep(1.8); asked = see("Don’t allow") or see("Don't allow"); f = sh("dumpsys activity activities | grep -m1 topResumedActivity").split(" u0 ")[-1]; shot(f"allow-{i + 1}"); log(f"press {i + 1}: asked {asked}, in front {f}")
         if asked: may_tap("Don’t allow", wait=1) or may_tap("Don't allow", wait=1); time.sleep(0.8)
         elif PKG not in f or "settings" in f.lower(): break
     note("N47-settings", "ettings" in f, f"after two refusals the button opens the phone's settings: {f}"); shot("phone-settings"); may_tap("All FitTrack notifications", wait=2) or may_tap("FitTrack", wait=1); time.sleep(1); back(); time.sleep(1.5); launch(1.5) if PKG not in sh("dumpsys activity activities | grep -m1 topResumedActivity") else None; ok = "granted=true" in sh(f"dumpsys package {PKG} | grep 'POST_NOTIFICATIONS: granted'"); shot("back"); note("N47", ok and not see("Notifications are off"), f"allowed there ({ok}), back in FitTrack it still says off: {see('Notifications are off')}"); sh(f"pm grant {PKG} android.permission.POST_NOTIFICATIONS")

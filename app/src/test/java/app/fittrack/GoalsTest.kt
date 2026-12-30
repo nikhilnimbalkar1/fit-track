@@ -112,6 +112,21 @@ class GoalsTest {
         val r = weekReport(d.copy(workout = WorkoutState(sessions = listOf(Session(Day.add(mon, -3), "A", 40, 12, 0, 1)))), mon, Day.add(mon, 1))
         assertEquals("one day over has no room for three workouts a week", 0, r.planned)
         assertTrue(nextWeekTips(r).isEmpty())
+        // Breakfast on Monday isn't a week of too few days, calories and glasses of water.
+        val gaining = person(60.0, 70.0, 62.0)
+        for (days in 1..3) assertTrue("$days days", nextWeekTips(weekReport(week(gaining, 300, days, 10), mon, Day.add(mon, days - 1L))).isEmpty())
+    }
+
+    @Test
+    fun tipsGoByTheDaysThatAreOver() {
+        val trained = WorkoutState(sessions = listOf(mon, Day.add(mon, 2)).mapIndexed { i, x -> Session(x, "A", 40, 12, 0, i.toLong()) })
+        val good = week(person(60.0, 70.0, 62.0), 3500, 3).copy(workout = trained)
+        val thu = Day.add(mon, 3)
+        val breakfast = good.copy(days = good.days + (thu to DayLog(food = listOf(Food(9, "x", 300, 5, 0, 0)), water = 1)))
+        assertTrue("Thursday morning", nextWeekTips(weekReport(breakfast, mon, thu)).single().startsWith("A solid week"))
+        val one = good.copy(days = good.days.filterKeys { it == mon })
+        assertTrue(nextWeekTips(weekReport(one, mon, thu)).first().startsWith("You logged 1 of 3 days"))
+        assertTrue(nextWeekTips(weekReport(one, mon, Day.add(mon, 9))).first().startsWith("You logged 1 of 7 days"))
     }
 
     @Test

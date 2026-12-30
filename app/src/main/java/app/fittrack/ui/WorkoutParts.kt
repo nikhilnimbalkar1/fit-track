@@ -1,5 +1,7 @@
 package app.fittrack.ui
 
+import app.fittrack.data.repsAt
+import app.fittrack.data.isTimed
 import app.fittrack.data.Ranges
 import androidx.compose.material3.ButtonDefaults
 import app.fittrack.system.Sounds
@@ -318,17 +320,18 @@ fun ExerciseSheet(
                     for (k in 1..lift.sets) {
                         val on = setIsDone(p, lift.id, k)
                         val s = logOf(p, lift.id, k)
+                        val timed = isTimed(repsAt(lift, k))
                         Box(
                             Modifier.heightIn(min = 56.dp).widthIn(min = 56.dp).clip(RoundedCornerShape(28.dp)).background(if (on) c.primary else c.surfaceContainerHighest)
                                 .combinedClickable(onLongClickLabel = "Change set type", onLongClick = { onType(k) }) { Sounds.click(); onSet(k) }
-                                .semantics { contentDescription = "${setTitle(lift, k)}, " + if (on) "done" + (s?.let { ", " + setText(it) } ?: "") + ". Edit" else "not done. Mark done" }
+                                .semantics { contentDescription = "${setTitle(lift, k)}, " + if (on) "done" + (s?.let { ", " + setText(it, timed) } ?: "") + ". Edit" else "not done. Mark done" }
                                 .padding(horizontal = 12.dp),
                             contentAlignment = Alignment.Center,
                         ) {
                             when {
                                 on && s != null -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Text(setText(s), style = MaterialTheme.typography.titleSmall, color = c.onPrimary)
-                                    if (s.sec != null) Text(mmss(s.sec), style = MaterialTheme.typography.labelSmall, color = c.onPrimary)
+                                    Text(setText(s, timed), style = MaterialTheme.typography.titleSmall, color = c.onPrimary)
+                                    if (s.sec != null && !timed) Text(mmss(s.sec), style = MaterialTheme.typography.labelSmall, color = c.onPrimary)
                                 }
                                 on -> Icon(Icons.Filled.Check, contentDescription = null, tint = c.onPrimary, modifier = Modifier.size(20.dp))
                                 else -> Text(setBadge(lift, k), style = MaterialTheme.typography.titleMedium, color = c.onSurfaceVariant)

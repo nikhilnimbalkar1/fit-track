@@ -118,10 +118,11 @@ fun FoodWaterBody(d: AppData, day: String) {
     val tall = size.height >= 308.dp
     when {
         slim -> Row(GlanceModifier.fillMaxSize().cornerRadius(24.dp).background(p.card).padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            FoodPill(p, t, GlanceModifier.defaultWeight().fillMaxHeight(), size.height)
+            val each = if (wide) (size.width - 24.dp) / 2 else size.width - 16.dp
+            FoodPill(p, t, GlanceModifier.defaultWeight().fillMaxHeight(), size.height, each)
             if (wide) {
                 Spacer(GlanceModifier.width(8.dp))
-                WaterPill(p, t, GlanceModifier.defaultWeight().fillMaxHeight())
+                WaterPill(p, t, GlanceModifier.defaultWeight().fillMaxHeight(), each)
             }
         }
         !wide && !tall -> FoodTile(p, t, GlanceModifier.fillMaxSize(), size.height, size.width, round = 24.dp)
@@ -217,24 +218,31 @@ internal fun WaterTile(p: WPalette, t: Today, modifier: GlanceModifier, height: 
 }
 
 @Composable
-private fun FoodPill(p: WPalette, t: Today, modifier: GlanceModifier, height: Dp) {
+private fun FoodPill(p: WPalette, t: Today, modifier: GlanceModifier, height: Dp, width: Dp) {
+    // On the narrowest widget the words need the button's room; a tap on them logs food as well.
+    val button = width - 22.dp - 44.dp >= wordWidth(LocalContext.current, t.leftWords(), 13)
     Row(modifier.cornerRadius(18.dp).background(p.foodSoft).padding(start = 14.dp, end = 8.dp).clickable(openFood()), verticalAlignment = Alignment.CenterVertically) {
         Column(GlanceModifier.defaultWeight()) {
             Hero(fmt(abs(t.left)), if (height < 76.dp) 22f else 26f, if (t.left < 0) p.error else p.ink, "${fmt(abs(t.left))} ${t.leftWords()}")
             Text(t.leftWords(), style = TextStyle(color = if (t.left < 0) p.error else p.onFoodSoft, fontSize = type(13)), maxLines = 1)
         }
-        CircleIconButton(ImageProvider(R.drawable.ic_w_camera), "Log food", logFood(), GlanceModifier.size(44.dp), backgroundColor = p.food, contentColor = p.onFood)
+        if (button) CircleIconButton(ImageProvider(R.drawable.ic_w_camera), "Log food", logFood(), GlanceModifier.size(44.dp), backgroundColor = p.food, contentColor = p.onFood)
     }
 }
 
 @Composable
-internal fun WaterPill(p: WPalette, t: Today, modifier: GlanceModifier) {
+internal fun WaterPill(p: WPalette, t: Today, modifier: GlanceModifier, width: Dp) {
+    // The count and the button always; the word and the picture where there's room for them.
+    val room = width - 18.dp - 44.dp
+    val need = wordWidth(LocalContext.current, "glasses", 13)
     Row(modifier.cornerRadius(18.dp).background(p.waterSoft).padding(start = 10.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        GlassPic(p, t, 40.dp)
-        Spacer(GlanceModifier.width(8.dp))
+        if (room >= need + 40.dp) {
+            GlassPic(p, t, 40.dp)
+            Spacer(GlanceModifier.width(8.dp))
+        }
         Column(GlanceModifier.defaultWeight()) {
-            Count(t.water, t.goal, p.onWaterSoft, 17)
-            Text("glasses", style = TextStyle(color = p.onWaterSoft, fontSize = type(13)), maxLines = 1)
+            Count(t.water, t.goal, p.onWaterSoft, if (room >= need) 17 else 14)
+            if (room >= need) Text("glasses", style = TextStyle(color = p.onWaterSoft, fontSize = type(13)), maxLines = 1)
         }
         CircleIconButton(
             ImageProvider(R.drawable.ic_w_add), "Add a glass of water", addGlass(1), GlanceModifier.size(44.dp),

@@ -1,5 +1,12 @@
 package app.fittrack
 
+import app.fittrack.data.LiftLog
+import app.fittrack.data.inSeconds
+import app.fittrack.data.with
+import app.fittrack.data.liftLog
+import app.fittrack.data.newRecords
+import app.fittrack.data.loggedLifts
+import app.fittrack.data.bests
 import app.fittrack.data.Activity
 import app.fittrack.data.AppData
 import app.fittrack.data.Day
@@ -260,6 +267,33 @@ class HistoryTest {
         assertEquals(then, planOf(x.workout, "A")!!.lifts.map { it.id })
         val done = finishKeeping(x, "A", mon, emptySet(), at(mon, 18, 40))
         assertEquals("only for today, again", planOf(d.workout, "A")!!.lifts, planOf(done.workout, "A")!!.lifts)
+    }
+
+    @Test
+    fun setsDoneForTimeAreSeconds() {
+        var w = rememberPlan(WorkoutState(), "A", mon, at(mon, 18))
+        w = addCustom(addCustom(w, "A", "Weighted plank", 3, "30–45 s", 20.0), "A", "Curl", 2, "12", 10.0)
+        val (plank, curl) = planOf(w, "A")!!.lifts.takeLast(2).map { it.id }
+        // Against the clock, and ticked off without it; and curls that happened to take a second each.
+        w = tickSet(w, "A", plank, 1, mon, SetLog(40, 20.0, 40), at(mon, 18, 1))
+        w = tickSet(w, "A", plank, 2, mon, SetLog(30, 20.0), at(mon, 18, 3))
+        w = tickSet(w, "A", curl, 1, mon, SetLog(12, 10.0, 12), at(mon, 18, 5))
+        val d = finishKeeping(AppData(workout = w), "A", mon, emptySet(), at(mon, 18, 6))
+        val s = d.workout.sessions.single()
+        fun seconds(x: AppData) = x.workout.sessions.single().lifts.associate { it.name to it.inSeconds }
+        assertEquals(mapOf("Weighted plank" to true, "Curl" to false), seconds(d))
+        assertEquals("seconds say nothing about strength", setOf(curl), bests(d.workout.sessions).keys)
+        assertEquals(listOf(curl), loggedLifts(d.workout.sessions).map { it.first })
+        assertTrue(newRecords(d.workout.sessions, listOf(liftLog(plank, "Weighted plank", listOf(SetLog(60, 20.0)), true))).isEmpty())
+
+        val more = editSession(d, s.t) { x -> x.copy(lifts = x.lifts.map { it.with(it.sets + it.sets.last().copy(sec = null)) }) }
+        assertEquals("also after a set is added", seconds(d), seconds(more))
+        // Both were only there for the day, so they come back from what was logged.
+        val again = liftsOf(reopenSession(d, s.t, mon, at(mon, 18, 10)).workout, "A", mon)
+        assertEquals(listOf("40 s", "12"), again.takeLast(2).map { it.reps })
+
+        val old = listOf(LiftLog("t_cx_plank", "Forearm plank", listOf(SetLog(45, 0.0))), LiftLog("c1", "Wall sit", listOf(SetLog(50, 0.0, 50))), LiftLog("c2", "Dips", listOf(SetLog(9, 0.0, 31))))
+        assertEquals("ones from before this was kept", listOf(true, true, false), old.map { it.inSeconds })
     }
 
     @Test

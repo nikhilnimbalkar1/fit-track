@@ -1,5 +1,6 @@
 package app.fittrack.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.heightIn
 import app.fittrack.data.Ranges
 import app.fittrack.BuildConfig
@@ -567,7 +568,14 @@ private fun AiPage(d: AppData, snack: SnackbarHostState) {
     var backup by rememberSaveable(d.fallbackModel) { mutableStateOf(d.fallbackModel) }
     var showKey by remember { mutableStateOf(false) }
     var testing by remember { mutableStateOf(false) }
-    ScreenScaffold("AI assistant", onBack = nav.pop, edgeToEdgeBottom = true) {
+    var leaving by rememberSaveable { mutableStateOf(false) }
+    val changed = key != d.apiKey || model.ifBlank { DEFAULT_MODEL } != d.model.ifBlank { DEFAULT_MODEL } || backup != d.fallbackModel
+    fun save() = nav.scope.launch {
+        Store.update(ctx) { it.copy(apiKey = key, model = model.ifBlank { DEFAULT_MODEL }, fallbackModel = backup) }
+        snack.say("Saved")
+    }
+    BackHandler(enabled = changed) { leaving = true }
+    ScreenScaffold("AI assistant", onBack = { if (changed) leaving = true else nav.pop() }, edgeToEdgeBottom = true) {
         item {
             FitCard {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -580,12 +588,7 @@ private fun AiPage(d: AppData, snack: SnackbarHostState) {
                     OutlinedTextField(model, { model = it.trim() }, label = { Text("Model") }, placeholder = { Text(DEFAULT_MODEL) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(backup, { backup = it.trim() }, label = { Text("Backup model") }, placeholder = { Text(DEFAULT_FALLBACK_MODEL) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Button(onClick = {
-                            nav.scope.launch {
-                                Store.update(ctx) { it.copy(apiKey = key, model = model.ifBlank { DEFAULT_MODEL }, fallbackModel = backup) }
-                                snack.say("Saved")
-                            }
-                        }, modifier = Modifier.weight(1f)) { Text("Save") }
+                        Button(onClick = { save() }, modifier = Modifier.weight(1f)) { Text("Save") }
                         OutlinedButton(enabled = key.isNotBlank() && !testing, onClick = {
                             testing = true
                             nav.scope.launch {
@@ -630,6 +633,7 @@ private fun AiPage(d: AppData, snack: SnackbarHostState) {
             }
         }
     }
+    if (leaving) SaveChanges({ save(); nav.pop() }, nav.pop) { leaving = false }
 }
 
 @Composable

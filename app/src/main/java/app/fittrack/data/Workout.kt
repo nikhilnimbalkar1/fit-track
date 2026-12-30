@@ -565,14 +565,17 @@ fun swapLift(w: WorkoutState, id: String, swap: Swap?): WorkoutState {
 fun liftLogs(w: WorkoutState, letter: String, day: String): List<LiftLog> {
     val p = progressOf(w, letter)
     val lifts = liftsOf(w, letter, day)
-    val gone = p.names.filterKeys { id -> lifts.none { it.id == id } }.mapNotNull { (id, name) -> p.logs[id]?.takeIf { it.isNotEmpty() }?.let { LiftLog(id, name, it) } }
+    val gone = p.names.filterKeys { id -> lifts.none { it.id == id } }.mapNotNull { (id, name) -> p.logs[id]?.takeIf { it.isNotEmpty() }?.let { sets ->
+        val was = p.base?.firstOrNull { it.id == id }
+        if (was == null) LiftLog(id, name, sets) else liftLog(id, name, sets, isTimed(was.reps))
+    } }
     val now = lifts.flatMap { l ->
         val n = setsDone(p, l)
         gone.filter { baseIdOf(it.id) == baseIdOf(l.id) } + if (n <= 0) emptyList() else {
             val logs = p.logs[l.id].orEmpty().take(n).toMutableList()
             while (logs.size < n) logs += logs.lastOrNull() ?: SetLog(repRange(l.reps)?.first ?: 10, l.load ?: l.kg)
             val rows = doneRows(p, l.id)
-            listOf(LiftLog(l.id, l.name, logs.mapIndexed { i, s -> s.copy(type = rowAt(l, (rows.getOrNull(i) ?: i) + 1).type) }))
+            listOf(liftLog(l.id, l.name, logs.mapIndexed { i, s -> s.copy(type = rowAt(l, (rows.getOrNull(i) ?: i) + 1).type) }, isTimed(repsAt(l, (rows.lastOrNull() ?: 0) + 1))))
         }
     }
     return now + gone.filter { it !in now }

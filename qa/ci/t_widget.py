@@ -32,6 +32,21 @@ def bare_spot():
     return 540, 1250
 
 
+def drop(x, y, nth):
+    """Older home screens have no Add button: hold the preview, carry it to a page with room and let go."""
+    ev = lambda what, a, b: sh(f"input motionevent {what} {a} {b}")
+    ev("DOWN", x, y); time.sleep(1.5)
+    for k in range(1, 5): ev("MOVE", x + (540 - x) * k // 4, y + (900 - y) * k // 4); time.sleep(0.15)
+    if nth:
+        # The next page comes when the widget is held at the edge.
+        for k in (800, 950, 1070, 1076): ev("MOVE", k, 900); time.sleep(0.15)
+        time.sleep(1.6)
+        for k in (900, 700, 540): ev("MOVE", k, 900); time.sleep(0.15)
+    to = 700 if nth < 2 else 1350
+    for k in range(1, 4): ev("MOVE", 540, 900 + (to - 900) * k // 3); time.sleep(0.25)
+    time.sleep(1); ev("UP", 540, to)
+
+
 def place(label, first=False):
     """Puts one of the widgets on the home screen the way a person does: hold the home screen, Widgets, FitTrack, the widget, Add."""
     before = len(placed())
@@ -79,8 +94,7 @@ def place(label, first=False):
     for w in ("Add", "Add to home screen", "Add to Home screen"):
         if may_tap(w, wait=1): break
     else:
-        # Older home screens: hold the preview and drop it on the page.
-        sh(f"input draganddrop {x} {y} 540 700 2500")
+        drop(x, y, before)
     time.sleep(3)
     now = placed()
     ok = len(now) > before and now[-1][1] == NAMES[label]

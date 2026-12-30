@@ -25,6 +25,7 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -385,7 +386,9 @@ fun ScreenScaffold(
         }
         return
     }
-    val top = rememberTopAppBarState()
+    // How far the title has slid away is kept in pixels. A large title's slide is more than a small title is high, so
+    // turning the phone (or changing its display size) starts with the whole title again.
+    val top = key(low, LocalDensity.current.density) { rememberTopAppBarState() }
     val behavior = if (low) TopAppBarDefaults.enterAlwaysScrollBehavior(top) else TopAppBarDefaults.exitUntilCollapsedScrollBehavior(top)
     Scaffold(
         modifier = Modifier.imePadding().nestedScroll(behavior.nestedScrollConnection),

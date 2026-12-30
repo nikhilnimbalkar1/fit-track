@@ -58,9 +58,10 @@ def killed():
 
 def muscles():
     """The muscle map right after a start; the streak; the report's counts and its Monday."""
-    write_data(fix.month(MON, 21)); set_date(MON + " 10:00:00"); launch(3, fresh=True); tab("Progress"); tap("Strength"); time.sleep(1); shot("strength"); may_tap("Last week", scroll=True, wait=3); time.sleep(1); shot("muscles"); ws = words(); n = [w for w in ws if re.fullmatch(r"\d+", w)]; note("N17", any(int(x) > 0 for x in n), f"muscles of last week right after a start: {' | '.join(ws)[-330:]}")
+    d = fix.month(MON, 21); d["days"][MON] = {"food": [{"id": 5, "name": "Poha", "kcal": 270, "p": 6, "c": 45, "f": 8, "meal": "breakfast", "t": fix.ms(MON, 9), "src": "list"}], "act": [], "water": 1}
+    write_data(d); set_date(MON + " 10:00:00"); launch(3, fresh=True); tab("Progress"); tap("Strength"); time.sleep(1); shot("strength"); may_tap("Last week", scroll=True, wait=3); time.sleep(1); shot("muscles"); ws = words(); n = [w for w in ws if re.fullmatch(r"\d+", w)]; note("N17", any(int(x) > 0 for x in n), f"muscles of last week right after a start: {' | '.join(ws)[-330:]}")
     menu("Profile"); time.sleep(1.2); shot("profile"); ws = " | ".join(words()); m = re.search(r"(\d+)[ -|]*day", ws); note("N18", not re.search(r"\b0 \| ?days?\b|\b0 days\b", ws), f"three weeks with every planned workout done, on Monday morning: {ws[:260]}")
-    back(); time.sleep(0.6); menu("Weekly report"); time.sleep(1.2); shot("report-monday"); ws = " | ".join(words()); note("N26", "Even a short session" not in ws, f"the report on Monday morning: {ws[:420]}")
+    back(); time.sleep(0.6); menu("Weekly report"); time.sleep(1.2); shot("report-monday"); ws = " | ".join(words()); note("N26", "1/1 | logged" in ws and "For next week" not in ws, f"the report on Monday morning, after breakfast: {ws[:420]}")
     may_tap("Previous week", wait=2); time.sleep(0.8); shot("report-last-week"); ws = " | ".join(words()); note("N22", "3 | workouts" in ws, f"last week, with three workouts and two walks: {ws[:420]}"); note("N46", see("Previous week") and see("Next week"), f"the arrows are read out as Previous week {see('Previous week')} and Next week {see('Next week')}")
 
 
@@ -83,7 +84,7 @@ def weigh():
     """Weigh in opens the weight, wherever Progress was left; a day before; a weight that can't be right."""
     tab("Progress"); tap("Strength"); time.sleep(0.6); tab("Today"); top(); tap("Weigh in", scroll=True); time.sleep(1.2); shot("weigh-in"); note("N27", bool(fields()), f"Weigh in with Progress left on Strength: {' | '.join(words())[:200]}")
     fill(0, "400"); keyboard_away(); tap("Log"); time.sleep(0.8); shot("weight-400"); note("N44", see("25 to 350 kg"), f"400 kg: {' | '.join(words())[:260]}; saved {data()['weights'][-1]}")
-    fill(0, "80.6"); keyboard_away(); tap("Choose the day"); time.sleep(1); shot("weigh-day"); dump("the calendar for a weigh-in"); tap("January 9, 2027", exact=False); time.sleep(0.5); tap("Choose"); time.sleep(0.8); shot("weigh-day-chosen"); tap("Log"); time.sleep(1.2); w = {x["day"]: x["kg"] for x in data()["weights"]}
+    fill(0, "80.6"); keyboard_away(); top(); time.sleep(0.5); tap("Choose the day"); time.sleep(1); shot("weigh-day"); dump("the calendar for a weigh-in"); tap("January 9, 2027", exact=False); time.sleep(0.5); tap("Choose"); time.sleep(0.8); shot("weigh-day-chosen"); tap("Log"); time.sleep(1.2); w = {x["day"]: x["kg"] for x in data()["weights"]}
     note("N43", w.get("2027-01-09") == 80.6 and MON not in w, f"80.6 kg logged for Saturday the 9th: {dict(list(w.items())[-3:])}"); shot("weigh-day-logged"); up(900); time.sleep(0.6); shot("weigh-ins"); may_tap("Show all", wait=2, scroll=True); time.sleep(1); shot("all-weigh-ins"); dump("all weigh-ins")
 
 

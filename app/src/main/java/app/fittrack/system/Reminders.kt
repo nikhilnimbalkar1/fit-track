@@ -159,6 +159,7 @@ object Reminders {
         val d = Store.update(context) { rollOver(it, Day.today()) }
         LockScreen.update(context)
         Gate.sync(context, d)
+        Gate.tell(context, d)
         return d
     }
 

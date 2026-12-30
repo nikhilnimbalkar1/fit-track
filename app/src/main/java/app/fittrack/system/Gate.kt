@@ -18,6 +18,7 @@ import android.os.Process
 import android.provider.Settings
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
+import app.fittrack.ACTION_GATE
 import app.fittrack.ACTION_WORKOUT
 import app.fittrack.GateActivity
 import app.fittrack.data.AppData
@@ -39,13 +40,14 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
-/** Why the gate is on but can't do its work. */
-enum class GateProblem { Permission, Battery }
+/** Why the gate is on but can't do its work, in a few [words]. */
+enum class GateProblem(val words: String) { Permission("A permission is off."), Battery("Battery use is restricted.") }
 
 /** The app gate: watches which app is opened and shows FitTrack before the chosen ones. The rules are in data/Gate.kt. */
 object Gate {
     private var state = GateState()
     private var seen = 0L
+    private const val TROUBLE = 231
 
     /** Whether [GateActivity] is on the screen, set by the page itself. */
     @Volatile var showing = false
@@ -104,6 +106,14 @@ object Gate {
         val i = Intent(app, GateService::class.java)
         if (ready(app, d)) runCatching { ContextCompat.startForegroundService(app, i) }
         else app.stopService(i)
+        if (problem(app, d) == null) Notify.cancel(app, TROUBLE)
+    }
+
+    /** Says in a notification that the gate is on but can't show, for when FitTrack itself isn't opened. */
+    fun tell(context: Context, d: AppData) {
+        val why = problem(context, d) ?: return
+        val n = Notify.builder(context, Notify.CH_GATE).setContentTitle("App gate isn't working").setContentText(why.words).setAutoCancel(true)
+        Notify.post(context, TROUBLE, n.setContentIntent(Notify.open(context, ACTION_GATE, TROUBLE)).build())
     }
 
     /** Starts afresh from [now]: whatever is opened next counts as opened. Passes already earned stay. */
@@ -211,6 +221,7 @@ class GateService : Service() {
             }
             val d = Store.load(this)
             if (!Gate.ready(this, d)) {
+                Gate.tell(this, d)
                 stopSelf()
                 return
             }

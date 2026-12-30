@@ -110,6 +110,7 @@ import app.fittrack.ACTION_ADD_FOOD
 import app.fittrack.ACTION_CAMERA
 import app.fittrack.ACTION_ADD_MEAL
 import app.fittrack.data.MEALS
+import app.fittrack.ACTION_GATE
 import app.fittrack.ACTION_REPORT
 import app.fittrack.ACTION_WEIGH
 import app.fittrack.ACTION_WORKOUT
@@ -242,6 +243,7 @@ fun App(launches: MutableStateFlow<String?>, source: StateFlow<AppData?> = Store
             ACTION_WORKOUT -> nav.tab(TAB_WORKOUT)
             ACTION_WEIGH -> nav.weigh(true)
             ACTION_REPORT -> { tab = TAB_PROGRESS; stack = "report" }
+            ACTION_GATE -> { nav.tab(TAB_TODAY); nav.push("settings/ignore") }
             else -> launch?.removePrefix(ACTION_ADD_MEAL)?.takeIf { it != launch && it in MEALS }?.let { nav.food(it) }
         }
         if (launch != null) launches.value = null

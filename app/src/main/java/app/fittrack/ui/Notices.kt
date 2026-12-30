@@ -43,7 +43,6 @@ import app.fittrack.data.Store
 import app.fittrack.data.StoreProblem
 import app.fittrack.system.AutoBackup
 import app.fittrack.system.Gate
-import app.fittrack.system.GateProblem
 import kotlinx.coroutines.launch
 
 /** Something that stopped working and needs the person: what it is, why, and the one button that puts it right. */
@@ -132,8 +131,4 @@ fun rememberNotices(d: AppData): List<Notice> {
 fun damagedNotice(onRestore: () -> Unit) = Notice(Icons.Filled.SdCardAlert, "Your data couldn't be read", "The damaged file is kept.", "Restore", onRestore)
 
 /** Why the app gate can't show, in a few words; null when it can, or is off. */
-fun gateNotice(context: Context, d: AppData): String? = when (Gate.problem(context, d)) {
-    GateProblem.Permission -> "A permission is off."
-    GateProblem.Battery -> "Battery use is restricted."
-    null -> null
-}
+fun gateNotice(context: Context, d: AppData): String? = Gate.problem(context, d)?.words

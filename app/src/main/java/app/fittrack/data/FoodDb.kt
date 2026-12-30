@@ -264,9 +264,9 @@ class FoodSearch(val foods: List<FoodRef>) {
             a.unit == null || a.unit == food.unit || a.unit in countable || singular(food.unit) == a.unit -> q / food.u
             else -> q
         } * a.size
-        // More than anyone eats is a slip of the finger: better asked about than cut down without a word.
-        if (m > MOST) return null
-        return Parsed(food, ((m * 100).roundToInt() / 100.0).coerceAtLeast(0.05), text)
+        // Nothing, or more than anyone eats, is a slip of the finger: better asked about than changed without a word.
+        if (m <= 0 || m > MOST) return null
+        return Parsed(food, ((m * 1000).roundToInt() / 1000.0).coerceAtLeast(0.01), text)
     }
 }
 

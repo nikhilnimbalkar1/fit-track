@@ -1,5 +1,9 @@
 package app.fittrack
 
+import android.Manifest
+import android.app.Application
+import android.app.Notification
+import android.app.NotificationManager
 import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
 import android.content.Context
@@ -22,6 +26,7 @@ import app.fittrack.data.Store
 import app.fittrack.data.finishWorkout
 import app.fittrack.system.Gate
 import app.fittrack.system.LockScreen
+import app.fittrack.system.Reminders
 import app.fittrack.ui.FitTheme
 import app.fittrack.ui.GateScreen
 import kotlinx.coroutines.runBlocking
@@ -97,6 +102,25 @@ class NudgeTest {
         Gate.forget(t)
         open(insta, t + 10)
         assertNull(Gate.look(ctx, finishWorkout(gated, "A", Day.today()), t + 20))
+    }
+
+    @Test
+    fun aGateThatCantShowSaysSoOnceADay() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        val nm = app.getSystemService(NotificationManager::class.java)!!
+        fun said() = nm.activeNotifications.map { it.notification.extras.getCharSequence(Notification.EXTRA_TITLE).toString() }.count { it == "App gate isn't working" }
+        runBlocking {
+            // The new day looks at it: a permission was taken away.
+            Store.update(ctx) { gated }
+            Reminders.newDay(ctx)
+            assertEquals(1, said())
+            Reminders.newDay(ctx)
+            assertEquals("one is enough", 1, said())
+            val off = Store.update(ctx) { gated.copy(settings = gated.settings.copy(gateOn = false)) }
+            Gate.sync(ctx, off)
+            assertEquals("switched off, there's nothing to say", 0, said())
+        }
     }
 
     @Test

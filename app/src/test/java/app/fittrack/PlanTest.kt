@@ -108,6 +108,19 @@ class PlanTest {
     }
 
     @Test
+    fun deletingAWorkoutThatTakesTurnsKeepsTheTrainingDays() {
+        val w = noProgram.copy(scheduleOn = true, turns = true, schedule = mapOf(1 to "A", 3 to "B", 5 to "A"))
+        val one = deletePlan(w, "A")
+        assertEquals(setOf(1, 3, 5), one.schedule.keys)
+        assertEquals("B", letterOn(one, "2026-12-14", "2026-12-14"))
+        assertEquals("B", letterOn(one, "2026-12-16", "2026-12-14"))
+        // Also when none is left: the first new workout has days to go on.
+        val new = addPlan(deletePlan(one, "B"), "Push").first
+        assertEquals("A", letterOn(new, "2026-12-14", "2026-12-14"))
+        assertNull(letterOn(new, "2026-12-15", "2026-12-14"))
+    }
+
+    @Test
     fun aChangeForTodayRemembersThePlanOnlyForTodaysWorkout() {
         val w = forToday(noProgram, "A", today)
         assertEquals(planOf(noProgram, "A")!!.lifts, progressOf(w, "A").base)

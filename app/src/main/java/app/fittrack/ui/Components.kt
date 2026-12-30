@@ -16,6 +16,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.SelectableDates
+import androidx.compose.material3.DatePickerDefaults
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DatePicker
 import androidx.compose.foundation.verticalScroll
@@ -424,7 +425,14 @@ fun DayPickerDialog(selected: String, today: String, onDismiss: () -> Unit, acti
         onDismissRequest = onDismiss,
         confirmButton = { TextButton(enabled = state.selectedDateMillis != null, onClick = { state.selectedDateMillis?.let { onPick(LocalDate.ofEpochDay(it / DAY_MS).toString()) } }) { Text(action) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
-    ) { DatePicker(state, showModeToggle = false, title = null, modifier = Modifier.verticalScroll(rememberScrollState())) }
+    ) {
+        val format = remember { DatePickerDefaults.dateFormatter() }
+        DatePicker(
+            state, showModeToggle = false, title = null, dateFormatter = format, modifier = Modifier.verticalScroll(rememberScrollState()),
+            // Without a title above it, the date needs its own distance from the edge.
+            headline = { DatePickerDefaults.DatePickerHeadline(state.selectedDateMillis, state.displayMode, format, Modifier.padding(start = 24.dp, end = 12.dp, top = 20.dp, bottom = 12.dp)) },
+        )
+    }
 }
 
 private const val DAY_MS = 86_400_000L

@@ -34,6 +34,9 @@ const val ACTION_WORKOUT = "app.fittrack.WORKOUT"
 const val ACTION_WEIGH = "app.fittrack.WEIGH"
 const val ACTION_REPORT = "app.fittrack.REPORT"
 
+/** Settings > Hard to ignore, where the app gate gets its permissions. */
+const val ACTION_GATE = "app.fittrack.GATE"
+
 class MainActivity : ComponentActivity() {
     private val launches = MutableStateFlow<String?>(null)
 

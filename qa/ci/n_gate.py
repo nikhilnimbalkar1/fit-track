@@ -93,7 +93,7 @@ def stops():
     install("new", clean=True); a = begin(); c = a["Settings"]
     from t_gate2 import open_app as go
     home(); time.sleep(3); go(c); note("G2-works", gated() is not None, "the gate works to begin with")
-    back(); sh(f"cmd appops set {PKG} SYSTEM_ALERT_WINDOW ignore"); time.sleep(4); log("notifications", notifications()); launch(3); tab("Today"); top(); shot("permission-off"); said = see("App gate isn't working") and see("A permission is off."); note("G2-permission", said, f"Display over other apps switched off: Today says {' | '.join(words())[:240]}")
+    back(); sh(f"cmd appops set {PKG} SYSTEM_ALERT_WINDOW ignore"); time.sleep(4); ns = notifications(); note("G2-told", any("App gate isn't working" in str(x) for x in ns), f"with FitTrack closed the phone says {ns}"); launch(3); tab("Today"); top(); shot("permission-off"); said = see("App gate isn't working") and see("A permission is off."); note("G2-permission", said, f"Display over other apps switched off: Today says {' | '.join(words())[:240]}")
     may_tap("Fix", wait=2); time.sleep(1.5); shot("permission-fix"); note("G2-permission-fix", see("Usage access", exact=True), f"Fix opens {' | '.join(words())[:200]}; {allowed()}")
     sh(f"cmd appops set {PKG} SYSTEM_ALERT_WINDOW allow"); home(); time.sleep(1); launch(3); note("G2-permission-back", not see("App gate isn't working"), "given again: the message is gone"); home(); time.sleep(3); go(c); note("G2-back", gated() is not None, "and the gate shows again"); back()
     # Battery use set to Restricted.

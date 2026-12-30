@@ -69,14 +69,14 @@ def gaining():
     tab("Today"); shot("gaining-today"); log(" | ".join(words())[:300])
 
 
-WORDS = {"mac and cheese": ("Fish",), "water": ("atermelon",), "1000 rotis": (), "1 1/2 cups rice": (), "a dozen eggs": (), "1 kg chicken": (), "2 rotis, dal": (), "biryani 2 plates": (), "0 roti": ()}
+WORDS = {"mac and cheese": ("Fish",), "water": ("atermelon",), "1000 rotis": None, "1 1/2 cups rice": (), "a dozen eggs": (), "1 kg chicken": (), "2 rotis, dal": (), "biryani 2 plates": (), "0 roti": None}  # None: asked about, not taken from the list
 
 
 def food_words():
     for i, (p, bad) in enumerate(WORDS.items()):
         launch(1.5, fresh=True); tab("Food"); tap("Log food"); time.sleep(1); fill(0, p); keyboard_away(); time.sleep(1); ws = " | ".join(words())
         r = may_tap("Add from the food list", exact=False, wait=1); time.sleep(0.8); ws = " | ".join(w for w in words() if w not in ("Log food", "Camera", "Gallery", "Barcode", "Breakfast", "Lunch", "Snacks", "Dinner")); shot(f"words-{i}")
-        note("N20", not any(b in ws for b in bad), f"'{p}' {'becomes' if r else 'is not in the list'}: {ws[:260]}")
+        note("N20", not r if bad is None else r and not any(b in ws for b in bad), f"'{p}' {'becomes' if r else 'is not in the list'}: {ws[:260]}")
 
 
 def weigh():

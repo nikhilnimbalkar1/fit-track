@@ -145,9 +145,9 @@ class FoodTest {
         assertEquals("Banana" to 2.0, one("a couple of bananas"))
         assertEquals("Samosa" to 3.0, one("a few samosas"))
         fun grams(t: String) = fs.parse(t).items.single().let { it.food.g * it.mult }
-        assertEquals(1000.0, grams("1 kg chicken"), 5.0)
-        assertEquals(1000.0, grams("1kg of chicken"), 5.0)
-        assertEquals(500.0, grams("0.5 kg chicken"), 5.0)
+        assertEquals(1000.0, grams("1 kg chicken"), 0.4)
+        assertEquals(1000.0, grams("1kg of chicken"), 0.4)
+        assertEquals(500.0, grams("0.5 kg chicken"), 0.4)
         assertEquals(500.0, grams("half a litre of milk"), 2.0)
         assertEquals(250.0, grams("250ml milk"), 2.0)
         assertEquals(200.0, grams("chicken curry 200g"), 2.0)
@@ -160,6 +160,7 @@ class FoodTest {
         assertEquals("not quietly cut down to 30", listOf("1000 rotis"), fs.parse("1,000 rotis").unknown)
         assertEquals(listOf("99999999999 rotis"), fs.parse("99999999999 rotis").unknown)
         assertEquals(listOf("1/0 roti"), fs.parse("1/0 roti").unknown)
+        assertEquals("nothing isn't a crumb", listOf("0 roti"), fs.parse("0 roti").unknown)
     }
 
     @Test

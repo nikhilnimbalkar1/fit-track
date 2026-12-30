@@ -209,14 +209,14 @@ fun setPlanWarmup(w: WorkoutState, letter: String, on: Boolean) = withPlan(w, le
 
 fun setPlanFinisher(w: WorkoutState, letter: String, key: String?) = withPlan(w, letter) { it.copy(finisher = key?.takeIf { k -> k in FINISHERS }) }
 
-/** Deletes a workout and its progress; the schedule's days for it become rest days. The last one can go too. */
+/** Deletes a workout and its progress; its own days become rest days, unless the workouts take turns over them. The last one can go too. */
 fun deletePlan(w: WorkoutState, letter: String): WorkoutState {
     val m = materialize(w)
     val left = m.plans!!.filter { it.id != letter }
     return m.copy(
         plans = left,
         progress = m.progress - letter,
-        schedule = m.schedule.filterValues { it != letter },
+        schedule = if (m.turns) m.schedule.mapValues { (_, l) -> if (l == letter) left.firstOrNull()?.id ?: l else l } else m.schedule.filterValues { it != letter },
         letter = if (m.letter == letter) left.firstOrNull()?.id ?: "A" else m.letter,
         picked = m.picked.takeIf { it != letter },
     )
@@ -432,7 +432,7 @@ fun trained(p: Progress, now: Long): Long {
 
 /** Remembers the exercises of a workout as they are now, before one is added, swapped or taken out for today. */
 fun rememberPlan(w: WorkoutState, letter: String, today: String, now: Long = Day.now()): WorkoutState =
-    withProgress(w, letter, today, now) { if (it.base != null) it else it.copy(base = planOf(w, letter)?.lifts) }
+    if (progressOf(w, letter).base != null) w else withProgress(w, letter, today, now) { it.copy(base = planOf(w, letter)?.lifts) }
 
 /** [w] ready for an exercise to be added, swapped or taken out in the workout under way: finishing it asks whether that stays. */
 fun forToday(w: WorkoutState, letter: String?, today: String): WorkoutState =

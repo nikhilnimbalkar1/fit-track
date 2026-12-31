@@ -77,12 +77,13 @@ internal fun cut(context: Context, text: String, size: Int, room: Dp): String {
     return text.take(n).trimEnd() + "…"
 }
 
-/** An icon and what the tile is about. */
+/** An icon and what the tile is about; the icon alone when there's no [room] for the word. */
 @Composable
-internal fun Label(icon: Int, text: String, tint: ColorProvider, modifier: GlanceModifier = GlanceModifier) {
+internal fun Label(icon: Int, text: String, tint: ColorProvider, modifier: GlanceModifier = GlanceModifier, room: Dp = Dp.Infinity) {
+    val word = 16.dp + wordWidth(LocalContext.current, " $text", 14) <= room
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        Image(ImageProvider(icon), contentDescription = null, modifier = GlanceModifier.size(16.dp), colorFilter = ColorFilter.tint(tint))
-        Text(" $text", style = TextStyle(color = tint, fontSize = type(14), fontWeight = FontWeight.Medium), maxLines = 1)
+        Image(ImageProvider(icon), contentDescription = if (word) null else text, modifier = GlanceModifier.size(16.dp), colorFilter = ColorFilter.tint(tint))
+        if (word) Text(" $text", style = TextStyle(color = tint, fontSize = type(14), fontWeight = FontWeight.Medium), maxLines = 1)
     }
 }
 
@@ -91,12 +92,12 @@ internal fun Label(icon: Int, text: String, tint: ColorProvider, modifier: Glanc
 internal fun Tinted(pic: Art.Pic, tint: ColorProvider, says: String?) =
     Image(ImageProvider(pic.bitmap), contentDescription = says, colorFilter = ColorFilter.tint(tint), modifier = GlanceModifier.size(pic.wDp.dp, pic.hDp.dp))
 
-/** "5/12": how many are done. */
+/** "5/12": how many are done; only the 5 when there's no [room] for more. */
 @Composable
-internal fun Count(done: Int, of: Int, tint: ColorProvider, size: Int = 15) {
+internal fun Count(done: Int, of: Int, tint: ColorProvider, size: Int = 15, room: Dp = Dp.Infinity) {
     Row(verticalAlignment = Alignment.Bottom) {
         Text("$done", style = TextStyle(color = tint, fontSize = type(size), fontWeight = FontWeight.Bold), maxLines = 1)
-        Text("/$of", style = TextStyle(color = tint, fontSize = type(size)), maxLines = 1)
+        if (wordWidth(LocalContext.current, "$done/$of", size) <= room) Text("/$of", style = TextStyle(color = tint, fontSize = type(size)), maxLines = 1)
     }
 }
 

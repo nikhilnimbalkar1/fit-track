@@ -274,7 +274,7 @@ private fun Hero(t: Totals, tg: Int, pl: Plan, burned: Int) {
     }
     FitCard {
         // On its side the bars stand beside the ring, not under it.
-        if (lowScreen()) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(32.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (sideways()) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(32.dp), verticalAlignment = Alignment.CenterVertically) {
             ring(176.dp)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 MacroBar("Protein", t.p, pl.prot, Modifier.fillMaxWidth())

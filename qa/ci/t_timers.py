@@ -87,7 +87,7 @@ def awake():
     w = sh("dumpsys window | grep -iE 'keepScreenOn|mHoldScreen' | head -3").replace("\n", " / ")
     p = sh("dumpsys power | grep -iE 'SCREEN_BRIGHT|WindowManager' | head -3").replace("\n", " / ")
     note("E15-awake", "WindowManager" in p or "app.fittrack" in w, f"while a set is timed, the screen is kept on: {w[:200]} {p[:200]}")
-    tap("Stop timer"); time.sleep(1); p = sh("dumpsys power | grep -iE 'SCREEN_BRIGHT|WindowManager' | head -3")
+    tap("Stop timer", scroll=True); time.sleep(1); p = sh("dumpsys power | grep -iE 'SCREEN_BRIGHT|WindowManager' | head -3")
     log("after stopping:", p)
 
 

@@ -1,5 +1,8 @@
 package app.fittrack.ui
 
+import androidx.compose.runtime.key
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.core.updateTransition
 import androidx.compose.ui.platform.LocalDensity
 import app.fittrack.data.reopenSession
 import app.fittrack.data.canReopen
@@ -298,7 +301,11 @@ fun App(launches: MutableStateFlow<String?>, source: StateFlow<AppData?> = Store
         val low = lowScreen()
         // On its side, the phone's camera hole and buttons sit left and right of the page.
         Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
-            Row(Modifier.fillMaxSize()) {
+            val top = if (data == null) null else routes.lastOrNull()?.let { pageKey(routes.size - 1, it) }
+            // A new one once the data is there, so a page that was open is there at once.
+            val pages = key(data == null) { updateTransition(top, label = "page") }
+            // Under a page the tabs aren't drawn at all. On Android 10 their icons came through it.
+            Row(Modifier.fillMaxSize().graphicsLayer { alpha = if (pages.currentState != null && pages.targetState != null) 0f else 1f }) {
             // Little height: the tabs stand at the side.
             if (low) NavigationRail(containerColor = MaterialTheme.colorScheme.surfaceContainer, windowInsets = WindowInsets.systemBars.only(WindowInsetsSides.Vertical)) {
                 TABS.forEachIndexed { i, t ->
@@ -363,8 +370,7 @@ fun App(launches: MutableStateFlow<String?>, source: StateFlow<AppData?> = Store
             }
             val d = data
             if (d != null) {
-                val top = routes.lastOrNull()?.let { pageKey(routes.size - 1, it) }
-                AnimatedContent(top, transitionSpec = { (slideInHorizontally { it / 5 } + fadeIn()) togetherWith fadeOut() }, label = "page") { k ->
+                pages.AnimatedContent(transitionSpec = { (slideInHorizontally { it / 5 } + fadeIn()) togetherWith fadeOut() }) { k ->
                     if (k != null) CompositionLocalProvider(LocalPinned provides underPage) {
                         saved.SaveableStateProvider(k) {
                             Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) { Route(k.substringAfter(':'), d, snack) }

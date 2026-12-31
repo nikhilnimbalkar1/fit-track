@@ -219,6 +219,8 @@ private fun WorkoutTodayCard(d: AppData, today: String, onOpen: () -> Unit) {
     val letter = todayLetter(w, today)
     val phase = phaseOn(w, today)
     val days = streak(w, today)
+    val run: @Composable () -> Unit = { if (days > 0) Tight(1f) { Pill("$days-day streak", c.tertiaryContainer, c.onTertiaryContainer, Icons.Filled.LocalFireDepartment) } }
+    val narrow = narrowScreen()
     FitCard(onClick = onOpen) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconBadge(Icons.Filled.FitnessCenter)
@@ -227,8 +229,9 @@ private fun WorkoutTodayCard(d: AppData, today: String, onOpen: () -> Unit) {
                 val none = app.fittrack.data.letters(w).isEmpty()
                 Fit(if (none) "No workouts yet" else if (letter != null) planName(w, letter) else if (rest) "Rest day" else "Workout done", MaterialTheme.typography.titleMedium, lines = 3)
                 if (phase?.deload == true) Text("Deload week", style = MaterialTheme.typography.bodyMedium, color = c.tertiary)
+                if (narrow && days > 0) Box(Modifier.padding(top = 6.dp)) { run() }
             }
-            if (days > 0) Tight(1f) { Pill("$days-day streak", c.tertiaryContainer, c.onTertiaryContainer, Icons.Filled.LocalFireDepartment) }
+            if (!narrow) run()
         }
         if (letter == null) {
             val s = w.sessions.lastOrNull { it.day == today }

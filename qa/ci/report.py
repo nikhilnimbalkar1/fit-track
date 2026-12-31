@@ -18,9 +18,10 @@ for f in sorted(glob.glob("app/build/test-results/testDebugUnitTest/*.xml")):
         where = [l for l in lines if "app.fittrack" in l][:8]
         print(f"  FAILED {c.get('name')}\n    " + "\n    ".join(why + where))
 print(f"TESTS {total - bad} of {total} passed")
-for f in sorted(glob.glob("app/build/probe/*.txt")):
-    print("PROBE", os.path.basename(f)[:-4])
-    print("\n".join("    " + l[:300] for l in open(f).read().splitlines()))
+# What was on the screen when a tap-through test failed.
+for f in sorted(glob.glob("app/build/shots/fail-*.txt")):
+    print("SCREEN", os.path.basename(f)[5:-4])
+    print("\n".join("    " + l[:160] for l in open(f).read().splitlines()[:70]))
 
 n = 0
 for pattern in sys.argv[1:]:

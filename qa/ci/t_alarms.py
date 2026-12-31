@@ -45,9 +45,9 @@ def due(id, day, hhmm, word, data_=None, want=True, tap_to=None, limit=200, sinc
 def k1a(): due("K1-breakfast", TUE, "09:00", "breakfast", tap_to="What did you eat")
 def k1b(): due("K1-lunch", TUE, "13:30", "lunch", tap_to="What did you eat")
 def k1c(): due("K1-dinner", TUE, "20:30", "dinner")
-def k1d(): due("K1-workout", MON, "18:00", "Workout A", tap_to="Workout A")
+def k1d(): due("K1-workout", MON, "18:00", "Workout A")
 def k1e(): due("K1-water", TUE, "12:00", "Water", tap_to="Water")
-def k1f(): due("K1-weigh", MON, "07:30", "Weigh", data_={**fix.base(fix.add(MON, -1))}, tap_to="Today's weight")
+def k1f(): due("K1-weigh", MON, "07:30", "Weigh", data_={**fix.base(fix.add(MON, -1))}, tap_to="Weight, kg")
 def k1g(): due("K1-report", SUN, "20:00", "Your week", data_=fix.month(SUN, with_today=True), tap_to="Weekly report")
 
 
@@ -62,7 +62,7 @@ def k2():
 
 def single():
     """One reminder alone in the list: what a tap on it opens."""
-    for word, day, hhmm, on, to in (("lunch", TUE, "13:30", "remindMeals", "What did you eat"), ("Water", TUE, "12:00", "remindWater", "What did you eat"), ("Workout A", MON, "18:00", "remindWorkout", "Start")):
+    for word, day, hhmm, on, to in (("lunch", TUE, "13:30", "remindMeals", "What did you eat"), ("Water", TUE, "12:00", "remindWater", "More water"), ("Workout A", MON, "18:00", "remindWorkout", "UP NEXT")):
         only = {k: k == on for k in ("remindMeals", "remindWater", "remindWorkout", "remindWeigh", "remindReport")}
         for i in range(200, 212): sh(f"service call notification 1 s16 {PKG} >/dev/null")
         due("K1-alone-" + word.split()[0].lower(), day, hhmm, word, tap_to=to, since=f"{int(hhmm[:2]) - 1}:59:30", **only); log("the tab in front:", which_tab())

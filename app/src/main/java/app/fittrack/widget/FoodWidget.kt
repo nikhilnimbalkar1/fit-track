@@ -159,22 +159,25 @@ private fun openFood(): Action = actionStartActivity(Widgets.open(LocalContext.c
 
 @Composable
 internal fun FoodTile(p: WPalette, t: Today, modifier: GlanceModifier, height: Dp, width: Dp, round: Dp = 20.dp) {
+    val ctx = LocalContext.current
     val over = t.left < 0
-    val roomy = height >= 170.dp
+    val macros = listOf("P" to t.totals.p, "C" to t.totals.c, "F" to t.totals.f)
+    // Protein, carbs and fat where the tile is high and wide enough for all three.
+    val gap = listOf("   ", " ").firstOrNull { g -> height >= 170.dp && wordWidth(ctx, macros.joinToString(g) { (k, v) -> "$k $v" }, 13) <= width - 28.dp }
     Column(modifier.cornerRadius(round).background(p.foodSoft).padding(14.dp).clickable(openFood())) {
         Label(R.drawable.ic_w_food, "Food", p.onFoodSoft)
         Spacer(GlanceModifier.height(8.dp))
         Hero(fmt(abs(t.left)), if (height >= 150.dp) 40f else 30f, if (over) p.error else p.ink, "${fmt(abs(t.left))} ${t.leftWords()}")
         Spacer(GlanceModifier.height(4.dp))
         Text(
-            cut(LocalContext.current, if (over) "kcal over ${fmt(t.target)}" else "kcal left of ${fmt(t.target)}", 13, width - 28.dp),
+            cut(ctx, if (over) "kcal over ${fmt(t.target)}" else "kcal left of ${fmt(t.target)}", 13, width - 28.dp),
             style = TextStyle(color = if (over) p.error else p.onFoodSoft, fontSize = type(13)), maxLines = 1,
         )
-        if (roomy) {
+        if (gap != null) {
             Row(GlanceModifier.padding(top = 2.dp)) {
-                listOf("P" to t.totals.p, "C" to t.totals.c, "F" to t.totals.f).forEach { (k, v) ->
-                    Text("$k ", style = TextStyle(color = p.onFoodSoft, fontSize = type(13)), maxLines = 1)
-                    Text("$v   ", style = TextStyle(color = p.onFoodSoft, fontSize = type(13), fontWeight = FontWeight.Bold), maxLines = 1)
+                macros.forEachIndexed { i, (k, v) ->
+                    Text((if (i > 0) gap else "") + "$k ", style = TextStyle(color = p.onFoodSoft, fontSize = type(13)), maxLines = 1)
+                    Text("$v", style = TextStyle(color = p.onFoodSoft, fontSize = type(13), fontWeight = FontWeight.Bold), maxLines = 1)
                 }
             }
         }
@@ -202,7 +205,7 @@ internal fun WaterTile(p: WPalette, t: Today, modifier: GlanceModifier, height: 
     val glass = (height - 28.dp - 20.dp - 48.dp - 16.dp).coerceIn(36.dp, 128.dp)
     Column(modifier.cornerRadius(round).background(p.waterSoft).padding(14.dp)) {
         Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Label(R.drawable.ic_w_drop, "Water", p.onWaterSoft, GlanceModifier.defaultWeight())
+            Label(R.drawable.ic_w_drop, "Water", p.onWaterSoft, GlanceModifier.defaultWeight(), width - 28.dp - wordWidth(LocalContext.current, "${t.water}/${t.goal}"))
             Count(t.water, t.goal, p.onWaterSoft)
         }
         Box(GlanceModifier.fillMaxWidth().defaultWeight(), contentAlignment = Alignment.Center) { GlassPic(p, t, glass) }
@@ -241,7 +244,7 @@ internal fun WaterPill(p: WPalette, t: Today, modifier: GlanceModifier, width: D
             Spacer(GlanceModifier.width(8.dp))
         }
         Column(GlanceModifier.defaultWeight()) {
-            Count(t.water, t.goal, p.onWaterSoft, if (room >= need) 17 else 14)
+            Count(t.water, t.goal, p.onWaterSoft, if (room >= need) 17 else 14, room)
             if (room >= need) Text("glasses", style = TextStyle(color = p.onWaterSoft, fontSize = type(13)), maxLines = 1)
         }
         CircleIconButton(

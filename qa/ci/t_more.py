@@ -126,7 +126,7 @@ def muscles():
                 for k in helps: hand[k] += n / 2
 
     def read():
-        tab("Progress"); tap("Strength"); time.sleep(1); tap("Last week"); time.sleep(1); shot("muscles"); got = {}; down = next((c for t, c, b, n in items(PKG) if c and ("orked" in c)), "")
+        tab("Progress"); top(); tap("Strength"); time.sleep(1); top(); tap("Last week"); time.sleep(1); shot("muscles"); got = {}; down = next((c for t, c, b, n in items(PKG) if c and ("orked" in c)), "")
         for _ in range(3):
             ws = words()
             for i, w in enumerate(ws[:-1]):
@@ -172,7 +172,11 @@ def i1():
     before = data()["profile"]
     fill(0, "A" * 60); fill(1, "10"); fill(2, "1000"); keyboard_away(); time.sleep(0.5); shot("goals-wrong"); dump("wrong values"); tap("Save"); time.sleep(1.2); m = [w for w in words() if "aved" in w]; p = data()["profile"]
     note("I1-top", not m, f"age 10 and height 1000: the app says {m}, kept age {p['age']} and height {p['heightCm']}, name of {len(p['name'])} letters"); shot("goals-saved")
-    [back() or time.sleep(0.7) for _ in range(3) if which_tab() == "?"]; goals(); n = len(texts()); up(700); fs = texts(); log("fields further down", fs)
+    for _ in range(4):
+        if which_tab() != "?": break
+        if not may_tap("Discard", wait=0.6, quiet=True): back()
+        time.sleep(0.7)
+    goals(); n = len(texts()); up(700); fs = texts(); log("fields further down", fs)
     for i in range(len(fs)):
         if fs[i] in ("82", "75", "82.0", "75.0"): fill(i, "500" if fs[i].startswith("82") else "10")
     keyboard_away(); up(); fs = texts(); fill(len(fs) - 1, "500"); keyboard_away(); time.sleep(0.4); shot("goals-wrong-2"); dump("start 500, goal 10, own target 500"); tap("Save"); time.sleep(1.2); m = [w for w in words() if "aved" in w]; p = data()["profile"]

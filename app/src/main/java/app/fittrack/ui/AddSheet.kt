@@ -1,5 +1,9 @@
 package app.fittrack.ui
 
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ColumnScope
 import android.content.Context
 import java.io.File
 import kotlinx.serialization.Serializable
@@ -175,14 +179,24 @@ private fun pictureSaver(context: Context, name: String) = Saver<ByteArray?, Str
 fun FoodSheet(d: AppData, day: String, start: String, scope: CoroutineScope, snack: SnackbarHostState, onClose: () -> Unit) {
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(onDismissRequest = onClose, sheetState = state) {
+        FoodPane(d, day, start == "camera", start.takeIf { it in MEALS }, scope, snack, onClose)
+    }
+}
+
+/** What logs the food, under a list that scrolls: it's on the screen however long the list is, and above the keyboard. */
+@Composable
+private fun PaneWithFoot(foot: @Composable ColumnScope.() -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    // With the keyboard open on a phone on its side there's room for the field alone.
+    val loose = lowScreen() && WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    Column(Modifier.fillMaxWidth().imePadding()) {
         Column(
-            Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 32.dp),
+            Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text("Log food", style = MaterialTheme.typography.headlineSmall)
-            if (day != today()) Text("Logging for ${Day.label(day)}", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
-            FoodPane(d, day, start == "camera", start.takeIf { it in MEALS }, scope, snack, onClose)
+            content()
+            if (loose) foot()
         }
+        if (!loose) Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { foot() }
     }
 }
 
@@ -342,116 +356,133 @@ internal fun FoodPane(d: AppData, day: String, openCamera: Boolean, startMeal: S
         }
     }
 
+    val title: @Composable () -> Unit = {
+        Text("Log food", style = MaterialTheme.typography.headlineSmall)
+        if (day != today) Text("Logging for ${Day.label(day)}", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
+    }
     val e = est
     if (e != null) {
-        EstimateView(d, day, e, onChange = { est = it }, onDiscard = { est = null }) {
+        fun logIt() {
             val tt = e.totals()
             val name = e.title + when (e.mult) { 1.0 -> ""; 0.5 -> " (½×)"; else -> " (${e.mult}×)" }
             once { log(name, tt.kcal, tt.p, tt.c, tt.f, e.items.map { e.scaled(it) }, e.src, e.reg) }
         }
+        PaneWithFoot(foot = {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedButton(onClick = { est = null }, modifier = Modifier.weight(1f).height(52.dp)) { Text("Discard") }
+                Button(onClick = ::logIt, modifier = Modifier.weight(1f).height(52.dp)) { Text("Log it") }
+            }
+        }) {
+            title()
+            EstimateView(d, day, e, onChange = { est = it }, onDiscard = { est = null })
+        }
         return
     }
 
-    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        MEALS.forEach { m -> FilterChip(selected = meal == m, onClick = { meal = m }, label = { Text(MEAL_NAMES.getValue(m)) }) }
-    }
-    if (d.meals.isNotEmpty()) {
-        Text("Saved meals", style = MaterialTheme.typography.labelLarge)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            d.meals.forEach { m ->
-                AssistChip(
-                    onClick = {
-                        once {
-                            scope.launch { snack.undoable(ctx, "Added ${m.name}", Store.change(ctx) { logMeal(it, day, m, meal) }) }
-                            onClose()
-                        }
-                    },
-                    label = { ChipLabel(m.name, fmt(m.parts.sumOf { it.kcal })) },
-                    leadingIcon = { Icon(Icons.Filled.Bookmark, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                )
-            }
-        }
-    }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        SourceButton("Camera", Icons.Filled.PhotoCamera, Modifier.weight(1f)) { shoot() }
-        SourceButton("Gallery", Icons.Filled.PhotoLibrary, Modifier.weight(1f)) { gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
-        SourceButton("Barcode", Icons.Filled.QrCodeScanner, Modifier.weight(1f)) { scanBarcode() }
-    }
-    if (notFound) {
-        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
-            Column(Modifier.padding(12.dp)) {
-                Text("Barcode not found", fontWeight = FontWeight.SemiBold)
-                TextButton(onClick = {
-                    notFound = false
-                    side = null
-                    text = "Packaged food: read the nutrition label and log one serving"
-                    shoot()
-                }) { Text("Photo of the label") }
-            }
-        }
-    }
-    preview?.let { img ->
-        PhotoPreview(img, "Your meal photo", "Remove photo", 240.dp) { photo = null; side = null }
-        if (sidePreview != null) {
-            PhotoPreview(sidePreview, "Your side photo", "Remove side photo", 160.dp) { side = null }
-        } else {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                FilledTonalButton(onClick = { runCatching { sideCamera.launch(Photos.cameraUri(ctx, side = true)) } }, modifier = Modifier.weight(1f).height(48.dp)) {
-                    Icon(Icons.Filled.PhotoCamera, contentDescription = null, modifier = Modifier.size(20.dp))
-                    Text("  Add side photo")
+    PaneWithFoot(foot = {
+        error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        Button(onClick = { estimate() }, modifier = Modifier.fillMaxWidth().height(52.dp)) {
+            when {
+                busy -> {
+                    CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = LocalContentColor.current)
+                    Text("  Working… tap to stop")
                 }
-                FilledTonalIconButton(onClick = { sideGallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, modifier = Modifier.size(48.dp)) {
-                    Icon(Icons.Filled.PhotoLibrary, contentDescription = "Side photo from gallery")
+                photo == null && quickParse(text) != null -> Text("Log it")
+                allLocal -> {
+                    Icon(Icons.Filled.Check, contentDescription = null)
+                    Text("  Add from the food list")
+                }
+                else -> {
+                    Icon(Icons.Filled.AutoAwesome, contentDescription = null)
+                    Fit("  Estimate with Gemini")
                 }
             }
         }
-    }
-    OutlinedTextField(
-        value = text, onValueChange = { text = it.take(400); error = null },
-        label = { Text(if (photo != null) "Add details (optional)" else "What did you eat?") },
-        placeholder = { Text("2 rotis, dal, a bowl of curd") },
-        trailingIcon = {
-            IconButton(onClick = {
-                val i = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-                    .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                    .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-IN")
-                    .putExtra(RecognizerIntent.EXTRA_PROMPT, "What did you eat?")
-                try { voice.launch(i) } catch (x: ActivityNotFoundException) { error = "Voice typing isn't available" }
-            }) { Icon(Icons.Filled.Mic, contentDescription = "Say it") }
-        },
-        minLines = 2, modifier = Modifier.fillMaxWidth(),
-    )
-    if (suggestions.isNotEmpty()) {
-        Text("From the food list", style = MaterialTheme.typography.labelLarge)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            suggestions.forEach { f ->
-                AssistChip(onClick = { picking = f.n }, label = { ChipLabel(f.n, "${f.k}") })
+    }) {
+        title()
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            MEALS.forEach { m -> FilterChip(selected = meal == m, onClick = { meal = m }, label = { Text(MEAL_NAMES.getValue(m)) }) }
+        }
+        if (d.meals.isNotEmpty()) {
+            Text("Saved meals", style = MaterialTheme.typography.labelLarge)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                d.meals.forEach { m ->
+                    AssistChip(
+                        onClick = {
+                            once {
+                                scope.launch { snack.undoable(ctx, "Added ${m.name}", Store.change(ctx) { logMeal(it, day, m, meal) }) }
+                                onClose()
+                            }
+                        },
+                        label = { ChipLabel(m.name, fmt(m.parts.sumOf { it.kcal })) },
+                        leadingIcon = { Icon(Icons.Filled.Bookmark, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                    )
+                }
             }
         }
-    }
-    if (parsed != null && parsed.items.isNotEmpty() && parsed.unknown.isNotEmpty()) {
-        Text("Not in the food list: " + parsed.unknown.joinToString(", "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-    error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-    Button(onClick = { estimate() }, modifier = Modifier.fillMaxWidth().height(52.dp)) {
-        when {
-            busy -> {
-                CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = LocalContentColor.current)
-                Text("  Working… tap to stop")
-            }
-            photo == null && quickParse(text) != null -> Text("Log it")
-            allLocal -> {
-                Icon(Icons.Filled.Check, contentDescription = null)
-                Text("  Add from the food list")
-            }
-            else -> {
-                Icon(Icons.Filled.AutoAwesome, contentDescription = null)
-                Fit("  Estimate with Gemini")
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SourceButton("Camera", Icons.Filled.PhotoCamera, Modifier.weight(1f)) { shoot() }
+            SourceButton("Gallery", Icons.Filled.PhotoLibrary, Modifier.weight(1f)) { gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+            SourceButton("Barcode", Icons.Filled.QrCodeScanner, Modifier.weight(1f)) { scanBarcode() }
+        }
+        if (notFound) {
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
+                Column(Modifier.padding(12.dp)) {
+                    Text("Barcode not found", fontWeight = FontWeight.SemiBold)
+                    TextButton(onClick = {
+                        notFound = false
+                        side = null
+                        text = "Packaged food: read the nutrition label and log one serving"
+                        shoot()
+                    }) { Text("Photo of the label") }
+                }
             }
         }
-    }
-    if (allLocal && !busy) {
-        TextButton(onClick = { estimate(useAi = true) }, modifier = Modifier.fillMaxWidth()) { Text("Ask Gemini instead") }
+        preview?.let { img ->
+            PhotoPreview(img, "Your meal photo", "Remove photo", 240.dp) { photo = null; side = null }
+            if (sidePreview != null) {
+                PhotoPreview(sidePreview, "Your side photo", "Remove side photo", 160.dp) { side = null }
+            } else {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    FilledTonalButton(onClick = { runCatching { sideCamera.launch(Photos.cameraUri(ctx, side = true)) } }, modifier = Modifier.weight(1f).height(48.dp)) {
+                        Icon(Icons.Filled.PhotoCamera, contentDescription = null, modifier = Modifier.size(20.dp))
+                        Text("  Add side photo")
+                    }
+                    FilledTonalIconButton(onClick = { sideGallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, modifier = Modifier.size(48.dp)) {
+                        Icon(Icons.Filled.PhotoLibrary, contentDescription = "Side photo from gallery")
+                    }
+                }
+            }
+        }
+        OutlinedTextField(
+            value = text, onValueChange = { text = it.take(400); error = null },
+            label = { Text(if (photo != null) "Add details (optional)" else "What did you eat?") },
+            placeholder = { Text("2 rotis, dal, a bowl of curd") },
+            trailingIcon = {
+                IconButton(onClick = {
+                    val i = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                        .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                        .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-IN")
+                        .putExtra(RecognizerIntent.EXTRA_PROMPT, "What did you eat?")
+                    try { voice.launch(i) } catch (x: ActivityNotFoundException) { error = "Voice typing isn't available" }
+                }) { Icon(Icons.Filled.Mic, contentDescription = "Say it") }
+            },
+            minLines = 2, modifier = Modifier.fillMaxWidth(),
+        )
+        if (suggestions.isNotEmpty()) {
+            Text("From the food list", style = MaterialTheme.typography.labelLarge)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                suggestions.forEach { f ->
+                    AssistChip(onClick = { picking = f.n }, label = { ChipLabel(f.n, "${f.k}") })
+                }
+            }
+        }
+        if (parsed != null && parsed.items.isNotEmpty() && parsed.unknown.isNotEmpty()) {
+            Text("Not in the food list: " + parsed.unknown.joinToString(", "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (allLocal && !busy) {
+            TextButton(onClick = { estimate(useAi = true) }, modifier = Modifier.fillMaxWidth()) { Text("Ask Gemini instead") }
+        }
     }
 
     val portion = picking?.let { n -> foods?.byName(n) }
@@ -497,7 +528,7 @@ private fun PortionDialog(f: FoodRef, onDismiss: () -> Unit, onAdd: (Double) -> 
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("1 serving: ${f.s}", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(if (byWeight) "Amount" else portion(f, m), modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+                    Box(Modifier.weight(1f)) { Amount(if (byWeight) "Amount" else portion(f, m), MaterialTheme.typography.titleSmall, MaterialTheme.colorScheme.onSurface) }
                     Stepper(if (byWeight) "${(f.g * m).roundToInt()} ${if (f.unit == "ml") "ml" else "g"}" else if (m == 0.5) "½" else dec2(m), { m = ((m - step) * 100).roundToInt() / 100.0 }, { m = ((m + step) * 100).roundToInt() / 100.0 }, "amount", minusEnabled = m > step + 1e-9)
                 }
                 Text("${fmt(kcal)} kcal", style = MaterialTheme.typography.displaySmall.copy(fontSize = 28.sp, lineHeight = 36.sp), fontWeight = FontWeight.Bold)
@@ -534,7 +565,7 @@ private fun PackagedDialog(p: Packaged, onDismiss: () -> Unit, onAdd: (Double) -
 }
 
 @Composable
-private fun EstimateView(d: AppData, day: String, e: Estimate, onChange: (Estimate) -> Unit, onDiscard: () -> Unit, onLog: () -> Unit) {
+private fun EstimateView(d: AppData, day: String, e: Estimate, onChange: (Estimate) -> Unit, onDiscard: () -> Unit) {
     Row(verticalAlignment = Alignment.Top) {
         Text(e.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
         if (e.conf.isNotBlank()) Text("${e.conf} confidence", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -543,7 +574,7 @@ private fun EstimateView(d: AppData, day: String, e: Estimate, onChange: (Estima
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(it.n, fontWeight = FontWeight.SemiBold)
-                if (it.q.isNotBlank()) Text(it.q, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (it.q.isNotBlank()) Amount(it.q)
             }
             OutlinedTextField(
                 value = if (it.kcal == 0) "" else it.kcal.toString(),
@@ -589,9 +620,5 @@ private fun EstimateView(d: AppData, day: String, e: Estimate, onChange: (Estima
     Row(Modifier.fillMaxWidth().clickable { onChange(e.copy(reg = !e.reg)) }, verticalAlignment = Alignment.CenterVertically) {
         Checkbox(checked = e.reg, onCheckedChange = { onChange(e.copy(reg = it)) })
         Text("Add to favourites")
-    }
-    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        OutlinedButton(onClick = onDiscard, modifier = Modifier.weight(1f).height(52.dp)) { Text("Discard") }
-        Button(onClick = onLog, modifier = Modifier.weight(1f).height(52.dp)) { Text("Log it") }
     }
 }

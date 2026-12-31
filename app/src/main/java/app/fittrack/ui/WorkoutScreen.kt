@@ -693,7 +693,7 @@ private fun UpNext(
     // A lift gets the ring: one arc per set around the move, with whichever clock is running beside it.
     val ringMode = next is Next.Lifting && held == null
     // On its side the ring and the steppers stand next to each other, so both fit on the screen.
-    val low = lowScreen()
+    val low = sideways()
     val steppers: @Composable (Modifier) -> Unit = steppers@{ m ->
         val l = log
         if (next !is Next.Lifting || l == null || held != null) return@steppers

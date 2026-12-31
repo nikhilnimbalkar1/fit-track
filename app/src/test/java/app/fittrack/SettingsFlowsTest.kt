@@ -69,16 +69,13 @@ class SettingsFlowsTest : Flows() {
 
     private fun next() { rule.onNodeWithText("Next").performClick(); frames() }
 
-    /** A large title slides further than a low screen's title is high, so what had slid away may not be kept for the other way round. */
-    @Test
-    fun aPageReadToItsEndStaysOpenWhenThePhoneIsTurned() {
+    /** The app in a window of [size], with the Plan page open and read to its end, so that its title has slid away. */
+    private fun planReadToItsEnd(size: () -> Pair<Int, Int>) {
         seed(sam)
-        var side by mutableStateOf(false)
         val launch = MutableStateFlow<String?>(null)
         show {
-            val w = if (side) 780 else 384
-            val h = if (side) 384 else 780
-            val conf = Configuration(LocalConfiguration.current).apply { screenWidthDp = w; screenHeightDp = h }
+            val (w, h) = size()
+            val conf = Configuration(LocalConfiguration.current).apply { screenWidthDp = w; screenHeightDp = if (w > 384) 384 else 780 }
             CompositionLocalProvider(LocalConfiguration provides conf) { Box(Modifier.requiredSize(w.dp, h.dp)) { App(launch) } }
         }
         frames()
@@ -88,9 +85,30 @@ class SettingsFlowsTest : Flows() {
         val below = list().fetchSemanticsNode().boundsInRoot.top
         repeat(2) { list().performTouchInput { swipeUp(durationMillis = 200) }; frames() }
         assertTrue("the title slid away", list().fetchSemanticsNode().boundsInRoot.top < below)
-        side = true; frames()
+    }
+
+    /** A large title slides further than a low screen's title is high, so what had slid away may not be kept for the other way round. */
+    @Test
+    fun aPageReadToItsEndStaysOpenWhenThePhoneIsTurned() {
+        var size by mutableStateOf(384 to 780)
+        planReadToItsEnd { size }
+        size = 780 to 384; frames()
         assertTrue(shown("Back"))
-        side = false; frames()
+        size = 384 to 780; frames()
+        assertTrue(shown("Back") && seen("Your workouts"))
+    }
+
+    /** As when the phone is turned with the keyboard open: for a moment there's less room than the title had slid away. */
+    @Test
+    fun aPageReadToItsEndStaysOpenWithHardlyAnyRoom() {
+        var size by mutableStateOf(384 to 780)
+        planReadToItsEnd { size }
+        for (h in listOf(140, 100, 40, 0, 780)) { size = 384 to h; frames() }
+        assertTrue(shown("Back"))
+        size = 780 to 384; frames()
+        rule.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange) and hasAnyDescendant(hasText("Your workouts"))).performTouchInput { swipeUp(durationMillis = 200) }; frames()
+        for (h in listOf(60, 20, 0)) { size = 780 to h; frames() }
+        size = 384 to 780; frames()
         assertTrue(shown("Back") && seen("Your workouts"))
     }
 

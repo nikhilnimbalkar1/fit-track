@@ -197,8 +197,8 @@ fun WarmupCard(moves: List<Warm>, p: Progress, anims: Map<String, Anim>, current
 fun WorkoutBandExtra(phase: Phase?, done: Int, total: Int, onChange: () -> Unit, views: @Composable (Modifier) -> Unit) {
     val c = MaterialTheme.colorScheme
     val t = tabColors()
-    // On its side a phone has width to spare and no height, so everything shares one row.
-    val low = lowScreen()
+    // On its side everything shares one row.
+    val low = sideways()
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text("$done / $total sets", style = MaterialTheme.typography.titleSmall, color = t.label)

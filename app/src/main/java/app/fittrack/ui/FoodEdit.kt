@@ -83,7 +83,7 @@ fun FoodEditContent(food: Food, favourite: Boolean, onSave: (Food) -> Unit, onFa
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(i.n, style = MaterialTheme.typography.titleSmall)
-                        if (i.q.isNotEmpty()) Text(i.q, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (i.q.isNotEmpty()) Amount(i.q)
                     }
                     Text(fmt(i.kcal), style = MaterialTheme.typography.titleSmall)
                 }

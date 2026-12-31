@@ -450,7 +450,8 @@ def crashes(when=""):
     mine = "\n".join(l for l in out.splitlines() if l.strip())
     if PKG in mine:
         log(f"!! CRASH in FitTrack {when}")
-        print(mine[-6000:], flush=True)
+        # What went wrong is at the beginning, where it went wrong further down.
+        print(mine if len(mine) < 7000 else mine[:3000] + "\n…\n" + mine[-4000:], flush=True)
         adb("logcat", "-b", "crash", "-c")
         return True
     if when == "at the end":

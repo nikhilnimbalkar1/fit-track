@@ -1,8 +1,9 @@
 package app.fittrack
 
-import org.junit.rules.ExternalResource
-import androidx.test.platform.app.InstrumentationRegistry
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.os.Looper
+import android.view.inspector.WindowInspector
 import androidx.activity.ComponentActivity
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -12,9 +13,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -35,14 +38,27 @@ import app.fittrack.data.Store
 import app.fittrack.ui.App
 import app.fittrack.ui.FitTheme
 import app.fittrack.ui.Taps
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExecutorCoroutineDispatcher
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
+import org.junit.rules.TestWatcher
+import org.junit.runner.Description
 import org.robolectric.Shadows.shadowOf
+import java.io.File
 import java.time.LocalDate
 import java.time.ZoneId
+
+/**
+ * A phone as wide as Android first tries to make a dialog. On a wider one Robolectric measures a dialog twice every time, once at
+ * each width, and one with a text field never comes to rest.
+ */
+internal const val NARROW = "w320dp-h780dp-xxhdpi"
 
 /** As when the app was closed: the store has nothing in memory, and reads its file again. */
 internal fun closeStore() {
@@ -54,18 +70,39 @@ internal fun closeStore() {
 }
 
 /** What the tests that tap through the app share: a phone with the real store underneath, and ways to tap, type and wait. */
+@OptIn(ExperimentalTestApi::class, ExperimentalCoroutinesApi::class)
 abstract class Flows {
-    /** Touched with a finger, as on a phone: a mouse would give what it presses the focus, and the page would move for that. */
+    /** With this dispatcher the screen's own work takes turns on one thread, as on a phone, and not on whichever thread read a file for it. */
     @get:Rule(order = 0)
-    val finger = object : ExternalResource() {
-        override fun before() = InstrumentationRegistry.getInstrumentation().setInTouchMode(true)
-    }
+    val rule = createAndroidComposeRule<ComponentActivity>(StandardTestDispatcher())
 
+    /** A test that fails leaves a picture of the screen and its words in build/shots. */
     @get:Rule(order = 1)
-    val probe = Probe()
-
-    @get:Rule(order = 2)
-    val rule = createAndroidComposeRule<ComponentActivity>()
+    val evidence = object : TestWatcher() {
+        override fun failed(e: Throwable, d: Description) {
+            val out = File("build/shots").apply { mkdirs() }
+            val name = "fail-${d.testClass.simpleName}-${d.methodName}"
+            runCatching {
+                // The page, then the sheets and dialogs over it.
+                val windows = WindowInspector.getGlobalWindowViews()
+                val b = Bitmap.createBitmap(windows.first().width, windows.first().height, Bitmap.Config.ARGB_8888)
+                for (w in windows) {
+                    val at = IntArray(2).also { w.getLocationOnScreen(it) }
+                    w.draw(Canvas(b).apply { translate(at[0].toFloat(), at[1].toFloat()) })
+                }
+                File(out, "$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            }
+            runCatching {
+                val all = rule.onAllNodes(SemanticsMatcher("anything") { true }).fetchSemanticsNodes()
+                File(out, "$name.txt").writeText(all.mapNotNull { n ->
+                    val words = n.config.getOrElseNullable(SemanticsProperties.Text) { null }.orEmpty().map { it.text } +
+                        n.config.getOrElseNullable(SemanticsProperties.ContentDescription) { null }.orEmpty().map { "<$it>" } +
+                        listOfNotNull(n.config.getOrElseNullable(SemanticsProperties.EditableText) { null }?.let { "[${it.text}]" })
+                    if (words.isEmpty()) null else "${n.boundsInRoot} ${words.joinToString(" ")}"
+                }.joinToString("\n"))
+            }
+        }
+    }
 
     protected val today = Day.today()
 
@@ -89,13 +126,14 @@ abstract class Flows {
     /** The moment it's [hour] o'clock on [day], here. */
     protected fun at(day: String, hour: Int): Long = LocalDate.parse(day).atTime(hour, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
 
+    /** That many minutes ago, but never yesterday: the tests also run just after midnight. */
+    protected fun ago(minutes: Int): Long = maxOf(System.currentTimeMillis() - minutes * 60_000L, at(today, 0))
+
     /** Shows [screen] with whatever the store holds, so every saved change shows up on screen as in the app. */
     protected fun show(screen: @Composable (AppData) -> Unit) {
         rule.mainClock.autoAdvance = false
         rule.setContent {
             val d by Store.data.collectAsState()
-            val mode = androidx.compose.ui.platform.LocalInputModeManager.current
-            androidx.compose.runtime.SideEffect { probe.say("input mode ${mode.inputMode}, view in touch mode ${runCatching { (rule.activity as android.app.Activity).window.decorView.isInTouchMode }.getOrNull()}") }
             FitTheme(Settings()) { Surface(color = MaterialTheme.colorScheme.surface) { d?.let { screen(it) } } }
         }
         settle()
@@ -110,10 +148,22 @@ abstract class Flows {
 
     /** Lets saves finish and the screen catch up; the animations don't run on their own here. */
     protected fun settle() {
-        repeat(6) {
-            Thread.sleep(40)
+        repeat(8) {
+            othersDone()
             shadowOf(Looper.getMainLooper()).idle()
             rule.mainClock.advanceTimeByFrame()
+        }
+    }
+
+    /** Waits until the threads that read and write files have nothing left to do. */
+    private fun othersDone() {
+        val pool = (Dispatchers.Default as ExecutorCoroutineDispatcher).executor
+        val until = System.currentTimeMillis() + 5_000
+        var quiet = 0
+        // Twice in a row, as a thread may be between taking up a job and saying that it's busy.
+        while (quiet < 2 && System.currentTimeMillis() < until) {
+            if (IDLE.containsMatchIn(pool.toString())) quiet++ else quiet = 0
+            Thread.sleep(1)
         }
     }
 
@@ -137,25 +187,40 @@ abstract class Flows {
     }
 
     /**
-     * Scrolls whatever [node] is in until all of it shows, unless it's pinned and outside what scrolls. (The test library's own
-     * performScrollTo waits for a clock that moves by itself.)
+     * Scrolls whatever [node] is in until all of it shows and nothing lies over it, unless it's pinned and outside what scrolls.
+     * (The test library's own performScrollTo waits for a clock that moves by itself.)
      */
     protected fun reach(node: SemanticsNodeInteraction): SemanticsNodeInteraction {
-        repeat(10) {
+        var last = Float.NaN
+        repeat(12) {
             val n = node.fetchSemanticsNode()
             val page = generateSequence(n.parent) { it.parent }
                 .firstOrNull { SemanticsActions.ScrollBy in it.config && SemanticsProperties.VerticalScrollAxisRange in it.config } ?: return node
             val view = page.boundsInRoot
+            val end = foot(page)
             val top = n.positionInRoot.y
             val bottom = top + n.size.height
             val by = when {
                 top < view.top -> top - view.top - EDGE
-                bottom > view.bottom -> minOf(bottom - view.bottom + EDGE, top - view.top)
+                bottom > end -> minOf(bottom - end + EDGE, top - view.top)
                 else -> return node
             }
+            // At the end of the page: only a message that goes away by itself can still be in the way.
+            if (top == last) return node.also { messageGone() }
+            last = top
             scroll(page, by)
         }
         return node
+    }
+
+    /** Where what can be seen of [page] ends: a message with Undo or a button that stays in place may lie over its foot. */
+    private fun foot(page: SemanticsNode): Float {
+        val view = page.boundsInRoot
+        val message = SemanticsMatcher("a message") { SemanticsProperties.LiveRegion in it.config && SemanticsActions.Dismiss in it.config }
+        return rule.onAllNodes(hasClickAction() or message).fetchSemanticsNodes()
+            .filter { it.root === page.root && it.boundsInRoot.overlaps(view) && it.boundsInRoot.top > view.center.y }
+            .filter { n -> generateSequence(n) { it.parent }.none { it.id == page.id } }
+            .minOfOrNull { it.boundsInRoot.top } ?: view.bottom
     }
 
     /** Types [text] into the field named [field], over what's there. */
@@ -194,6 +259,7 @@ abstract class Flows {
         val until = System.currentTimeMillis() + 5_000
         while (!check(saved())) {
             assertTrue("Timed out waiting for $what", System.currentTimeMillis() < until)
+            Thread.sleep(10)
             settle()
         }
     }
@@ -209,5 +275,8 @@ abstract class Flows {
     private companion object {
         /** Scrolls this much further, so what's reached isn't right at the edge. */
         const val EDGE = 40f
+
+        /** How the threads for files and sums describe themselves when none is at work and nothing is waiting. */
+        val IDLE = Regex("CPU = 0, blocking = 0,.*global CPU queue size = 0, global blocking queue size = 0")
     }
 }

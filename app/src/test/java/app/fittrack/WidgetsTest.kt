@@ -82,7 +82,9 @@ class WidgetsTest {
     )
 
     /** The texts a widget shows, in order; [says] is what a screen reader reads out for its pictures and buttons. */
-    private class Shown(texts: List<String>, val says: List<String>) : List<String> by texts
+    private class Shown(private val texts: List<String>, val says: List<String>) : List<String> by texts {
+        override fun toString() = "$texts, read out $says"
+    }
 
     /** Every view in a tree that's showing, with where it is from the top left corner of the widget. */
     private fun views(v: View, x: Int = 0, y: Int = 0): List<Pair<View, Rect>> {
@@ -129,7 +131,8 @@ class WidgetsTest {
             all.mapNotNull { it.first.contentDescription?.toString() },
         )
         assertTrue("$name has dotted text: $t", t.none { " · " in it })
-        assertTrue("$name has long text: $t", t.none { it.length > 24 })
+        // The person's own names can be longer than anything FitTrack writes there.
+        assertTrue("$name has long text: $t", t.none { it.length > 24 && it != LONG })
         if (wrong != null) wrong += cutOff(all, pw, ph).map { "$name: $it" } else assertEquals("$name shows everything whole", emptyList<String>(), cutOff(all, pw, ph))
         if (!picture) return t
         val bmp = Bitmap.createBitmap(pw + pad * 2, ph + pad * 2, Bitmap.Config.ARGB_8888)
@@ -249,7 +252,7 @@ class WidgetsTest {
 
     @Test
     fun theWorkoutWidgetIsWholeInEverySizeAndTextSize() {
-        val long = training(1) { w -> renamePlan(w, "A", "Chest, shoulders and triceps").let { x -> x.copy(plans = x.plans!!.map { p -> p.copy(lifts = p.lifts.map { l -> l.copy(name = "Single-arm overhead triceps extension") }) }) } }
+        val long = training(1) { w -> renamePlan(w, "A", LONG).let { x -> x.copy(plans = x.plans!!.map { p -> p.copy(lifts = p.lifts.map { l -> l.copy(name = "Single-arm overhead triceps extension") }) }) } }
         val all = training(total)
         val states = mapOf(
             "lift" to training(1), "rest" to training(1, rest = true), "start" to training(4, rest = true), "warm-up" to sample().copy(workout = WorkoutState()), "long" to long,
@@ -293,5 +296,10 @@ class WidgetsTest {
         app.fittrack.widget.FinishAction().onAction(ctx, id, none)
         val s = Store.data.value!!.workout.sessions.last()
         assertEquals(listOf(SetType.Warmup, SetType.Normal, SetType.Drop), s.lifts.single().sets.map { it.type })
+    }
+
+    private companion object {
+        /** As long as a workout's name can get in the plan. */
+        const val LONG = "Chest, shoulders and triceps"
     }
 }

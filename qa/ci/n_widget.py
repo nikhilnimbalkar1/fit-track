@@ -103,9 +103,9 @@ def main(first="2.6"):
         if sh("getprop sys.boot_completed").strip() == "1": break
         time.sleep(2)
     time.sleep(25); adb("root"); time.sleep(3); adb("wait-for-device"); sh("input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard"); settle(60); connect(); calm()
-    for _ in range(8):
-        # The home screen itself takes a while to draw everything.
-        if len(hosts()) == len(placed()): break
+    for i in range(25):
+        # The home screen itself takes a while to draw everything, up to some minutes on a busy emulator.
+        if len(hosts()) == len(placed()): log("the home screen is there after", i, "looks"); break
         time.sleep(8)
     check("W4-restart", "after restarting the phone", wait=5)
     add_water(); check("W4-restart-water", "a glass of water after the restart")

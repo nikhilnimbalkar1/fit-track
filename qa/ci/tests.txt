@@ -1,13 +1,11 @@
 # Tests for the unit job: 'test Class' or 'test Class.method', and 'picture name*' for renders to print.
-# This run: only the tests that failed in the last one, and those that changed since.
-test GateTest
+# This run: the tap-through tests again after a change to how they wait, and the widgets.
+test FlowsTest
+test FoodFlowsTest
 test GoalsTest
-test HistoryTest
-test WidgetsTest
-test FoodFlowsTest.undoingAFoodKeepsTheWaterLoggedSince
 test ProgressFlowsTest
-test SettingsFlowsTest.aWeightTypedInTheSetupIsTodaysAndTheWorkoutsStay
-test SettingsFlowsTest.trainingWithBodyweightGivesABodyweightPlan
-test SettingsFlowsTest.aPageReadToItsEndStaysOpenWhenThePhoneIsTurned
+test SettingsFlowsTest
+test WidgetsTest
 test WorkoutFlowsTest
 picture widget-*
+picture fail-*

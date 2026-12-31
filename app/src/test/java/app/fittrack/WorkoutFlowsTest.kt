@@ -127,6 +127,7 @@ class WorkoutFlowsTest : Flows() {
     }
 
     @Test
+    @Config(qualifiers = NARROW)
     fun aWeightIsTypedAndOneThatCantBeRightIsRefused() {
         seed(sam.copy(workout = pushDay(), settings = quiet))
         show { WorkoutScreen(it, SnackbarHostState()) }
@@ -229,12 +230,14 @@ class WorkoutFlowsTest : Flows() {
     /** Push day finished today, both exercises done. */
     private fun finished(): AppData {
         var d = sam.copy(workout = pushDay(), settings = quiet)
-        val from = System.currentTimeMillis() - 40 * 60_000
-        repeat(4) { i -> d = d.copy(workout = tick(d.workout, "A", today, SetLog(10, 20.0), from + i * 10 * 60_000L)) }
-        return finishWorkout(d, "A", today, from + 35 * 60_000L)
+        val from = ago(40)
+        val set = (System.currentTimeMillis() - from) / 5
+        repeat(4) { i -> d = d.copy(workout = tick(d.workout, "A", today, SetLog(10, 20.0), from + i * set)) }
+        return finishWorkout(d, "A", today, from + 4 * set)
     }
 
     @Test
+    @Config(qualifiers = NARROW)
     fun aFinishedWorkoutIsPutRightAndDeletingItCanBeUndone() {
         open(finished())
         val before = saved().workout.sessions.single()
@@ -270,7 +273,7 @@ class WorkoutFlowsTest : Flows() {
     fun aPlankIsCountedInSeconds() {
         val plan = WorkoutPlan("A", "Core", listOf(Lift("mine", "Side plank", 1, "30 s"), Lift("mine2", "Dips", 1, "10")), warmup = false)
         var d = sam.copy(workout = WorkoutState(programOn = false, plans = listOf(plan)), settings = quiet)
-        val from = System.currentTimeMillis() - 20 * 60_000
+        val from = ago(20)
         d = d.copy(workout = tick(d.workout, "A", today, SetLog(30, 0.0, 30), from))
         d = d.copy(workout = tick(d.workout, "A", today, SetLog(12, 0.0), from + 60_000))
         open(finishWorkout(d, "A", today, from + 120_000))

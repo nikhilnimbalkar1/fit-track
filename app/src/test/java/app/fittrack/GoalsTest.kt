@@ -11,6 +11,7 @@ import app.fittrack.data.Profile
 import app.fittrack.data.Session
 import app.fittrack.data.Weigh
 import app.fittrack.data.WorkoutState
+import app.fittrack.data.changeSoFar
 import app.fittrack.data.goalLeft
 import app.fittrack.data.goalShare
 import app.fittrack.data.goalWay
@@ -27,6 +28,17 @@ import org.junit.Test
 class GoalsTest {
     // 28 December 2026 is a Monday.
     private val mon = "2026-12-28"
+
+    @Test
+    fun whatChangedHasTheRightWord() {
+        fun so(start: Double, goal: Double, now: Double) = changeSoFar(AppData(profile = Profile(startKg = start, goalKg = goal), weights = listOf(Weigh(mon, now))))
+        assertEquals("Lost" to 2.0, so(82.0, 75.0, 80.0))
+        assertEquals("Gained" to 1.5, so(60.0, 70.0, 61.5))
+        assertEquals("the wrong way", "Gained" to 1.0, so(82.0, 75.0, 83.0))
+        assertEquals("the wrong way", "Lost" to 1.0, so(60.0, 70.0, 59.0))
+        assertEquals("nothing yet", "Gained" to 0.0, so(60.0, 70.0, 60.0))
+        assertEquals("nothing yet", "Lost" to 0.0, so(82.0, 75.0, 82.04))
+    }
 
     private fun person(start: Double, goal: Double, vararg kg: Double, rate: Double = 0.5) = AppData(
         profile = Profile(sex = "m", age = 30, heightCm = 178.0, startKg = start, goalKg = goal, rate = rate),

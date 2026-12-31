@@ -1,5 +1,6 @@
 package app.fittrack.ui
 
+import app.fittrack.data.changeSoFar
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -30,7 +31,6 @@ import app.fittrack.data.kg1
 import app.fittrack.data.plan
 import app.fittrack.data.streak
 import app.fittrack.data.trend
-import kotlin.math.abs
 import kotlin.math.roundToInt
 
 private val ACTIVITY_NAMES = mapOf(1.2 to "Desk job", 1.375 to "Light", 1.55 to "Moderate", 1.725 to "Very active")
@@ -43,7 +43,7 @@ fun ProfileScreen(d: AppData) {
     val pl = plan(d)
     val tr = remember(d.weights) { trend(d.weights) }
     val now = tr.lastOrNull()?.kg ?: pl.cur
-    val lost = p.startKg - pl.cur
+    val (changed, by) = changeSoFar(d, pl)
     val best = remember(d.workout.sessions) { bests(d.workout.sessions).values.sortedByDescending { it.e1rm }.take(3) }
     ScreenScaffold("Profile", onBack = nav.pop, edgeToEdgeBottom = true) {
         item {
@@ -60,7 +60,7 @@ fun ProfileScreen(d: AppData) {
             Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 StatTile("Workouts", "${d.workout.sessions.size}", Modifier.weight(1f).fillMaxHeight())
                 StatTile("Streak", streak(d.workout, today).let { n -> "$n day" + if (n == 1) "" else "s" }, Modifier.weight(1f).fillMaxHeight())
-                StatTile(if (lost >= 0) "Lost" else "Gained", kg1((abs(lost) * 10).roundToInt() / 10.0) + " kg", Modifier.weight(1f).fillMaxHeight())
+                StatTile(changed, "${kg1(by)} kg", Modifier.weight(1f).fillMaxHeight())
             }
         }
         item {

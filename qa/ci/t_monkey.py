@@ -14,6 +14,6 @@ def main(*seeds):
         n = re.search(r"Events injected: (\d+)", out); bad = [l for l in out.splitlines() if "CRASH" in l or "NOT RESPONDING" in l]
         c = crashes(f"monkey seed {s}"); shot(f"monkey-{s}"); d = data()
         note("O9", not bad and not c, f"seed {s}: {n.group(1) if n else '?'} random events, crashes and hangs {bad[:4]}; data readable {d is not None}, {len((d or {}).get('days', {}))} days, plans {[(p['id'], p['name'], len(p['lifts'])) for p in ((d or {}).get('workout') or {}).get('plans', [])][:6]}")
-        if bad: print(out[-3000:], flush=True)
+        for at in [m.start() for m in re.finditer(r"// (?:CRASH|NOT RESPONDING)", out)][:3]: print(out[at:at + 2500], flush=True)
         launch(3); note("O9-after", running(), f"seed {s}: opens again: {' | '.join(words())[:200]}")
         rotate(False)

@@ -75,6 +75,20 @@ class FoodFlowsTest : Flows() {
         assertEquals("the water stays", 3, saved().on(today).water)
     }
 
+    /** What logs the food stays on the screen under a list that's longer than it. */
+    @Test
+    fun aLongListOfFoodsIsLoggedWithoutScrolling() {
+        open(sam)
+        tap("Food"); frames()
+        rule.onNodeWithText("Log food").performClick(); frames()
+        type("What did you eat?", "2 rotis, dal, a bowl of curd, 2 eggs, banana, tea, rice, poha")
+        rule.onNodeWithText("Add from the food list", substring = true).assertIsDisplayed().performClick(); frames()
+        inView("Log it")
+        assertTrue("an amount is two facts", seen("2 pieces") && seen("80 g") && !seen("·", substring = true))
+        rule.onNodeWithText("Log it").performClick(); frames()
+        waitFor("all of it") { it.on(today).food.singleOrNull()?.items?.size == 8 }
+    }
+
     @Test
     fun aLoggedFoodGetsAnotherAmountAndMeal() {
         seed(sam.copy(days = mapOf(today to DayLog(food = listOf(dal(1))))))

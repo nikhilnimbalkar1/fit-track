@@ -13,7 +13,6 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
 import app.fittrack.data.Activity
-import app.fittrack.data.AppData
 import app.fittrack.data.Day
 import app.fittrack.data.DayLog
 import app.fittrack.data.ExEntry
@@ -92,6 +91,7 @@ class ProgressFlowsTest : Flows() {
     }
 
     @Test
+    @Config(qualifiers = NARROW)
     fun aWeighInCanBePutRightDeletedAndBroughtBack() {
         val before = listOf(Weigh(Day.add(today, -40), 84.0), Weigh(Day.add(today, -3), 81.2), Weigh(today, 80.4))
         open(sam.copy(weights = before))
@@ -112,6 +112,7 @@ class ProgressFlowsTest : Flows() {
     }
 
     @Test
+    @Config(qualifiers = NARROW)
     fun allWeighInsAreThereByMonth() {
         val all = (0L until 12L).map { Weigh(Day.add(today, -7 * it), 80 + it / 2.0) }.sortedBy { it.day }
         open(sam.copy(weights = all))

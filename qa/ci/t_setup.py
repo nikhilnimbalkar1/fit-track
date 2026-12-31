@@ -1,5 +1,5 @@
 """B: the guided setup, first time and again with data in the app."""
-import time
+import re, time
 import lib, fix
 from lib import *
 
@@ -42,14 +42,21 @@ def b2():
            ("no height", "Test", "30", "", False), ("height 100", "Test", "30", "100", True), ("height 175,5 with a comma", "Test", "30", "175,5", True), ("no age", "Test", "", "175", True),
            ("name of 60 letters", "A" * 60, "30", "175", True), ("emoji name", "🙂 Zoë", "30", "175", True)]
     for what, n, a, h, want in bad:
-        person(n, a, h, sex=None)
-        got = enabled("Next")
-        note("B2", got == want, f"{what}: Next is {'on' if got else 'off'}; fields now {texts()}")
-    person("Test", "30", "175", sex=None); tap("Next")
+        person(n, a, h, sex=None); typed = texts(); said = goes_on("Your goal")
+        note("B2", (said is None) == want, f"{what}: Next {'goes on' if said is None else f'stays and says {said}'}; fields were {typed}")
+        if said is None: back(); time.sleep(0.8)
+    person("Test", "30", "175", sex=None); tap("Next"); time.sleep(0.8)
     for now, goal, want in [("24", "60", False), ("351", "60", False), ("", "60", False), ("80", "", False), ("80", "24", False), ("1.2.3", "60", False), ("82,5", "75", True), ("80", "80", True), ("350", "25", True)]:
-        goals(now, goal)
-        got = enabled("Next")
-        note("B2", got == want, f"weight '{now}', goal '{goal}': Next is {'on' if got else 'off'}; fields now {texts()}")
+        goals(now, goal); typed = texts(); said = goes_on("Your training")
+        note("B2", (said is None) == want, f"weight '{now}', goal '{goal}': Next {'goes on' if said is None else f'stays and says {said}'}; fields were {typed}")
+        if said is None: back(); time.sleep(0.8)
+
+
+def goes_on(title):
+    """Presses Next: None if the next page came, otherwise what this one says about it."""
+    before = set(words()); tap("Next"); time.sleep(1)
+    now = words()
+    return None if title in now else [w for w in now if w not in before or re.search(r"\d to \d", w)]
 
 
 def to_end(before4=None):
@@ -61,18 +68,11 @@ def to_end(before4=None):
 def b3():
     for age in ("5", "12", "100"):
         fresh(); tap("Let's go"); person("Test", age, "175", "Male")
-        shown = texts()
-        on = enabled("Next")
-        dump(f"age {age}")
-        if age == "5": shot("age-5")
-        tap("Next"); goals("82", "75")
-        w = words()
-        kcal = next((x for x in w if x.endswith("kcal")), "?")
-        tap("Next"); to_end()
-        d = data()
-        note("B3", d["profile"].get("age") is not None, f"age typed '{age}' (field shows {shown[1]}), Next {'on' if on else 'off'}, target {kcal}; saved age: {d['profile'].get('age')}")
-        if age == "5":
-            tab("Food"); up(); shot("food-after-age-5"); dump("Food after a refused age")
+        said = goes_on("Your goal"); shot(f"age-{age}")
+        note("B3", bool(said), f"age typed '{age}': " + ("taken without a word" if said is None else f"stays and says {said}"))
+        if said is None: continue
+        fill(1, "30"); keyboard_away(); tap("Next"); time.sleep(0.8); goals("82", "75"); tap("Next"); to_end()
+        note("B3-put-right", data()["profile"].get("age") == 30, f"put right to 30: saved age {data()['profile'].get('age')}")
 
 
 def b4():
@@ -115,11 +115,12 @@ def b6():
     tab("Today"); shot("today-no-workouts"); tab("Workout"); shot("workout-no-workouts"); dump("Workout with no workouts")
     note("B6-own", True, "I'll build my own: " + " | ".join(words()[:8]))
     pick(None, None); up(1300); time.sleep(0.5); shot("training-days"); dump("training days")
-    for dd in ("Monday", "Wednesday", "Friday"): may_tap(dd, wait=1, exact=False)
+    for dd in ("Mon", "Wed", "Fri"): may_tap(dd, wait=1)
     time.sleep(0.4); shot("training-no-day")
-    note("B6-no-day", enabled("Next") is False, f"no day chosen: Next is {'on' if enabled('Next') else 'off'}")
-    may_tap("Every day instead", scroll=True); time.sleep(0.5)
-    note("B6-every", enabled("Next") is True, f"Every day instead: Next is {'on' if enabled('Next') else 'off'}")
+    said = goes_on("Daily habits"); shot("training-no-day-next")
+    note("B6-no-day", bool(said and any("at least one day" in w for w in said)), f"no day chosen, Next pressed: {'went on' if said is None else said}")
+    may_tap("Every day instead", scroll=True); time.sleep(0.5); said = goes_on("Daily habits")
+    note("B6-every", said is None, f"Every day instead: Next {'goes on' if said is None else f'stays and says {said}'}")
 
 
 T = "2027-01-04"
@@ -133,16 +134,17 @@ def b7():
     note("B7-back", None, f"Back on the first page: in front is now {on_top.strip()[-70:]}")
     launch(2); dump("opened again")
     note("B7-no-way-out", "Start fresh" not in words(), "opened again after going back: " + " | ".join(words()[:6]) + f"; setupDone={data()['setupDone']}")
+    if not see("Start fresh"): settings(); tap("Guided setup", scroll=True); time.sleep(1.5)
     tap("Start fresh"); time.sleep(0.6); shot("start-fresh-question"); tap("Cancel")
     tap("Keep my data"); time.sleep(0.8); shot("keep-1"); dump("Keep my data, step 1")
     tap("Next"); dump("step 2"); shot("keep-2")
     fill(0, "79.5"); keyboard_away(); tap("Next"); shot("keep-3"); dump("step 3")
     before = data()
-    tap("Next"); tap("Next"); tap("Next"); tap("Skip"); tap("Start using FitTrack"); time.sleep(2)
+    tap("Next"); tap("Next"); tap("Next"); tap("Skip"); tap("Save"); time.sleep(2)
     d = data()
     note("B7-keep", len(d["days"]) == len(before["days"]) and len(d["workout"]["sessions"]) == len(before["workout"]["sessions"]), f"Keep my data: {len(d['days'])} days, {len(d['workout']['sessions'])} workouts, {len(d['weights'])} weigh-ins; the weight typed today is {[w for w in d['weights'] if w['day'] == T]}")
     # Weighed already today, then the setup again with another weight.
-    settings(); tap("Guided setup", scroll=True); time.sleep(1); tap("Keep my data"); tap("Next"); fill(0, "77"); keyboard_away(); tap("Next"); tap("Next"); tap("Next"); tap("Next"); tap("Skip"); tap("Start using FitTrack"); time.sleep(2)
+    settings(); tap("Guided setup", scroll=True); time.sleep(1); tap("Keep my data"); tap("Next"); fill(0, "77"); keyboard_away(); tap("Next"); tap("Next"); tap("Next"); tap("Next"); tap("Skip"); tap("Save"); time.sleep(2)
     d = data()
     note("B7-weight-today", any(w["kg"] == 77.0 for w in d["weights"]), f"already weighed today, 77 typed in the setup: saved {[w for w in d['weights'] if w['day'] == T]}")
     # Every day instead, with Keep my workouts.

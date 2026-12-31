@@ -112,6 +112,12 @@ fun goalWay(p: Profile, kg: Double): GoalWay {
 
 fun goalWay(d: AppData): GoalWay = goalWay(d.profile, trend(d.weights).lastOrNull()?.kg ?: d.profile.startKg)
 
+/** What has changed since the start, in tenths of a kilo, with the word for it. Before anything changed, the word is the goal's. */
+fun changeSoFar(d: AppData, pl: Plan = plan(d)): Pair<String, Double> {
+    val lost = ((d.profile.startKg - pl.cur) * 10).roundToInt() / 10.0
+    return (if (lost < 0 || lost == 0.0 && pl.way == GoalWay.Gain) "Gained" else "Lost") to abs(lost)
+}
+
 /** The fastest pace for putting weight on; more than this is mostly fat. */
 const val GAIN_MAX = 0.5
 

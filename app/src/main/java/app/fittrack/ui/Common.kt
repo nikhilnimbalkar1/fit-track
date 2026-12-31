@@ -304,13 +304,20 @@ class Taps {
 @Composable
 fun rememberTaps(): Taps = remember { Taps() }
 
-/** The smallest phones, or a larger display size: two things side by side may have to go under each other. */
+/** The smallest phones, a larger display size, or half a screen: two things side by side may have to go under each other. */
 @Composable
-fun narrowScreen(): Boolean = LocalConfiguration.current.screenWidthDp < 340
+fun narrowScreen(): Boolean = LocalConfiguration.current.screenWidthDp - (if (lowScreen()) RAIL else 0) < 340
+
+/** What the tabs take of the width when they stand at the side. */
+private const val RAIL = 80
 
 /** A window with little height, such as a phone on its side: headers and bars take less of it. */
 @Composable
 fun lowScreen(): Boolean = LocalConfiguration.current.screenHeightDp < 480
+
+/** A phone on its side has width to spare and no height, so what's stacked elsewhere stands side by side. Half a screen has neither. */
+@Composable
+fun sideways(): Boolean = lowScreen() && LocalConfiguration.current.screenWidthDp >= 560
 
 /** Keeps [T] as JSON when the phone is turned or Android closes the app in the background. */
 internal inline fun <reified T> jsonSaver(): Saver<T, String> = Saver(

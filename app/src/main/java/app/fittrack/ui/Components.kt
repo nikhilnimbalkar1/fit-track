@@ -58,6 +58,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -356,7 +357,8 @@ fun ScreenScaffold(
     val pinned: @Composable () -> Unit = {
         if (bar != null) {
             Surface(color = MaterialTheme.colorScheme.surface) {
-                Column((if (edgeToEdgeBottom) Modifier.navigationBarsPadding() else Modifier).onSizeChanged { under.set(me, it.height) }) { bar() }
+                // Above the phone's own bar, unless the tabs are between them.
+                Column(Modifier.navigationBarsPadding().onSizeChanged { under.set(me, it.height) }) { bar() }
             }
             DisposableEffect(under) { onDispose { under.clear(me) } }
         }
@@ -400,8 +402,11 @@ fun ScreenScaffold(
                 else if (onMenu != null) IconButton(onClick = onMenu) { Icon(Icons.Filled.Menu, contentDescription = "Open menu") }
             }
             val c = MaterialTheme.colorScheme
-            if (low) TopAppBar(name, navigationIcon = back, actions = actions, scrollBehavior = behavior, colors = TopAppBarDefaults.topAppBarColors(containerColor = c.surface, scrolledContainerColor = c.surfaceContainer))
-            else LargeTopAppBar(name, navigationIcon = back, actions = actions, scrollBehavior = behavior, colors = TopAppBarDefaults.largeTopAppBarColors(containerColor = c.surface, scrolledContainerColor = c.surfaceContainer))
+            // Measured at its full height whatever room there is: turned with the keyboard open, a page can for a moment be
+            // lower than its title had slid away, and a height below zero closes the app.
+            val whole = Modifier.wrapContentHeight(Alignment.Top, unbounded = true)
+            if (low) TopAppBar(name, whole, navigationIcon = back, actions = actions, scrollBehavior = behavior, colors = TopAppBarDefaults.topAppBarColors(containerColor = c.surface, scrolledContainerColor = c.surfaceContainer))
+            else LargeTopAppBar(name, whole, navigationIcon = back, actions = actions, scrollBehavior = behavior, colors = TopAppBarDefaults.largeTopAppBarColors(containerColor = c.surface, scrolledContainerColor = c.surfaceContainer))
         },
         bottomBar = pinned,
         containerColor = MaterialTheme.colorScheme.surface,
@@ -550,6 +555,11 @@ fun Stats(items: List<Pair<String, String>>, modifier: Modifier = Modifier, colo
         if (items.all { it.first.length <= 6 }) repeat((3 - items.size).coerceAtLeast(0)) { Spacer(Modifier.weight(1f)) }
     }
 }
+
+/** An amount of food, which is kept as "2 pieces · 80 g", as two facts side by side. */
+@Composable
+fun Amount(q: String, style: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.bodySmall, color: Color = MaterialTheme.colorScheme.onSurfaceVariant) =
+    Facts(q.substringBefore(" · "), q.substringAfter(" · ", ""), color = color, style = style)
 
 /** Two short facts on one line with space between them, in place of "4 × 8–10 · 12 kg". */
 @Composable

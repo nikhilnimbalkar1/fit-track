@@ -1,4 +1,4 @@
-"""O: turning, ending the process, going back, dates and zones, damaged data, a year of data, a full phone, no internet for a day."""
+"""O: turning, ending the process, going back, dates and zones, damaged data, two years of data, no internet for a day. A full phone is in n_data."""
 import json, re, time
 import lib, fix
 from lib import *
@@ -98,23 +98,29 @@ def o11():
         note("O11", path[-1:] == ["leaves the app"], f"Back from {name}: {path}")
 
 
-def o12():
-    """No room left on the phone while logging."""
-    tab("Food"); free = int(sh("df /data | tail -1").split()[3]); sh(f"fallocate -l {max(0, free - 200) * 1024} /data/local/tmp/fill || dd if=/dev/zero of=/data/local/tmp/fill bs=1048576 count={free // 1024}", timeout=300); log("free now", sh("df /data | tail -1").split()[3])
-    sh("dd if=/dev/zero of=/data/local/tmp/fill2 bs=4096"); before = len(data()["days"]) if data() else None; fab(); fill(0, "Rice 200 kcal"); keyboard_away(); tap("Log it", scroll=True); time.sleep(1.5); shot("disk-full"); w = " | ".join(words())[:300]; c = crashes("disk full"); size = sh(f"stat -c %s {DATA}")
-    sh("rm /data/local/tmp/fill /data/local/tmp/fill2"); stop(); launch(3); shot("disk-after"); note("O12", not c and data() is not None and len(data()["days"]) >= (before or 0), f"phone full while logging: crash {c}, on screen {w}; the file then had {size} bytes; after making room and opening again: {len((data() or {}).get('days', {}))} days (before {before}), today {[f['name'] for f in day().get('food', [])]}")
-
-
 def o5():
     sh("cmd connectivity airplane-mode enable"); time.sleep(3); tab("Food"); fab(); fill(0, "2 eggs and 1 banana"); keyboard_away(); tap("Add from the food list", exact=False); time.sleep(0.8); tap("Log it", scroll=True); time.sleep(1); tab("Workout"); tap("Log without timing", scroll=True); tab("Today"); top(); shot("offline-today"); note("O5", len(day().get("food", [])) >= 1, f"airplane mode: food {[f['name'] for f in day().get('food', [])]}, sets {(data()['workout']['progress'].get('A') or {}).get('sets')}"); menu("Exercise library"); time.sleep(1.5); note("O5-library", see("exercises"), "library offline: " + " | ".join(words())[:120]); sh("cmd connectivity airplane-mode disable")
 
 
+def o14():
+    """Nothing moves on these, so nothing may be drawn over and over either: that would empty the battery. A blinking cursor is a few frames."""
+    def frames(name):
+        time.sleep(2.5); sh(f"dumpsys gfxinfo {PKG} reset >/dev/null"); time.sleep(5)
+        n = re.search(r"Total frames rendered: (\d+)", sh(f"dumpsys gfxinfo {PKG}")); n = int(n.group(1)) if n else None
+        note("O14-" + name, n is not None and n <= 45, f"{name}, 5 s untouched: {n} frames drawn")
+    tab("Food"); frames("Food"); fab(); time.sleep(1); fill(0, "2 rotis"); frames("log-food"); keyboard_away(); back(); may_tap("Discard", wait=1)
+    launch(2, fresh=True); tab("Progress"); frames("Progress"); fill(0, "80"); frames("weigh-in-field")
+    launch(2, fresh=True); menu("Plan"); frames("Plan"); tap("New workout", scroll=True); time.sleep(0.6); fill(0, "Arms"); frames("new-workout-box"); keyboard_away(); back()
+    launch(2, fresh=True); settings(); frames("Settings"); settings("AI assistant"); fill(0, "some-key"); frames("key-field")
+    launch(2, fresh=True); menu("Profile"); time.sleep(1); tap("Edit profile", scroll=True); time.sleep(1); fill(0, "Another Name"); frames("profile-field"); shot("profile-field")
+
+
 def parts():
     install("new", clean=True); set_date(T + " 10:00:00")
-    b = lambda: fix.base(T); m = lambda: fix.month(T, 14)
+    b = lambda: fix.base(T)
     def nowarm():
         d = fix.base(T)
         for p in d["workout"]["plans"]: p["warmup"] = False
         return d
-    for id, fn, st in (("O1", o1, b), ("O2", o2, b), ("D8", camera, b), ("O5", o5, nowarm), ("O6", o6, b), ("O7", o7, None), ("O8", o8, None), ("O11", o11, b), ("O12", o12, m)):
+    for id, fn, st in (("O1", o1, b), ("O2", o2, b), ("D8", camera, b), ("O5", o5, nowarm), ("O6", o6, b), ("O7", o7, None), ("O8", o8, None), ("O11", o11, b), ("O14", o14, b)):
         part(id, fn, start=st); rotate(False)

@@ -47,6 +47,16 @@ def events(n=14):
     return [re.sub(r" instanceId=\S+| taskRootPackage=\S+| taskRootClass=\S+| flags=\S+", "", l) for l in ls][-n:]
 
 
+def past_google(n):
+    """Google's own page (add an account) lies over some of its apps at first. Back from it, the app itself comes to the front."""
+    met = False
+    for _ in range(4):
+        if "com.google.android.gms" not in front(): break
+        if not met: shot(f"google-over-{n}")
+        met = True; back(); time.sleep(1.2)
+    return met
+
+
 def apps():
     a = begin(); names = list(a); tally = {n: [] for n in names}; bad = 0
     for r, gap in enumerate((1.5, 4, 8, 2.5)):
@@ -55,9 +65,12 @@ def apps():
             if g is None and "GrantPermissions" in front():
                 # The app comes back with its question still open, and can't be used before that's answered.
                 shot(f"question-{n}-{r + 1}"); may_tap("Don", exact=False, wait=2); g = gated(); asked = " after its question"
+            if g is None and past_google(n): g = gated(); asked = " after Google's own page"
             if g is not None:
                 # Up isn't enough: a second screen of the app itself may come over it.
-                time.sleep(2.5); f = front(); tally[n].append(f"{g} s{asked}" if "GateActivity" in f else f"{g} s, THEN COVERED")
+                time.sleep(2.5)
+                if past_google(n): gated(); asked = ", Google's own page over it at first"
+                f = front(); tally[n].append(f"{g} s{asked}" if "GateActivity" in f else f"{g} s, THEN COVERED")
                 if "GateActivity" not in f:
                     bad += 1; log(f"the gate over {n} (round {r + 1}) came after {g} s and is gone 2.5 s later; in front: {f}")
                     if bad <= 6:

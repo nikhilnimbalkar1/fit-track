@@ -1,5 +1,6 @@
 package app.fittrack.ui
 
+import app.fittrack.data.changeSoFar
 import kotlin.math.abs
 import app.fittrack.data.pace
 import app.fittrack.data.goalShare
@@ -116,7 +117,7 @@ private fun ProgressScreenIn(d: AppData, snack: SnackbarHostState, weigh: Weighi
     val pl = plan(d)
     val p = d.profile
     val cur = pl.cur
-    val lost = p.startKg - cur
+    val (changed, by) = changeSoFar(d, pl)
     val list = rememberLazyListState()
     val focus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
@@ -179,7 +180,7 @@ private fun ProgressScreenIn(d: AppData, snack: SnackbarHostState, weigh: Weighi
                     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         StatTile("Trend", "${kg1(tenth(tr.lastOrNull()?.kg ?: cur))} kg", Modifier.weight(1f).fillMaxHeight(), highlight = true,
                             note = rate?.let { (if (it > 0.005) "+" else if (it < -0.005) "−" else "±") + dec2((abs(it) * 100).roundToInt() / 100.0) + " kg a week" })
-                        StatTile(if (lost < 0) "Gained" else "Lost", "${kg1(abs(tenth(lost)))} kg", Modifier.weight(1f).fillMaxHeight())
+                        StatTile(changed, "${kg1(by)} kg", Modifier.weight(1f).fillMaxHeight())
                     }
                 }
                 item {

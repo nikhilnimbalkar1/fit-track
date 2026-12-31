@@ -1,1 +1,12 @@
-[]
+[
+  {"name": "gate rules, Android 15", "api": 35, "script": "t_gate2", "args": "rules"},
+  {"name": "gate while an app is in use, Android 15", "api": 35, "script": "t_gate2", "args": "inuse"},
+  {"name": "gate with squats, Android 15", "api": 35, "script": "t_gate2", "args": "squats"},
+  {"name": "gate allowed after a download, Android 16", "api": 36, "script": "n_gate", "args": "unlock"},
+  {"name": "workout widget, Android 15", "api": 35, "script": "n_widgets", "args": "next"},
+  {"name": "food widget, Android 15", "api": 35, "script": "n_widgets", "args": "food"},
+  {"name": "water widget, Android 15", "api": 35, "script": "n_widgets", "args": "water"},
+  {"name": "every screen, Android 8", "api": 26, "script": "t_tour", "args": ""},
+  {"name": "Exercises page 25 times, Android 8", "api": 26, "script": "t_tour", "args": "library"},
+  {"name": "three buttons at the bottom, Android 15", "api": 35, "script": "t_looks", "args": "buttons dark-buttons landscape-buttons"}
+]

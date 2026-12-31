@@ -15,6 +15,8 @@ data class WorkoutCard(
     val done: Int = 0,
     val sets: Int = 0,
     val step: Step? = null,
+    /** [label] in a few letters, for a widget too narrow for it. */
+    val brief: String = label,
 ) {
     /** The main button's words, and shorter ones for a narrow widget. */
     enum class Step(val words: String, val short: String) { Done("Done", "Done"), Start("Start", "Start"), Timer("Open timer", "Timer"), Finish("Finish workout", "Finish") }
@@ -39,17 +41,18 @@ fun workoutCard(d: AppData, today: String, now: Long, zone: ZoneId = ZoneId.syst
         val s = w.sessions.lastOrNull { it.day == today }
         return when {
             letters(w).isEmpty() -> WorkoutCard("No workouts yet", "Plan your workouts")
-            s != null -> WorkoutCard("Done today", sessionName(w, s), listOfNotNull("${s.minutes} min", nextLine(w, today)))
-            doneToday(w, today) -> WorkoutCard("Done today", nextLine(w, today) ?: "Workout done")
-            else -> WorkoutCard("Rest day", nextLine(w, today) ?: "Nothing planned")
+            s != null -> WorkoutCard("Done today", sessionName(w, s), listOfNotNull("${s.minutes} min", nextLine(w, today)), brief = "Done")
+            doneToday(w, today) -> WorkoutCard("Done today", nextLine(w, today) ?: "Workout done", brief = "Done")
+            else -> WorkoutCard("Rest day", nextLine(w, today) ?: "Nothing planned", brief = "Rest")
         }
     }
     val p = progressOf(w, letter)
     val lifts = liftsOf(w, letter, today)
     val n = nextUp(w, letter, today)
-    val rest = w.restEnd?.takeIf { it > now && n != Next.Done }
+    val rest = w.restEnd?.takeIf { it > now && n != Next.Done }?.let { DateTimeFormatter.ofPattern("h:mm", Locale.ENGLISH).format(Instant.ofEpochMilli(it).atZone(zone)) }
+    val name = planName(w, letter)
     val card = WorkoutCard(
-        label = if (rest != null) "Rest until " + DateTimeFormatter.ofPattern("h:mm", Locale.ENGLISH).format(Instant.ofEpochMilli(rest).atZone(zone)) else planName(w, letter),
+        label = if (rest != null) "Rest until $rest" else name, brief = if (rest != null) "Until $rest" else if (name == "Workout $letter") letter else name,
         title = "All sets done", done = lifts.sumOf { minOf(setsDone(p, it), it.sets) }, sets = lifts.sumOf { it.sets },
     )
     val step = if (p.hold != null) WorkoutCard.Step.Start else WorkoutCard.Step.Done

@@ -28,7 +28,7 @@ def library(times=25):
         for _ in range(2): up(1000); time.sleep(0.4)
         b = words(); top(); c = words(); back(); time.sleep(0.5)
         if a != b and "Search" in c and see("Open menu", wait=3): continue
-        t = time.time(); shot(f"stuck-{i}"); dump(f"stuck {i}"); stuck.append((i, a != b, "Search" in c))
+        t = time.time(); shot(f"stuck-{i}"); log("before Back:", " | ".join(c)[:400]); dump(f"stuck {i}"); stuck.append((i, a != b, "Search" in c))
         log(sh("dumpsys input | sed -n '/Input Dispatcher State/,$p' | cut -c1-200 | head -120")); log(sh("top -b -n 1 | head -20 | cut -c1-140"))
         log(sh("logcat -d -t 400 | grep -i 'inputdisp\\|anr\\|fittrack\\|choreographer\\|skipped\\|input' | tail -60 | cut -c1-240"))
         while time.time() - t < 60 and not see("Open menu"): back(); time.sleep(2)

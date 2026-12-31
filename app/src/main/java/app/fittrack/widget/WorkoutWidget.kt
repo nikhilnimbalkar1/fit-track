@@ -189,10 +189,11 @@ fun WorkoutBody(d: AppData, day: String, now: Long, anims: Map<String, Anim>) {
     val below = room - (title.hDp + under).dp - GAP
     Column(box.padding(PAD)) {
         Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            val label = cut(ctx, card.label, 14, inner - 20.dp - (if (card.sets > 0) 52.dp else 0.dp))
-            // A letter or two of a name say nothing: then there's only the icon.
-            val said = label == card.label || label.length > 4
-            Label(R.drawable.ic_w_dumbbell, if (said) label else card.label, p.onWorkSoft, GlanceModifier.defaultWeight(), if (said) Dp.Infinity else 0.dp)
+            val free = inner - 20.dp - (if (card.sets > 0) wordWidth(ctx, "${card.sets}/${card.sets}", 15) + 8.dp else 0.dp)
+            // Whole, or in short, or most of a long name of the person's own. A few letters of it say nothing: then there's only the icon.
+            val label = listOf(card.label, card.brief).firstOrNull { wordWidth(ctx, it, 14) <= free }
+                ?: cut(ctx, card.label, 14, free).takeIf { it.length > 8 && card.brief == card.label }
+            Label(R.drawable.ic_w_dumbbell, label ?: card.label, p.onWorkSoft, GlanceModifier.defaultWeight(), if (label != null) Dp.Infinity else 0.dp)
             if (card.sets > 0) Count(card.done, card.sets, p.onWorkSoft)
         }
         Spacer(GlanceModifier.height(8.dp))

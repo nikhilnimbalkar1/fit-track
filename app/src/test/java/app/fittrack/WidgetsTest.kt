@@ -105,6 +105,7 @@ class WidgetsTest {
             v !is TextView && v !is ImageView -> null
             at.left < -1 || at.top < -1 || at.right > w + 1 || at.bottom > h + 1 -> "$name sticks out at $at of $w×$h"
             l == null -> null
+            name.endsWith("…") && name.trim().length <= 8 -> "$name is only a few letters"
             (0 until l.lineCount).any { l.getEllipsisCount(it) > 0 } -> "$name is cut short"
             (0 until l.lineCount).any { l.getLineWidth(it) > v.width - v.totalPaddingLeft - v.totalPaddingRight + 1 } -> "$name is wider than its room"
             l.height > v.height + 2 -> "$name is higher than its room"
@@ -208,7 +209,11 @@ class WidgetsTest {
         assertTrue("${water.says}", "Add a glass of water" in water.says && "Remove a glass" !in water.says)
         assertTrue("Remove a glass" in shot("water-135", 135, 230) { WaterBody(d, today) }.says)
         val work = work("narrow", 110, 230, training(1), font = 1.3f)
-        assertTrue("$work ${work.says}", "Set 2 of 4" in work && "Workout A" in work.says)
+        assertTrue("$work ${work.says}", "Set 2 of 4" in work && ("A" in work || "Workout A" in work.says))
+        assertTrue("A" in work("narrow-name", 135, 230, training(1)))
+        // Two cells wide, the time it's rest until is whole.
+        val rest = work("narrow-rest", 175, 230, training(1, rest = true))
+        assertTrue("$rest", rest.any { it.startsWith("Until ") || it.startsWith("Rest until ") })
         work("narrow-finish", 110, 230, training(total).let { it.copy(workout = tick(it.workout, "A", today, now = now)) }, font = 1.3f)
     }
 

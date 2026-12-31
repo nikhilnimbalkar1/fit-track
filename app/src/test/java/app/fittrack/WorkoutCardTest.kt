@@ -55,6 +55,7 @@ class WorkoutCardTest {
         var d = doneOnWidget(push(), mon, now)
         val resting = workoutCard(d, mon, now + 1000, zone)
         assertEquals("a widget can't count down, so it says until when", "Rest until 6:01", resting.label)
+        assertEquals("Until 6:01", resting.brief)
         assertEquals(listOf("Set 2 of 2", "8–10 × 20 kg"), resting.details)
         assertEquals("once it's over it's the workout again", "Push day", workoutCard(d, mon, now + 90_000).label)
 
@@ -72,6 +73,7 @@ class WorkoutCardTest {
         assertEquals(3, over.done)
         val finished = workoutCard(finishWorkout(d, "A", mon, now + 300_000), mon, now + 301_000)
         assertEquals("Done today", finished.label)
+        assertEquals("Done", finished.brief)
         assertEquals("Push day", finished.title)
         assertNull(finished.step)
         assertEquals(listOf("5 min", "Push day tomorrow"), finished.details)
@@ -82,6 +84,7 @@ class WorkoutCardTest {
         val rest = push().let { it.copy(workout = it.workout.copy(scheduleOn = true, schedule = mapOf(3 to "A"))) }
         val card = workoutCard(rest, mon, at(mon, 9))
         assertEquals("Rest day", card.label)
+        assertEquals("Rest", card.brief)
         assertEquals("Push day on Wed", card.title)
         assertNull(card.step)
         assertEquals("No workouts yet", workoutCard(AppData(workout = WorkoutState(plans = emptyList())), mon, at(mon, 9)).label)

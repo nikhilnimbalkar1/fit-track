@@ -243,8 +243,10 @@ def down(px=1100):
 
 
 def top():
+    # On the Android 8 emulator a frame takes 130 ms: a swipe of 150 ms has no movement in it there, so it counts as a tap.
+    ms = 150 if int(sh("getprop ro.build.version.sdk")) >= 29 else 500
     for _ in range(5):
-        sh("input swipe 540 700 540 2000 150")
+        sh(f"input swipe 540 700 540 2000 {ms}")
     time.sleep(0.8)
 
 

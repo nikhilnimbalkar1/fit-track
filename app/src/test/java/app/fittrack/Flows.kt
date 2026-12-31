@@ -1,5 +1,6 @@
 package app.fittrack
 
+import androidx.compose.runtime.snapshots.Snapshot
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.os.Looper
@@ -150,9 +151,15 @@ abstract class Flows {
     protected fun settle() {
         repeat(8) {
             othersDone()
-            shadowOf(Looper.getMainLooper()).idle()
-            rule.mainClock.advanceTimeByFrame()
+            frame()
         }
+    }
+
+    /** One frame, after what a test changed by itself has been noticed and a new window has been laid out. */
+    private fun frame() {
+        Snapshot.sendApplyNotifications()
+        shadowOf(Looper.getMainLooper()).idle()
+        rule.mainClock.advanceTimeByFrame()
     }
 
     /** Waits until the threads that read and write files have nothing left to do. */
@@ -169,7 +176,7 @@ abstract class Flows {
 
     /** Lets a page, sheet or dialog slide in. */
     protected fun frames() {
-        repeat(60) { rule.mainClock.advanceTimeByFrame() }
+        repeat(60) { frame() }
         settle()
     }
 
@@ -245,8 +252,7 @@ abstract class Flows {
     /** Scrolls in one step and runs the frames of it: the test clock doesn't move on its own here. */
     private fun scroll(page: SemanticsNode, by: Float) {
         rule.runOnUiThread { page.config[SemanticsActions.ScrollBy].action?.invoke(0f, by) }
-        repeat(60) { rule.mainClock.advanceTimeByFrame() }
-        settle()
+        frames()
     }
 
     /** Lets a message with Undo go away, so it doesn't lie over what's tapped next. */

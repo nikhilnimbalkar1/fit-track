@@ -1,6 +1,6 @@
 """D: logging food by typing, from the list, saved meals, favourites, undo, older days, rotation, no key, no internet."""
 import time
-import lib, fix
+import fix
 from lib import *
 
 T = "2027-01-04"

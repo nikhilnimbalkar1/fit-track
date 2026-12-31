@@ -1,5 +1,12 @@
 """Helpers for driving FitTrack on an emulator: adb, taps by text, screenshots into the log, dates and app data."""
-import base64, io, json, os, re, subprocess, sys, time, traceback
+import base64
+import io
+import json
+import os
+import re
+import subprocess
+import time
+import traceback
 import xml.etree.ElementTree as ET
 
 PKG = "app.fittrack"
@@ -418,6 +425,17 @@ def which_tab():
     return "?"
 
 
+def food_day():
+    """The day that is chosen in Food's strip of days, by its description."""
+    for n in tree().iter("node"):
+        if n.get("selected") == "true" and n.get("package") == PKG and bounds(n)[1] < 1200:
+            ds = [x.get("content-desc") for x in n.iter("node") if x.get("content-desc")]
+            ts = [x.get("text") for x in n.iter("node") if x.get("text")]
+            if ds or ts:
+                return " / ".join(ds + ts)
+    return "?"
+
+
 def fab():
     """The big "Log food" button at the bottom right of Food. Screen readers get no name for it, so it's found by its place."""
     for n in tree().iter("node"):
@@ -480,7 +498,7 @@ def part(id, fn, start=None, launch_wait=2.5, tab_name=None):
         traceback.print_exc()
         shot(f"{id}-stuck")
         dump(f"{id} stuck")
-        note(id, None, f"COULDN'T FINISH {fn.__name__}: {type(e).__name__} {str(e)[:260]}")
+        note(id, False, f"COULDN'T FINISH {fn.__name__}: {type(e).__name__} {str(e)[:260]}")
     if crashes(id):
         note(id, False, "FitTrack crashed here")
 
@@ -552,7 +570,10 @@ def note(id, ok, text):
 
 
 def summary():
+    """Prints every line again, together. True if nothing failed."""
     print("==== RESULTS ====")
     for r in _results:
         print(" ".join(r))
-    print("==== END ====", flush=True)
+    count = {w: len([1 for r in _results if r[1] == w]) for w in ("PASS", "FAIL", "SEEN")}
+    print(f"==== END: {count['PASS']} passed, {count['FAIL']} failed, {count['SEEN']} to look at ====", flush=True)
+    return not count["FAIL"]

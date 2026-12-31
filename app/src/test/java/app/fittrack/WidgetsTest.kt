@@ -131,8 +131,8 @@ class WidgetsTest {
             all.mapNotNull { it.first.contentDescription?.toString() },
         )
         assertTrue("$name has dotted text: $t", t.none { " · " in it })
-        // The person's own names can be longer than anything FitTrack writes there.
-        assertTrue("$name has long text: $t", t.none { it.length > 24 && it != LONG })
+        // The person's own names can be longer than anything FitTrack writes there, and end in dots where they don't fit.
+        assertTrue("$name has long text: $t", t.none { it.length > 24 && !LONG.startsWith(it.removeSuffix("…")) })
         if (wrong != null) wrong += cutOff(all, pw, ph).map { "$name: $it" } else assertEquals("$name shows everything whole", emptyList<String>(), cutOff(all, pw, ph))
         if (!picture) return t
         val bmp = Bitmap.createBitmap(pw + pad * 2, ph + pad * 2, Bitmap.Config.ARGB_8888)

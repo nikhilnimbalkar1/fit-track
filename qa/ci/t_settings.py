@@ -1,6 +1,8 @@
 """J: every settings page, backup and restore through Android's own file window, wrong files, and what a restore changes."""
-import copy, json, re, time
-import lib, fix
+import json
+import re
+import time
+import fix
 from lib import *
 
 T = "2027-01-04"
@@ -71,7 +73,7 @@ def j3():
     keyboard_away()
 
 
-def pick_here(name=None):
+def pick_here(name=None, rest=1.8):
     """In Android's file window: goes to Downloads and presses Save, or taps the file."""
     time.sleep(1.8); shot("file-window")
     if not see("Downloads", exact=True) or see("Recent", exact=False):
@@ -79,7 +81,7 @@ def pick_here(name=None):
         if b: click((b[-1][0] + b[-1][2]) // 2, (b[-1][1] + b[-1][3]) // 2); time.sleep(1.2)
     if name is None: tap("SAVE", exact=False, wait=4)
     else: tap(name, wait=5, scroll=True)  # exact: every file also has a "Preview the file ..." button
-    time.sleep(1.8)
+    time.sleep(rest)
 
 
 def restore(name, yes=True):
@@ -94,7 +96,7 @@ def restore(name, yes=True):
 def j5():
     tab("Food"); may_tap("More water", scroll=True); time.sleep(0.8)  # the app has written the file itself once
     sh(f"rm -rf {DL}/*"); settings("Backup and restore"); shot("backup"); dump("Backup and restore")
-    tap("Export a backup file"); pick_here(); m = [w for w in words() if "ackup" in w]; shot("exported"); a = data(); note("J5-export", "Backup saved" in m, f"export: {m}; files: {files()}")
+    tap("Export a backup file"); pick_here(rest=0.3); m = [w for w in words() if "ackup" in w]; shot("exported"); a = data(); note("J5-export", "Backup saved" in m, f"export: {m}; files: {files()}")
     n = sh(f"ls {DL}").split()[0]; b = json.loads(sh(f"cat {DL}/{n}")); note("J5-same", {k: v for k, v in b.items() if k != "apiKey"} == {k: v for k, v in a.items() if k != "apiKey"}, f"the file holds what the app holds; keys that differ: {[k for k in set(a) | set(b) if a.get(k) != b.get(k)]}; the Gemini key is in it: {'apiKey' in b and bool(b['apiKey'])}")
     back(); back(); tab("Food"); may_tap("More water", scroll=True); tab("Workout"); may_tap("Skip warm-up", wait=1); tap("Done", scroll=True); time.sleep(0.8)
     q, m = restore(n); shot("restored"); c = data(); note("J5-restore", c["days"] == b["days"] and c["workout"]["progress"] == b["workout"]["progress"], f"restored: {m}; days back {c['days'] == b['days']}, workout back {c['workout']['progress'] == b['workout']['progress']}, a running rest after it: {c['workout'].get('restEnd')}, Undo offered: {snack()}; notifications {notifications()}")
@@ -122,8 +124,9 @@ def j4():
     # The window opens at the top of the phone's storage, or in Downloads, which can't be chosen itself.
     may_tap("Download", wait=2); time.sleep(1); shot("folder-download"); log("Downloads itself can be chosen:", enabled("USE THIS FOLDER"))
     may_tap("Backups", wait=3); time.sleep(1); shot("folder-open"); may_tap("USE THIS FOLDER", wait=3, exact=False); time.sleep(1); (may_tap("ALLOW", wait=3) or may_tap("Allow", wait=1)); time.sleep(2.5); shot("folder-chosen"); dump("folder chosen"); log("uri", S().get("backupUri"), "last", S().get("lastBackup")); log(sh(f"ls {DL}/Backups"))
-    note("J4", f"fittrack-{T}.json" in sh(f"ls {DL}/Backups"), f"first backup: {sh(f'ls {DL}/Backups')}")
-    tap("Back up now"); time.sleep(1.5); note("J4-again", None, f"Back up now a second time: {sh(f'ls {DL}/Backups')}; {[w for w in words() if 'acked' in w]}")
+    there = lambda: sh(f"ls {DL}/Backups").split()
+    note("J4", f"fittrack-daily-{T}.json" in there(), f"first backup: {there()}")
+    tap("Back up now"); time.sleep(0.3); w = [w for w in words() if "acked" in w]; note("J4-again", len([n for n in there() if "daily" in n]) == 1, f"Back up now a second time: {there()}; {w}")
     # A fortnight and more of days, each with the app opened once.
     for i in range(1, 18):
         d = fix.add(T, i); set_date(f"{d} 09:00:00"); stop(); launch(2.2); tab("Food"); may_tap("More water", wait=1, quiet=True); time.sleep(1)

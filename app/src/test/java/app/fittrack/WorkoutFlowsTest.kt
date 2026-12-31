@@ -88,6 +88,8 @@ class WorkoutFlowsTest : Flows() {
                 n is Next.Lifting && "s" in n.lift.reps.split(" ") -> "Start ${n.lift.reps.substringBefore("–")} s"
                 else -> "Log set"
             }
+            // The page goes back to its top after every step, and a tap while it moves only stops it.
+            frames()
             inView(button)
             when (button) {
                 // A countdown would have to run out here.

@@ -1,6 +1,6 @@
 """O: turning, ending the process, going back, dates and zones, damaged data, two years of data, no internet for a day. A full phone is in n_data."""
 import json, re, time
-import lib, fix
+import fix
 from lib import *
 
 T = "2027-01-04"
@@ -46,8 +46,9 @@ def camera():
     time.sleep(3); shot("camera-taken")
     for w in ("Done", "OK", "Confirm"):
         if may_tap(w, wait=1.5, pkg=None, exact=False): break
-    time.sleep(3); shot("photo-in-sheet"); note("D8-camera", see("Estimate", exact=False), "after taking a photo: " + " | ".join(words())[:300]); r = may_tap("Remove photo", wait=1); log("remove photo", r)
-    rotate(); shot("photo-rotated"); rotate(False); note("D8-rotate", None, "the photo after turning: " + " | ".join(words())[:200])
+    time.sleep(3); shot("photo-in-sheet"); note("D8-camera", see("Estimate", exact=False), "after taking a photo: " + " | ".join(words())[:300])
+    fill(0, "2 rotis, dal"); keyboard_away(); rotate(); shot("photo-rotated"); rotate(False); time.sleep(0.6); shot("photo-rotated-back")
+    note("D8-rotate", see("Remove photo") and any("rotis" in x for x in texts()), f"the photo and the words after turning twice: {texts()} | " + " | ".join(words())[:220]); log("remove photo", may_tap("Remove photo", wait=1))
     if not see("Gallery"): fab()
     tap("Gallery"); time.sleep(3); shot("gallery"); dump("gallery", None); back(); time.sleep(1); note("D8-gallery", see("Gallery"), "Back from the gallery: " + " | ".join(words())[:120])
     tap("Barcode"); time.sleep(12); shot("barcode"); note("D9", None, f"Barcode after 12 s: {sh('dumpsys activity activities | grep -m1 topResumedActivity').strip()[-80:]} {' | '.join(words(None))[-260:]}"); time.sleep(20); shot("barcode-32s"); note("D9-later", None, "after 32 s: " + " | ".join(words())[-200:])
@@ -76,7 +77,7 @@ def o8():
         write_data(d); ts = []
         for _ in range(4):
             stop(); time.sleep(1.5); out = launch(3); m = re.search(r"TotalTime: (\d+)", out); ts.append(int(m.group(1)) if m else None)
-        tab("Food"); sh(f"dumpsys gfxinfo {PKG} reset >/dev/null"); w0 = day().get("water", 0); t0 = time.time(); tap("More water", quiet=True); lat = None
+        tab("Food"); sh(f"dumpsys gfxinfo {PKG} reset >/dev/null"); w0 = day().get("water", 0); find("More water") or up(700); t0 = time.time(); tap("More water", quiet=True); lat = None
         for _ in range(40):
             if day().get("water", 0) != w0: lat = round(time.time() - t0, 2); break
             time.sleep(0.1)

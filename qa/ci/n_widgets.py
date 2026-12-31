@@ -1,9 +1,8 @@
 """The widgets' looks and buttons after the redesign: sizes, dark, black, large text, long names, double taps. args: food, next or water."""
 import time
-import lib, fix, t_widgets
+import fix
 from lib import *
-from t_widget import placed, place
-from t_widgets import NAME, W, box, give, press, redraw, resize, show, sizes, looks, two, midnight, food, water
+from widgets import NAME, W, food, give, looks, midnight, place, placed, press, redraw, show, sizes, two, water
 
 MON = "2027-01-04"
 

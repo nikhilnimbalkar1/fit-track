@@ -1,6 +1,6 @@
 """The app gate with both permissions given: does it come over every chosen app every time, and do its rules hold? args: apps | rules | squats | late | midnight | inuse"""
 import re, time
-import lib, fix
+import fix
 from lib import *
 from t_gate import front
 

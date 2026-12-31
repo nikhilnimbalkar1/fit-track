@@ -1,6 +1,6 @@
 """L: today's status on the lock screen: on, with new numbers, over midnight, with a photo, off again; the home wallpaper must stay."""
 import time
-import lib, fix
+import fix
 from lib import *
 
 MON = "2027-01-04"

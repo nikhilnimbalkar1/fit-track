@@ -1,6 +1,6 @@
 """A2: from an older version with data to the new one. args: the older versions."""
-import json, time
-import lib, fix
+import time
+import fix
 from lib import *
 
 T = "2027-01-04"

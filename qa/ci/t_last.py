@@ -1,8 +1,7 @@
 """What was left: the phone's battery limits, a ready-made plan over a half-done workout, changing the workout half way, and Undo right after an activity."""
 import time
-import lib, fix
+import fix
 from lib import *
-from t_gate import front
 from t_gate2 import begin, open_app, gated
 from t_alarms import ALL, alarms, wait_for
 
@@ -27,9 +26,9 @@ def half(n=2):
 
 # ---- battery limits
 
-def three(tag, opened):
-    """The gate, a rest that ends and a reminder, one after the other."""
-    home(); time.sleep(3); open_app(CHROME); g = gated(8); note(f"{tag}-gate", g is not None, f"{opened}: gate {'after %s s' % g if g is not None else 'missing'}; service running {service()}; notifications {notifications()}")
+def three(tag, opened, must=True):
+    """Does the gate come over Chrome? Not a must where Android itself stops it."""
+    home(); time.sleep(3); open_app(CHROME); g = gated(8); note(f"{tag}-gate", g is not None if must else None, f"{opened}: gate {'after %s s' % g if g is not None else 'missing'}; service running {service()}; notifications {notifications()}")
     if g is None: shot(f"{tag}-no-gate")
     home()
 
@@ -42,7 +41,7 @@ def limits():
     sh("cmd power set-mode 0; cmd battery reset"); time.sleep(3)
     # App info, Battery, Restricted: Android's own version of putting an app to sleep.
     begin(); sh(f"cmd appops set {PKG} RUN_ANY_IN_BACKGROUND ignore"); time.sleep(2); log("restricted:", sh(f"cmd appops get {PKG} RUN_ANY_IN_BACKGROUND")); time.sleep(6); three("T1-restricted", "battery use set to Restricted, FitTrack just used")
-    time.sleep(70); three("T1-restricted-later", "a minute later")
+    time.sleep(70); three("T1-restricted-later", "a minute later Android stops FitTrack, which Today and Hard to ignore say", must=False)
     launch(3); shot("restricted-today"); log("FitTrack says", " | ".join(words())[:200]); settings("Hard to ignore"); shot("restricted-page"); dump("Hard to ignore while restricted"); note("T1-says", see("attery"), f"the page says something about the battery: {see('attery')}")
     three("T1-restricted-opened", "after opening FitTrack again")
     kill(); time.sleep(3); three("T1-restricted-killed", "after Android ended FitTrack")

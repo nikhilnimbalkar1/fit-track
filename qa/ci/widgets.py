@@ -1,11 +1,104 @@
-"""M: each widget at several sizes, dark, with large text, and every button on it. args: the widget (food, next, water)."""
-import time
-import lib, fix
+"""Putting FitTrack's widgets on the home screen and using them there, for n_widget and n_widgets."""
+import re, time
+import fix
 from lib import *
-from t_widget import placed, place, launcher
 
 MON = "2027-01-04"
+NAMES = {"Next exercise": "WorkoutWidgetReceiver", "Food and water": "FoodWidgetReceiver", "Water": "WaterWidgetReceiver"}
 NAME = {"food": "Food and water", "next": "Next exercise", "water": "Water"}
+
+
+def placed():
+    """Which FitTrack widgets the home screen holds: id and provider."""
+    out = sh("dumpsys appwidget")
+    part = out.split("Hosts:")[0]
+    got = []
+    for m in re.finditer(r"id=(\d+)(.*?)(?=\n\s*\[\d+\] id=|\Z)", part, re.S):
+        p = re.search(r"app\.fittrack/[\w.]*\.(\w+Receiver)", m.group(2))
+        if p:
+            got.append((int(m.group(1)), p.group(1)))
+    return got
+
+
+def bare_spot():
+    """A point of the home screen with nothing on it, to hold."""
+    taken = [b for t, c, b, n in items() if (b[3] - b[1]) < 1500 and (t or c)]
+    for y in (1250, 1000, 760, 1450, 560):
+        for x in (150, 540, 930):
+            if not any(b[0] - 30 <= x <= b[2] + 30 and b[1] - 30 <= y <= b[3] + 30 for b in taken):
+                return x, y
+    return 540, 1250
+
+
+def drop(x, y, nth):
+    """Older home screens have no Add button: hold the preview, carry it to a page with room and let go."""
+    ev = lambda what, a, b: sh(f"input motionevent {what} {a} {b}")
+    ev("DOWN", x, y); time.sleep(1.5)
+    for k in range(1, 5): ev("MOVE", x + (540 - x) * k // 4, y + (900 - y) * k // 4); time.sleep(0.15)
+    if nth:
+        # The next page comes when the widget is held at the edge.
+        for k in (800, 950, 1070, 1076): ev("MOVE", k, 900); time.sleep(0.15)
+        time.sleep(1.6)
+        for k in (900, 700, 540): ev("MOVE", k, 900); time.sleep(0.15)
+    to = 700 if nth < 2 else 1350
+    for k in range(1, 4): ev("MOVE", 540, 900 + (to - 900) * k // 3); time.sleep(0.25)
+    time.sleep(1); ev("UP", 540, to)
+
+
+def place(label, first=False):
+    """Puts one of the widgets on the home screen the way a person does: hold the home screen, Widgets, FitTrack, the widget, Add."""
+    before = len(placed())
+    for attempt in range(4):
+        home()
+        time.sleep(1)
+        x, y = bare_spot()
+        sh(f"input swipe {x} {y} {x} {y} 1500")
+        time.sleep(1.5)
+        if see("Widgets", exact=True, wait=2): break
+        log("holding the home screen brought no menu, again")
+    if first: shot("long-press-home"); dump("long press on home")
+    tap("Widgets")
+    time.sleep(2.5)
+    if first: shot("widget-picker"); dump("widget picker")
+    fill(0, "FitTrack")
+    time.sleep(1.5)
+    keyboard_away()
+    time.sleep(1)
+    # The app's row, which has the names of its widgets under it, opens the list of them.
+    rows = [b for t, c, b, n in items() if "Next exercise" in t and "," in t]
+    if rows:
+        b = rows[0]
+        click((b[0] + b[2]) // 2, b[1] - 10)
+        time.sleep(2.5)
+    if first: shot("picker-widgets"); dump("picker, the widgets")
+    spot = None
+    for _ in range(6):
+        its = items()
+        whole = [b for t, c, b, n in its if c == label or c.startswith(label + " widget") or c.startswith(label + ",")]
+        name = [b for t, c, b, n in its if t == label]
+        big = [b for b in whole if b[3] - b[1] > 260]
+        if big and big[0][1] < 1900:
+            b = big[0]; spot = (b[0] + b[2]) // 2, min(2000, b[1] + int((b[3] - b[1]) * 0.35)); break
+        if name and name[0][1] > 500:
+            b = name[0]; spot = (b[0] + b[2]) // 2, b[1] - 130; break
+        up(500)
+    if not spot:
+        raise RuntimeError(f"{label} isn't in the picker: " + " | ".join(words(None)))
+    x, y = spot
+    log(f"picker: {label} at", spot, "cells", whole, name)
+    click(x, y)
+    time.sleep(1.8)
+    if first: shot("picker-tapped"); dump("after tapping the widget")
+    for w in ("Add", "Add to home screen", "Add to Home screen"):
+        if may_tap(w, wait=1): break
+    else:
+        drop(x, y, before)
+    time.sleep(3)
+    now = placed()
+    ok = len(now) > before and now[-1][1] == NAMES[label]
+    log("placed", label, ok, now)
+    if len(now) > before and not ok: raise RuntimeError(f"wanted {label}, the picker placed {now[-1]}")
+    return ok
 
 
 def W():
@@ -68,19 +161,6 @@ def food():
     if b: click(b[0] + 120, b[1] + 150); time.sleep(2.5); note("M2-open", None, f"a tap on the calories opens: {' | '.join(words())[:200]}"); shot("food-opened"); back(); home()
 
 
-def nexte():
-    d = fix.base(MON)
-    for p in d["workout"]["plans"]: p["warmup"] = False
-    give(d, "next-start"); n0 = dict((W()["progress"].get("A") or {}).get("sets", {})); r = press("Done"); p = W()["progress"].get("A") or {}; show("next-after-done"); note("M2-done", (p.get("sets") or {}).get("gs") == 1, f"Done on the widget: {n0} -> {p.get('sets')}, rest until {W().get('restEnd')}, restStart {W().get('restStart')}; notifications {notifications()}")
-    r = press("Done"); p = W()["progress"].get("A") or {}; show("next-done-in-rest"); note("M2-done-rest", None, f"Done pressed again during the rest: {p.get('sets')}")
-    r = press("Done", twice=True); p = W()["progress"].get("A") or {}; note("M2-done-twice", None, f"Done tapped twice quickly: {p.get('sets')}"); r = press("Skip"); p = W()["progress"].get("A") or {}; show("next-skip"); note("M2-skip", None, f"Skip: sets {p.get('sets')}, skipped {p.get('skipped')}, a rest is running: {W().get('restEnd')}")
-    d = fix.base(MON)
-    give(d, "next-warmup"); press("Done"); log("warm-up:", (W()["progress"].get("A") or {}).get("warm"))
-    d = fix.base(MON); a = d["workout"]["plans"][0]; a["warmup"] = False; a["finisher"] = None; a["lifts"] = a["lifts"][:1]; a["lifts"][0]["sets"] = 1; a["lifts"][0]["name"] = "Single-arm dumbbell overhead triceps extension with a pause"
-    give(d, "next-long"); press("Done"); redraw(); show("next-all-done"); r = press("Finish workout"); redraw(); show("next-finished"); note("M2-finish", len(W()["sessions"]) == 1, f"Finish workout on the widget: {len(W()['sessions'])} saved {[(s['minutes'], s['sets']) for s in W()['sessions']]}")
-    d = fix.base("2027-01-05"); set_date("2027-01-05 10:00:00"); give(d, "next-rest-day"); set_date(MON + " 10:00:00"); d = fix.base(MON); d["workout"]["plans"] = []; d["workout"]["schedule"] = {}; give(d, "next-no-workouts")
-
-
 def water():
     d = fix.base(MON); give(d, "water-0"); d["days"] = {MON: {"food": [], "act": [], "water": 5}}; give(d, "water-5"); d["days"][MON]["water"] = 12; d["settings"]["waterGoal"] = 20; give(d, "water-12-of-20")
     r = press("Add a glass", ) ; w = (data()["days"].get(MON) or {}).get("water"); show("water-own-plus"); note("M2-water-plus", w == 13 and "/20" in " | ".join(words(None)), f"+ on the Water widget: {w}, it now says {' | '.join(words(None))[-200:]}")
@@ -104,10 +184,3 @@ def two(kind):
 
 def midnight():
     d = fix.month(MON, 3, with_today=True); set_date(f"{MON} 23:58:40"); give(d, "before-midnight"); time.sleep(100); log(sh("date")); show("after-midnight"); note("M3-midnight", None, f"at {sh('date +%H:%M')} the next day, untouched, it says {' | '.join(words(None))[-220:]}"); set_date(MON + " 10:00:00")
-
-
-def main(kind="food"):
-    install("new", clean=True); set_date(MON + " 10:00:00"); write_data(fix.base(MON)); launch(3)
-    place(NAME[kind], first=True); log(placed())
-    for id, fn in ((f"M2-{kind}", {"food": food, "next": nexte, "water": water}[kind]), ("M3", midnight), ("M1-looks", looks), ("M1-sizes", lambda: sizes(kind)), ("M4", lambda: two(kind))):
-        fn.__name__ = id; part(id, fn)

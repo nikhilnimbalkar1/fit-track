@@ -1,6 +1,6 @@
 """O3, O4, O10: every screen with large text, a large display, a small phone, a tablet, sideways, split screen, Arabic and Hindi; and buttons without a name or too small to hit."""
 import time
-import lib, fix
+import fix
 from lib import *
 
 T = "2027-01-04"

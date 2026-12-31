@@ -1,5 +1,8 @@
 package app.fittrack.ui
 
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.FocusRequester
 import kotlinx.serialization.Serializable
 import app.fittrack.data.kg1
 import app.fittrack.data.Ranges
@@ -109,6 +112,9 @@ private fun ActivityScreenIn(d: AppData, snack: SnackbarHostState) {
     var name by rememberSaveable { mutableStateOf("") }
     var own by rememberSaveable { mutableStateOf("") }
     var editing by rememberSaveable { mutableStateOf(false) }
+    // A tap on Edit opens the keyboard too; turning the phone doesn't.
+    var opened by remember { mutableStateOf(false) }
+    val ownField = remember { FocusRequester() }
     var describing by rememberSaveable { mutableStateOf(false) }
     var describe by rememberSaveable { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
@@ -206,8 +212,9 @@ private fun ActivityScreenIn(d: AppData, snack: SnackbarHostState) {
                         OutlinedTextField(
                             own, { own = digits(it, 4) }, label = { Text("kcal burned") }, singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            modifier = Modifier.weight(1f).padding(start = 12.dp),
+                            modifier = Modifier.weight(1f).padding(start = 12.dp).focusRequester(ownField),
                         )
+                        LaunchedEffect(Unit) { if (opened) { opened = false; runCatching { ownField.requestFocus() } } }
                         TextButton(onClick = { editing = false }) { Text("Done") }
                     } else {
                         Column(Modifier.weight(1f).padding(start = 12.dp)) {
@@ -215,7 +222,7 @@ private fun ActivityScreenIn(d: AppData, snack: SnackbarHostState) {
                             Text(if (own.isNotBlank()) "kcal, your number" else "kcal burned", style = MaterialTheme.typography.bodyMedium, color = c.onPrimaryContainer)
                         }
                         if (own.isNotBlank()) TextButton(onClick = { own = "" }) { Text("Reset") }
-                        TextButton(onClick = { editing = true }) { Text("Edit") }
+                        TextButton(onClick = { editing = true; opened = true }) { Text("Edit") }
                     }
                 }
             }

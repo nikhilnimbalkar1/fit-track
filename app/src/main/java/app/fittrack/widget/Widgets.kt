@@ -26,22 +26,23 @@ import kotlinx.coroutines.launch
 object Widgets {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + Crashes.background)
 
-    /** The day and time the widgets show. */
-    class At(val day: String, val ms: Long)
+    /** The day and time the widgets show, and the phone's text and display size they're laid out for. */
+    class At(val day: String, val ms: Long, val size: String = "")
 
     private val time = MutableStateFlow(At(Day.today(), System.currentTimeMillis()))
     internal val at: StateFlow<At> = time
 
-    /** Reads the clock again, so a widget that's still being drawn for an earlier change follows it too. */
-    internal fun lookAgain() {
-        time.value = At(Day.today(), System.currentTimeMillis())
+    /** Reads the clock and the phone's sizes again, so a widget that's still being drawn for an earlier change follows them too. */
+    internal fun lookAgain(context: Context) {
+        val c = context.resources.configuration
+        time.value = At(Day.today(), System.currentTimeMillis(), "${c.fontScale} ${c.densityDpi}")
     }
 
     /** After any change, and when the day changes or a rest ends: redraws the widgets and the lock screen, and takes away reminders for what's done. */
     fun refresh(context: Context) {
         val app = context.applicationContext
         LockScreen.refresh(app)
-        lookAgain()
+        lookAgain(app)
         scope.launch {
             Store.data.value?.let { d -> runCatching { Reminders.tidy(app, d) } }
             runCatching { WorkoutWidget().updateAll(app) }

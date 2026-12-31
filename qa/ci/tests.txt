@@ -1,11 +1,15 @@
-# Tests for the unit job: 'test Class' or 'test Class.method', and 'picture name*' for renders to print.
-# This run: the tap-through tests again after a change to how they wait, and the widgets.
-test FlowsTest
-test FoodFlowsTest
-test GoalsTest
-test ProgressFlowsTest
-test SettingsFlowsTest
+# Single tests to run besides the emulators: 'test Class' or 'test Class.method'. 'picture name*' prints renders.
+# A line 'print the apk' prints the release build, to be signed where the key is.
+test FlowsTest.aSidePhotoAndDishWidthsGoToGeminiWithTheMeal
+test FlowsTest.removingTheMealPhotoRemovesItsSidePhotoToo
+test FlowsTest.withoutASidePhotoOnlyTheMealIsSent
+test FoodFlowsTest.aNewDayStartsOnTodayAndAnOlderOneStaysOnlyWhileItsLookedAt
+test FoodFlowsTest.aLongListOfFoodsIsLoggedWithoutScrolling
+test ProgressFlowsTest.yourOwnCaloriesForAnActivityAreTypedStraightAway
+test ScreensTest
+test SettingsFlowsTest.theSetupGoesOnWhereItWasAfterTheAppCloses
+test SettingsFlowsTest.aPageReadToItsEndStaysOpenWithHardlyAnyRoom
 test WidgetsTest
-test WorkoutFlowsTest
+test WorkoutFlowsTest.theNextStepOfAWholeWorkoutIsAlwaysOnTheScreen
 picture widget-*
 picture fail-*

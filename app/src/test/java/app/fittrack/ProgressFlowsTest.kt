@@ -238,4 +238,19 @@ class ProgressFlowsTest : Flows() {
         assertNull(saved().days[today]?.act?.firstOrNull())
         assertTrue("back on Today", !seen("What did you do"))
     }
+
+    @Test
+    fun yourOwnCaloriesForAnActivityAreTypedStraightAway() {
+        open(sam)
+        tap("Activity"); frames()
+        tap("Run")
+        tap("Edit")
+        val field = hasText("kcal burned") and hasSetTextAction()
+        rule.onNode(field).assertIsFocused()
+        type("kcal burned", "412")
+        tap("Done")
+        assertTrue("the number typed counts", seen("412"))
+        tap("Log 30 min run"); frames()
+        waitFor("the run") { it.days[today]?.act?.singleOrNull()?.kcal == 412 }
+    }
 }

@@ -1,5 +1,6 @@
 package app.fittrack.widget
 
+import androidx.compose.runtime.key
 import android.content.Context
 import android.content.res.Configuration
 import androidx.compose.runtime.Composable
@@ -65,11 +66,11 @@ class WorkoutWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         Store.load(context)
         val anims = runCatching { Anims.load(context) }.getOrDefault(emptyMap())
-        Widgets.lookAgain()
+        Widgets.lookAgain(context)
         provideContent {
             val d by Store.data.collectAsState()
             val at by Widgets.at.collectAsState()
-            d?.let { WorkoutBody(it, at.day, at.ms, anims) }
+            key(at.size) { d?.let { WorkoutBody(it, at.day, at.ms, anims) } }
         }
     }
 }
@@ -165,7 +166,8 @@ fun WorkoutBody(d: AppData, day: String, now: Long, anims: Map<String, Anim>) {
     // What the words and the picture share, once the label, the bar and the button have their room.
     val line = lineHeight(ctx, 14).value
     val room = size.height - PAD * 2 - lineHeight(ctx, if (card.sets > 0) 15 else 14) - 8.dp - (if (card.sets > 0) 6.dp + GAP else 0.dp) - (if (card.step != null) BUTTON + GAP else 0.dp)
-    val beside = anim != null && size.width >= 230.dp
+    // A tall widget has more room for the picture under the words than beside them.
+    val beside = anim != null && size.width >= 230.dp && room < 230.dp
     val picture = if (beside) minOf(inner * 0.42f, 150.dp) else 0.dp
     val title = Art.words(ctx, card.title, 24f, 17f, (inner - (if (beside) picture + GAP else 0.dp)).value, lines = 2, most = room.value)
     val details = card.details.take(((room.value - title.hDp - 4f) / line).toInt().coerceAtLeast(0))

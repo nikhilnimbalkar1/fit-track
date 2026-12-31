@@ -1,6 +1,6 @@
 """B: the guided setup, first time and again with data in the app."""
 import re, time
-import lib, fix
+import fix
 from lib import *
 
 
@@ -114,7 +114,8 @@ def b6():
     pick(None, "I'll build my own"); shot("training-own"); to_end()
     tab("Today"); shot("today-no-workouts"); tab("Workout"); shot("workout-no-workouts"); dump("Workout with no workouts")
     note("B6-own", True, "I'll build my own: " + " | ".join(words()[:8]))
-    pick(None, None); up(1300); time.sleep(0.5); shot("training-days"); dump("training days")
+    # With few plans to choose from, the days are near the top.
+    pick("Core", None); up(900); time.sleep(0.5); shot("training-days"); dump("training days")
     for dd in ("Mon", "Wed", "Fri"): may_tap(dd, wait=1)
     time.sleep(0.4); shot("training-no-day")
     said = goes_on("Daily habits"); shot("training-no-day-next")

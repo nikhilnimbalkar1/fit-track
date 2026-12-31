@@ -1,6 +1,6 @@
 """A: how fast the app opens, what a restart of the phone or a reinstall does, and where the app opens again."""
 import re, time
-import lib, fix
+import fix
 from lib import *
 
 T = "2027-01-04"

@@ -1,4 +1,4 @@
-"""New version: the guided setup's way out, going on where it was, the plan that fits what you train with, today's weight; fields above the keyboard; About; taps that count once."""
+"""Fixed in 2.7: the guided setup's way out, going on where it was, the plan that fits what you train with, today's weight; fields above the keyboard; About; taps that count once."""
 import re, time
 import lib, fix
 from lib import *

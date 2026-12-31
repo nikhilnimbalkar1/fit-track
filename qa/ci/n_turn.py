@@ -1,4 +1,4 @@
-"""New version: every page is read to its end, then the phone is turned on its side and back, twice. It has to stay the same page, and nothing may close."""
+"""Fixed in 2.7: every page is read to its end, then the phone is turned on its side and back, twice. It has to stay the same page, and nothing may close."""
 import time
 import fix
 from lib import *

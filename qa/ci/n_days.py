@@ -1,48 +1,34 @@
-"""New version: every tab opens on today. Overnight in memory, after a restart, across midnight, a day picked and left. And the home of the numbers: streak, report, muscles, goals, words."""
+"""Fixed in 2.7: every tab opens on today. Overnight in memory, after a restart, across midnight, a day picked and left. And the home of the numbers: streak, report, muscles, goals, words."""
 import re, time
-import lib, fix
+import fix
 from lib import *
-from t_today import food_day, where, gone
 
 SUN, MON = "2027-01-10", "2027-01-11"
 AWAY = 15 * 60 + 20
-
-
-def chosen():
-    """The day that's chosen in Food's strip."""
-    return food_day()
-
-
-def onday(day, tag):
-    """What each tab shows, on [day], a Monday or so; opened from the icon."""
-    out = {}
-    shot(tag)
-    t = which_tab()
-    return t
 
 
 def overnight():
     """Each tab left open on Sunday evening and opened from its icon on Monday morning."""
     for name in ("Workout", "Food", "Today", "Progress"):
         set_date(SUN + " 20:00:00"); write_data(fix.base(SUN)); launch(3, fresh=True); tab(name); time.sleep(0.6); home(); set_date(MON + " 08:00:00"); launch(3); t = which_tab(); shot(f"mon-{name}")
-        tab("Food"); fd = chosen(); tab("Workout"); wk = " | ".join(words()[:14]); tab("Today"); td = " | ".join(words()[:10])
+        tab("Food"); fd = food_day(); tab("Workout"); wk = " | ".join(words()[:14]); tab("Today"); td = " | ".join(words()[:10])
         note(f"N3-night-{name}", "11" in fd and "Rest day" not in wk and "MON" in td.upper(), f"{name} left open on Sunday, opened on Monday at 08:00: Food is on {fd!r}; Workout {wk[:140]}; Today {td[:120]}")
     # Food first thing: the breakfast goes to Monday.
-    set_date(SUN + " 20:00:00"); write_data(fix.base(SUN)); launch(3, fresh=True); tab("Food"); home(); set_date(MON + " 08:00:00"); launch(3); shot("food-first"); fd = chosen(); tab("Food") if which_tab() != "Food" else None; tap("Log food"); time.sleep(1); fill(0, "Poha 300 kcal"); keyboard_away(); tap("Log it", scroll=True); time.sleep(1.2)
+    set_date(SUN + " 20:00:00"); write_data(fix.base(SUN)); launch(3, fresh=True); tab("Food"); home(); set_date(MON + " 08:00:00"); launch(3); shot("food-first"); fd = food_day(); tab("Food") if which_tab() != "Food" else None; tap("Log food"); time.sleep(1); fill(0, "Poha 300 kcal"); keyboard_away(); tap("Log it", scroll=True); time.sleep(1.2)
     note("N3-breakfast", [f["name"] for f in (data()["days"].get(MON) or {}).get("food", [])] == ["Poha"], f"Food left open on Sunday, breakfast logged on Monday (strip on {fd!r}): {[(k, [x['name'] for x in v['food']]) for k, v in data()['days'].items()]}")
 
 
 def picked():
     """An older day looked at stays only while it's looked at."""
-    set_date(MON + " 10:00:00"); write_data(fix.month(MON, 14)); launch(3, fresh=True); tab("Food"); tap("Yesterday", exact=False); time.sleep(0.6); a = chosen(); shot("yesterday")
-    home(); time.sleep(3); launch(2); b = chosen(); tab("Today"); tab("Food"); c = chosen(); tap("Yesterday", exact=False); home(); time.sleep(AWAY); launch(3); d = chosen(); shot("away-for-a-while")
+    set_date(MON + " 10:00:00"); write_data(fix.month(MON, 14)); launch(3, fresh=True); tab("Food"); tap("Yesterday", exact=False); time.sleep(0.6); a = food_day(); shot("yesterday")
+    home(); time.sleep(3); launch(2); b = food_day(); tab("Today"); tab("Food"); c = food_day(); tap("Yesterday", exact=False); home(); time.sleep(AWAY); launch(3); d = food_day(); shot("away-for-a-while")
     note("N3-picked", "11" not in a and a == b and "11" in c and "11" in d, f"Yesterday picked: {a!r}; back after 3 s: {b!r}; after another tab: {c!r}; away for {AWAY // 60} minutes: {d!r}")
 
 
 def midnight():
     """Open on the screen while Sunday becomes Monday."""
     for name in ("Workout", "Food", "Today"):
-        set_date(SUN + " 23:59:20"); write_data(fix.base(SUN)); launch(3, fresh=True); tab(name); a = " | ".join(words()[:12]); time.sleep(62); shot(f"midnight-{name}"); w = " | ".join(words()[:14]); f = chosen() if name == "Food" else ""; log(sh("date"))
+        set_date(SUN + " 23:59:20"); write_data(fix.base(SUN)); launch(3, fresh=True); tab(name); a = " | ".join(words()[:12]); time.sleep(62); shot(f"midnight-{name}"); w = " | ".join(words()[:14]); f = food_day() if name == "Food" else ""; log(sh("date"))
         ok = {"Workout": "Rest day" not in w, "Food": "11" in f, "Today": "MON" in w.upper()}[name]; note(f"N3-midnight-{name}", ok, f"{name} open on the screen from 23:59: before {a[:110]}; after {f} {w[:150]}")
     killed()
 
@@ -53,7 +39,7 @@ def killed():
         set_date(SUN + " 20:00:00"); write_data(fix.base(SUN)); launch(3, fresh=True); tab("Food"); tap("Yesterday", exact=False); home(); kill(); set_date(MON + " 08:00:00")
         if how == "icon": launch(3)
         else: sh("input keyevent KEYCODE_APP_SWITCH"); time.sleep(2); click(540, 1100); time.sleep(3)
-        shot(f"killed-{how}"); t = which_tab(); tab("Food"); f = chosen(); note(f"N3-killed-{how}", "11" in f, f"process ended overnight on Food with an older day picked, opened from {how}: tab {t}, Food on {f!r}")
+        shot(f"killed-{how}"); t = which_tab(); tab("Food"); f = food_day(); note(f"N3-killed-{how}", "11" in f, f"process ended overnight on Food with an older day picked, opened from {how}: tab {t}, Food on {f!r}")
 
 
 def muscles():

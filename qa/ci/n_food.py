@@ -1,6 +1,6 @@
-"""New version: the Food page. The button that covered the water, correcting a logged food, barcode that gives up, older days, names after removing a part, plate widths."""
-import re, time
-import lib, fix
+"""Fixed in 2.7: the Food page. The button that covered the water, correcting a logged food, barcode that gives up, older days, names after removing a part, plate widths."""
+import time
+import fix
 from lib import *
 
 T = "2027-01-04"
@@ -57,7 +57,6 @@ def plate():
 
 def camera():
     """Camera, gallery and voice still work."""
-    from t_stress import camera as c
     tab("Food"); tap("Log food"); time.sleep(1); tap("Camera"); time.sleep(4); shot("camera")
     for w in ("NEXT", "Next", "ALLOW", "While using the app"): may_tap(w, wait=1, pkg=None, exact=False)
     for w in ("Shutter", "Take photo"):

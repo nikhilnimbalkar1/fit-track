@@ -1,6 +1,6 @@
-"""New version: a whole workout with the main button always on screen, typed weights, today's changes that leave the plan alone, finished workouts put right, workouts taking turns."""
+"""Fixed in 2.7: a whole workout with the main button always on screen, typed weights, today's changes that leave the plan alone, finished workouts put right, workouts taking turns."""
 import re, time
-import lib, fix
+import fix
 from lib import *
 
 MON = "2027-01-04"

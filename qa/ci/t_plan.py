@@ -1,6 +1,6 @@
 """F: the plan, its workouts and days, sets, supersets, warm-up, ready-made plans, the exercise library and the 12-week program."""
 import copy, time
-import lib, fix
+import fix
 from lib import *
 
 MON = "2027-01-04"
@@ -183,12 +183,10 @@ def f5x():
 
 def f6():
     plan(); tap("Ready-made plans", scroll=True); time.sleep(1); shot("ready"); dump("ready-made plans"); up(); shot("ready-2"); dump("ready-made plans, further down"); top()
-    before = W(); names = [t for t, c, b, n in items(PKG) if b[1] > 500 and t]; log(names)
-    b = next(b for t, c, b, n in items(PKG) if t and b[1] > 620 and b[3] - b[1] > 40 and not t.isupper()); click((b[0] + b[2]) // 2, (b[1] + b[3]) // 2); time.sleep(1.2); shot("one-ready"); dump("one ready-made plan")
-    u = next((t for t, c, b, n in items(PKG) if t.startswith("Use ")), None); log("button:", u)
-    if u: tap(u); time.sleep(1); shot("use-asked"); dump("after pressing it"); may_tap("Replace", wait=1) or may_tap("Use", wait=1); time.sleep(1.2)
-    w = W(); note("F6", None, f"plans now {[(p['id'], p['name'], len(p['lifts'])) for p in w['plans']]}, days {w['schedule']} (were {before['schedule']}), Undo offered: {snack()}")
-    if may_tap("Undo", wait=2): time.sleep(1); note("F6-undo", [p["name"] for p in W()["plans"]] == [p["name"] for p in before["plans"]], f"Undo: {[p['name'] for p in W()['plans']]}")
+    before = W(); tap("Upper / Lower", scroll=True); time.sleep(1.2); shot("one-ready"); dump("one ready-made plan")
+    tap("Use this plan"); time.sleep(0.6); offered = snack(); shot("used"); w = W()
+    note("F6", len(w["plans"]) == 4 and len(w["schedule"]) == 4 and offered, f"plans now {[(p['id'], p['name'], len(p['lifts'])) for p in w['plans']]}, days {w['schedule']} (were {before['schedule']}), Undo offered: {offered}")
+    tap("Undo"); time.sleep(1); w = W(); note("F6-undo", w["plans"] == before["plans"] and w["schedule"] == before["schedule"], f"Undo: {[(p['id'], len(p['lifts'])) for p in w['plans']]}, days {w['schedule']}")
 
 
 def f7():

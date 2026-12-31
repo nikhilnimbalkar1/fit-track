@@ -1,13 +1,16 @@
-# Checks FitTrack on real Android emulators, and runs chosen tests. Only on the QA branch; nothing is released or pushed.
-# Which scripts run, and on which Android version, is in qa/ci/jobs.json; which tests in qa/ci/tests.txt. An empty list
-# leaves that part out. Screenshots are printed in the log as text, because the place this is read from can't download
-# artifacts.
+# Goes through FitTrack's release build on real Android emulators: the gate over other apps, widgets on the home screen,
+# reminders, midnight, updates from older versions, turning, random taps. Nothing is released or pushed.
+# Started by hand, or by a push to a claude/ branch that changes one of these lists:
+# - qa/ci/jobs.json: which script runs on which Android version, each on an emulator of its own. [] leaves this out.
+# - qa/ci/tests.txt: single tests to run as well, while something is being fixed. Usually empty.
+# Results and screenshots are printed in the log as text; qa/fetch.py unpacks them.
 name: QA on an emulator
 
 on:
+  workflow_dispatch:
   push:
-    branches: [claude/project-thread-raap18]
-    paths: ["qa/ci/**", ".github/workflows/qa.yml"]
+    branches: ["claude/**"]
+    paths: [qa/ci/jobs.json, qa/ci/tests.txt]
 
 permissions:
   contents: read

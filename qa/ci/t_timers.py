@@ -1,6 +1,6 @@
 """E7, E8, K4: timed moves and rests, in the app, on another tab, with the screen off and with the app closed; the alarm and its notification."""
 import time
-import lib, fix
+import fix
 from lib import *
 
 MON = "2027-01-04"

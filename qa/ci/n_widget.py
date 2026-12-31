@@ -1,8 +1,8 @@
 """Each widget keeps to its own kind: after updating, after every change, a restart and midnight. args: the version placed first."""
 import time
-import lib, fix
+import fix
 from lib import *
-from t_widget import NAMES, placed, place
+from widgets import NAMES, placed, place
 
 MON = "2027-01-04"
 WORK = ("Done", "Skip", "Start", "Open timer", "Finish workout", "Rest day", "Done today", "No workouts yet", "Up next", "All sets done")

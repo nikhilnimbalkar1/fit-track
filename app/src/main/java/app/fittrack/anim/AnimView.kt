@@ -1,5 +1,6 @@
 package app.fittrack.anim
 
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.translate
 import kotlin.math.abs
@@ -123,6 +124,9 @@ fun animColorsFor(background: Color, onSurface: Color, onSurfaceVariant: Color):
     )
 }
 
+/** True under an open page: nothing is seen there, so nothing needs to move. */
+val LocalCovered = compositionLocalOf { false }
+
 /**
  * Plays [anim] in a loop. Tap to pause. With system animations off it starts paused.
  * [still] shows one fixed moment (0..1) instead. A thumbnail that isn't [interactive] plays without a pause control,
@@ -138,9 +142,9 @@ fun ExerciseAnimation(
     val motionOff = remember { runCatching { Settings.Global.getFloat(ctx.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }.getOrDefault(false) }
     var playing by remember(anim.key) { mutableStateOf(still == null && !motionOff) }
     var u by remember(anim.key) { mutableFloatStateOf(still ?: 0.5f) }
-    val inPreview = LocalInspectionMode.current
-    LaunchedEffect(anim.key, playing) {
-        if (!playing || inPreview) return@LaunchedEffect
+    val held = LocalInspectionMode.current || LocalCovered.current
+    LaunchedEffect(anim.key, playing, held) {
+        if (!playing || held) return@LaunchedEffect
         val from = u
         var start = -1L
         while (true) {

@@ -1,24 +1,10 @@
-"""The app gate in the new version. args: unlock (installed like a downloaded file, allowed through the screen only) | stops (a permission or the battery limit) | slips (apps that open a second screen)"""
-import re, time
-import lib, fix
+"""The app gate, fixed in 2.7. args: unlock (installed like a downloaded file, allowed through the screen only) | stops (a permission or the battery limit) | slips (apps that open a second screen)"""
+import time
+import fix
 from lib import *
-from t_gate import by_files, front, gated, open_app, ops, SWITCHES
+from t_gate import allow, by_files, front, gated, open_app, open_page as page, ops, SWITCHES
 
 MON = "2027-01-04"
-
-
-def page():
-    """Settings, Hard to ignore, from wherever the app comes back."""
-    launch(2.5)
-    for _ in range(8):
-        # The three steps push the rest of the page down, so its first switch is what to look for.
-        if (see("App gate", exact=True) or see("Status on lock screen", exact=True)) and not see("Appearance", exact=True) and "GateActivity" not in front(): return
-        if see("Appearance", exact=True) and see("Hard to ignore", exact=True): tap("Hard to ignore"); time.sleep(1)
-        elif see("Open menu", exact=True): tap("Open menu"); tap("Settings"); time.sleep(1)
-        else:
-            back()
-            if PKG not in front(): launch(2)
-    raise RuntimeError("couldn't get to Hard to ignore: " + " | ".join(words()))
 
 
 def allowed():
@@ -30,16 +16,6 @@ def allowed():
         same = [t or c for t, c, b, n in its if abs((b[1] + b[3]) / 2 - (row[1] + row[3]) / 2) < 90 and (t or c) in ("Allow", "Allowed")]
         out[title] = same[0] if same else "?"
     return out
-
-
-def allow(title):
-    for n in range(4):
-        # Clear of the bottom edge, where a tap belongs to the phone's own gestures.
-        its = items(PKG); row = next((b for t, c, b, n in its if t == title), None)
-        if (row and row[3] < 2050) or n == 3: break
-        up(500)
-    b = next(b for t, c, b, n in its if t == "Allow" and abs((b[1] + b[3]) / 2 - (row[1] + row[3]) / 2) < 90)
-    click((b[0] + b[2]) // 2, (b[1] + b[3]) // 2); time.sleep(2.5)
 
 
 def switch(tag):

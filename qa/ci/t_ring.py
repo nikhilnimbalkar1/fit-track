@@ -1,6 +1,6 @@
 """One whole workout, every set, in the ring view and then in the list: does each view lead from set to set to the end, and is what's saved right?"""
 import re, time
-import lib, fix
+import fix
 from lib import *
 from t_workout import W, prog, big
 

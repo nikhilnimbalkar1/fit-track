@@ -1,6 +1,6 @@
 """Two quick taps on each button that saves something: is it saved twice?"""
 import time
-import lib, fix
+import fix
 from lib import *
 
 T = "2027-01-04"

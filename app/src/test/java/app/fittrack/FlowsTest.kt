@@ -40,10 +40,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.performTextReplacement
 import app.fittrack.ai.Gemini
@@ -347,9 +343,7 @@ class FlowsTest : Flows() {
         }
         seed(d)
         show { x ->
-            camera.Provide {
-                Column(Modifier.verticalScroll(rememberScrollState())) { FoodPane(x, today, true, "lunch", MainScope(), SnackbarHostState()) {} }
-            }
+            camera.Provide { FoodPane(x, today, true, "lunch", MainScope(), SnackbarHostState()) {} }
         }
         waitToSee("Your meal photo")
     }

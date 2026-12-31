@@ -1,5 +1,6 @@
 package app.fittrack.widget
 
+import androidx.compose.runtime.key
 import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -69,11 +70,11 @@ class FoodWidget : GlanceAppWidget() {
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         Store.load(context)
-        Widgets.lookAgain()
+        Widgets.lookAgain(context)
         provideContent {
             val d by Store.data.collectAsState()
             val at by Widgets.at.collectAsState()
-            d?.let { FoodWaterBody(it, at.day) }
+            key(at.size) { d?.let { FoodWaterBody(it, at.day) } }
         }
     }
 }
@@ -169,8 +170,10 @@ internal fun FoodTile(p: WPalette, t: Today, modifier: GlanceModifier, height: D
         Spacer(GlanceModifier.height(8.dp))
         Hero(fmt(abs(t.left)), if (height >= 150.dp) 40f else 30f, if (over) p.error else p.ink, "${fmt(abs(t.left))} ${t.leftWords()}")
         Spacer(GlanceModifier.height(4.dp))
+        // The day's target goes along where it fits.
+        val whole = if (over) "kcal over ${fmt(t.target)}" else "kcal left of ${fmt(t.target)}"
         Text(
-            cut(ctx, if (over) "kcal over ${fmt(t.target)}" else "kcal left of ${fmt(t.target)}", 13, width - 28.dp),
+            if (wordWidth(ctx, whole, 13) <= width - 28.dp) whole else cut(ctx, t.leftWords(), 13, width - 28.dp),
             style = TextStyle(color = if (over) p.error else p.onFoodSoft, fontSize = type(13)), maxLines = 1,
         )
         if (gap != null) {

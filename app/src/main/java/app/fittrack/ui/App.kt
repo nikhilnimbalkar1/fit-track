@@ -1,5 +1,6 @@
 package app.fittrack.ui
 
+import app.fittrack.anim.LocalCovered
 import androidx.compose.runtime.key
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.core.updateTransition
@@ -304,8 +305,9 @@ fun App(launches: MutableStateFlow<String?>, source: StateFlow<AppData?> = Store
             val top = if (data == null) null else routes.lastOrNull()?.let { pageKey(routes.size - 1, it) }
             // A new one once the data is there, so a page that was open is there at once.
             val pages = key(data == null) { updateTransition(top, label = "page") }
-            // Under a page the tabs aren't drawn at all. On Android 10 their icons came through it.
-            Row(Modifier.fillMaxSize().graphicsLayer { alpha = if (pages.currentState != null && pages.targetState != null) 0f else 1f }) {
+            // Under a page the tabs aren't drawn and nothing moves. On Android 10 their icons came through it.
+            val covered = pages.currentState != null && pages.targetState != null
+            Row(Modifier.fillMaxSize().graphicsLayer { alpha = if (covered) 0f else 1f }) {
             // Little height: the tabs stand at the side.
             if (low) NavigationRail(containerColor = MaterialTheme.colorScheme.surfaceContainer, windowInsets = WindowInsets.systemBars.only(WindowInsetsSides.Vertical)) {
                 TABS.forEachIndexed { i, t ->
@@ -353,7 +355,7 @@ fun App(launches: MutableStateFlow<String?>, source: StateFlow<AppData?> = Store
                         CircularProgressIndicator(Modifier.align(Alignment.Center))
                     } else {
                         AnimatedContent(tab, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "tab") { t ->
-                            CompositionLocalProvider(LocalFresh provides fresh[t], LocalPinned provides underTab) {
+                            CompositionLocalProvider(LocalFresh provides fresh[t], LocalPinned provides underTab, LocalCovered provides covered) {
                                 saved.SaveableStateProvider("tab$t") {
                                     when (t) {
                                         TAB_TODAY -> TodayScreen(d, snack)

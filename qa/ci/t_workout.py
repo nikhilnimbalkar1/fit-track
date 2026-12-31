@@ -1,6 +1,6 @@
 """E: a whole workout in the ring view and in the list, finishing, undoing, half-done workouts, history."""
 import time
-import lib, fix
+import fix
 from lib import *
 
 MON, WED = "2027-01-04", "2027-01-06"

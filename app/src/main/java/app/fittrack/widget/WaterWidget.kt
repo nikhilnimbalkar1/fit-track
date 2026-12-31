@@ -1,5 +1,6 @@
 package app.fittrack.widget
 
+import androidx.compose.runtime.key
 import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -26,11 +27,11 @@ class WaterWidget : GlanceAppWidget() {
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         Store.load(context)
-        Widgets.lookAgain()
+        Widgets.lookAgain(context)
         provideContent {
             val d by Store.data.collectAsState()
             val at by Widgets.at.collectAsState()
-            d?.let { WaterBody(it, at.day) }
+            key(at.size) { d?.let { WaterBody(it, at.day) } }
         }
     }
 }

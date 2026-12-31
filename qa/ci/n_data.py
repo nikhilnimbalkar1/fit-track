@@ -1,6 +1,6 @@
-"""New version: nothing typed or saved gets lost. A wrong file, turning the phone, Undo, a full phone, a damaged file, daily backups, long numbers, many workouts."""
+"""Fixed in 2.7: nothing typed or saved gets lost. A wrong file, turning the phone, Undo, a full phone, a damaged file, daily backups, long numbers, many workouts."""
 import json, re, time
-import lib, fix
+import fix
 from lib import *
 from t_settings import pick_here, DL
 

@@ -1,6 +1,6 @@
 """What can be typed as reps when an exercise is added, and what Undo takes back besides the thing it names."""
 import re, time
-import lib, fix
+import fix
 from lib import *
 
 T = "2027-01-04"

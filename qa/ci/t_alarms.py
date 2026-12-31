@@ -1,6 +1,6 @@
 """K, A3: each reminder at its time, what a tap opens, when it must stay quiet, and what's left after a restart, a new time zone and Doze."""
 import re, time
-import lib, fix
+import fix
 from lib import *
 
 MON, TUE, SUN = "2027-01-04", "2027-01-05", "2027-01-10"

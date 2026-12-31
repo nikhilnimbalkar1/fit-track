@@ -1,8 +1,8 @@
-"""New version: reminders on the minute, no pile, the right page on a tap, notifications allowed again, and the lock screen card."""
+"""Fixed in 2.7: reminders on the minute, no pile, the right page on a tap, notifications allowed again, and the lock screen card."""
 import re, time
-import lib, fix
+import fix
 from lib import *
-from t_alarms import ALL, MON, TUE, alarms, wait_for
+from t_alarms import ALL, MON, TUE, wait_for
 
 SUN = "2027-01-10"
 

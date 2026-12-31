@@ -1,5 +1,7 @@
 package app.fittrack.ui
 
+import androidx.compose.foundation.layout.windowInsetsBottomHeight
+import androidx.compose.foundation.layout.tappableElement
 import app.fittrack.anim.LocalCovered
 import androidx.compose.runtime.key
 import androidx.compose.ui.graphics.graphicsLayer
@@ -380,6 +382,10 @@ fun App(launches: MutableStateFlow<String?>, source: StateFlow<AppData?> = Store
                     }
                 }
             }
+            // The phone's three buttons get a ground of their own, or a page scrolls by between them. With gestures there's none.
+            if (routes.isNotEmpty() || low) Box(
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth().windowInsetsBottomHeight(WindowInsets.tappableElement).background(MaterialTheme.colorScheme.surface.copy(alpha = 0.94f)),
+            )
             // Messages show above the tabs and the page's main button, so neither has to wait for them.
             val button = with(LocalDensity.current) { (if (routes.isEmpty()) underTab else underPage).height.toDp() }
             SnackbarHost(snack, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().imePadding().padding(bottom = button + if (routes.isEmpty() && !low) 80.dp else if (button > 0.dp) 0.dp else 8.dp))

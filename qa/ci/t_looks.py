@@ -1,9 +1,10 @@
-"""O3, O4, O10: every screen with large text, a large display, a small phone, a tablet, sideways, split screen, Arabic and Hindi; and buttons without a name or too small to hit."""
+"""O3, O4, O10: every screen with large text, a large display, a small phone, a tablet, sideways, split screen, the phone's three buttons, Arabic and Hindi; and buttons without a name or too small to hit."""
 import time
 import fix
 from lib import *
 
 T = "2027-01-04"
+BUTTONS, GESTURES = (f"cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.{n}" for n in ("threebutton", "gestural"))
 LOOKS = {
     "font200": ("settings put system font_scale 2.0", "settings put system font_scale 1.0"),
     "font130": ("settings put system font_scale 1.3", "settings put system font_scale 1.0"),
@@ -12,6 +13,10 @@ LOOKS = {
     "half": ("wm size 1080x1170; wm density 450", "wm size 1080x2340; wm density 450"),
     "tablet": ("wm size 1600x2560; wm density 320", "wm size 1080x2340; wm density 450"),
     "landscape": ("settings put system accelerometer_rotation 0; settings put system user_rotation 1", "settings put system user_rotation 0"),
+    # The phone's three buttons at the bottom, or at the side when it lies down: nothing may show between them.
+    "buttons": (BUTTONS, GESTURES),
+    "dark-buttons": (BUTTONS + "; cmd uimode night yes", GESTURES + "; cmd uimode night no"),
+    "landscape-buttons": (BUTTONS + "; settings put system accelerometer_rotation 0; settings put system user_rotation 1", GESTURES + "; settings put system user_rotation 0"),
     "arabic": (f"cmd locale set-app-locales {PKG} --locales ar", f"cmd locale set-app-locales {PKG} --locales en-IN"),
     "hindi": (f"cmd locale set-app-locales {PKG} --locales hi-IN", f"cmd locale set-app-locales {PKG} --locales en-IN"),
     "german": (f"cmd locale set-app-locales {PKG} --locales de-DE", f"cmd locale set-app-locales {PKG} --locales en-IN"),
@@ -55,7 +60,7 @@ def go(name):
 
 
 def walk(tag, pages=2):
-    launch(3); rotate() if tag == "landscape" else None
+    launch(3); rotate() if tag.startswith("landscape") else None
     for t in ("Today", "Workout", "Food", "Progress"):
         go(t); page(f"{tag}-{t.lower()}", pages + (1 if t in ("Today", "Workout") else 0))
     go("Progress")
@@ -66,7 +71,7 @@ def walk(tag, pages=2):
     if may_tap("List", wait=2): time.sleep(0.8); page(f"{tag}-list", 2); may_tap("Ring", wait=1)
     go("Food"); time.sleep(0.5)
     if may_tap("Log food", wait=1) or fab(): time.sleep(1); shot(f"{tag}-sheet"); log("sheet:", " | ".join(words())[:500]); scan(f"{tag}-sheet"); fill(0, "2 rotis, dal, a bowl of curd") if fields() else None; time.sleep(1); shot(f"{tag}-sheet-typed"); keyboard_away(); may_tap("Add from the food list", exact=False, wait=2); time.sleep(1); shot(f"{tag}-estimate"); scan(f"{tag}-estimate"); back(); back()
-    launch(2); rotate() if tag == "landscape" else None
+    launch(2); rotate() if tag.startswith("landscape") else None
     for item in ("Profile", "Plan", "Weekly report", "Settings"):
         go("Today"); time.sleep(0.3)
         for _ in range(3): sh("input swipe 400 500 400 1100 150")

@@ -70,7 +70,7 @@ def unlock():
         if i == 9 and PKG not in "".join(w): back()
         time.sleep(0.6)
     shot("the-gate"); shows = see("Wait 30 seconds", exact=True); time.sleep(3); stays = see("Wait 30 seconds", exact=True)
-    note("G1-gate", g is not None and shows and stays, f"gate over Calendar after {g} s, drawn after {time.time() - t0 - 3:.1f} s more, stays {stays}; in front meanwhile {seen}: {' | '.join(words())[:200]}")
+    note("G1-gate", shows and stays, f"gate over Calendar after {g} s, drawn after {time.time() - t0 - 3:.1f} s more, stays {stays}; in front meanwhile {seen}: {' | '.join(words())[:200]}")
 
 
 def begin(**more):

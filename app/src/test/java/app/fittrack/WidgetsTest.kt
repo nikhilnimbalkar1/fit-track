@@ -200,7 +200,10 @@ class WidgetsTest {
         assertTrue("$food ${food.says}", "Log" in food && "Log food" in food.says)
         val tall = shot("food-narrow-tall", 110, 330) { FoodWaterBody(d, today) }
         assertTrue("$tall ${tall.says}", "Log food" in tall.says && "Add a glass of water" in tall.says)
-        shot("food-250", 250, 275, font = 1.3f) { FoodWaterBody(d, today) }
+        assertTrue("Remove a glass" in shot("food-250", 250, 275, font = 1.3f) { FoodWaterBody(d, today) }.says)
+        // One cell high: the number gets smaller beside the button, and the word goes before it's cut.
+        shot("food-low", 148, 92) { FoodWaterBody(sample(extra = 9000), today) }
+        assertTrue("glasses" !in shot("water-low", 175, 60, font = 1.3f) { WaterBody(d, today) })
         val water = shot("water-narrow", 110, 230) { WaterBody(d, today) }
         assertTrue("${water.says}", "Add a glass of water" in water.says && "Remove a glass" !in water.says)
         assertTrue("Remove a glass" in shot("water-135", 135, 230) { WaterBody(d, today) }.says)

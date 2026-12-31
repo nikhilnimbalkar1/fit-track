@@ -3,6 +3,6 @@
 # WidgetsTest goes through 475 sizes instead of 18, which takes a few minutes: for a change to a widget's layout.
 test WidgetsTest
 every widget size
-picture widget-*narrow*
 picture widget-food-250*
-picture widget-water-135*
+picture widget-food-low*
+picture widget-water-low*

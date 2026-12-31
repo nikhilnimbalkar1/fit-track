@@ -117,17 +117,24 @@ def apps():
     home(); time.sleep(2); sh("input keyevent KEYCODE_APP_SWITCH"); time.sleep(2); shot("recents"); click(540, 1000); g = gated(); note("P1-recents", None, f"the last app opened from Recents: gate after {g} s, in front {front()}")
 
 
+def clock(mins):
+    """Sets the phone's clock some minutes ahead, or back. The gate counts its minutes on as if nothing had happened."""
+    sh(f"date $(date -d @$(( $(date +%s) + {mins} * 60 )) +%m%d%H%M%Y.%S)"); time.sleep(1.5)
+
+
 def rules():
     a = begin(); c = a.get("Chrome") or list(a.values())[0]; name = next(n for n, p in a.items() if p == c); other = next(p for n, p in a.items() if p != c)
     home(); time.sleep(3); open_app(c); g = gated(); shot("gate"); log("gate after", g)
     tap("Wait", exact=False); time.sleep(8); home(); time.sleep(2); open_app(c); g = gated(); left = [w for w in words() if w.isdigit()]; note("R-left", g is not None and not left, f"left during the wait and opened again: gate after {g} s, its count {left or 'starts over'}")
     tap("Wait", exact=False); time.sleep(10); rotate(); time.sleep(1); shot("wait-sideways"); w = [x for x in words() if x.isdigit()]; rotate(False); time.sleep(18.5); f = front(); note("R-rotate", "GateActivity" not in f, f"phone turned during the wait (count {w}), 30 s over: in front {f}")
-    def clock(mins): sh(f"date $(date -d @$(( $(date +%s) + {mins} * 60 )) +%m%d%H%M%Y.%S)"); time.sleep(1.5)
-    home(); clock(9); open_app(c); g = gated(5); note("R-9min", g is None, f"9 minutes after the wait {name} opens {'without the gate' if g is None else 'with the gate'}")
-    home(); clock(2); open_app(c); g = gated(6); note("R-11min", g is not None, f"11 minutes after the wait: gate after {g} s")
-    # In the app when the pass ends, then the screen goes off and on.
-    tap("Wait", exact=False); time.sleep(32); log("in", front()); clock(12); time.sleep(4); note("R-in-use", "GateActivity" not in front(), f"the ten minutes end while {name} is in use: in front {front()}")
-    sh("input keyevent KEYCODE_SLEEP"); time.sleep(3); sh("input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard"); g = gated(6); note("R-unlock", g is not None, f"screen off and on in it after that: gate after {g} s")
+    # The app is free for ten minutes, whatever the phone's clock is set to meanwhile.
+    t0 = time.time(); clock(60); time.sleep(4); f = front(); home(); open_app(c); g = gated(5); note("R-clock", "GateActivity" not in f and g is None, f"the clock set an hour ahead in {name}: in front {f}, opened again {'without the gate' if g is None else 'with the gate'}")
+    home(); clock(-60); open_app(c); g = gated(5); note("R-clock-back", g is None, f"set back again: {name} opens {'without the gate' if g is None else 'with the gate'}"); home()
+    def after(mins, tries):
+        while time.time() - t0 < mins * 60: time.sleep(5)
+        open_app(c); return gated(tries)
+    g = after(9, 5); note("R-9min", g is None, f"9 minutes after the wait {name} opens {'without the gate' if g is None else 'with the gate'}"); home()
+    g = after(10.8, 6); note("R-11min", g is not None, f"11 minutes after the wait: gate after {g} s")
     # Start workout, and Back from there.
     if see("Start workout"): tap("Start workout"); time.sleep(2.5); shot("gate-start"); note("R-start", which_tab() == "Workout", f"Start workout opens {which_tab()}: {' | '.join(words())[:120]}"); back(); time.sleep(1); log("Back from it leads to", front())
     # After the phone restarts and after an update, without opening FitTrack.
@@ -170,6 +177,7 @@ def inuse():
         time.sleep(15); f = front()
         if "GateActivity" in f: came = round((time.time() - t0) / 60, 1); break
     note("R-in-use", came is None, f"an app in use for {came or 11.5} minutes after the wait: " + ("the gate came in the middle of it" if came else f"left alone, in front {front()}")); shot("in-use")
+    sh("input keyevent KEYCODE_SLEEP"); time.sleep(3); sh("input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard"); g = gated(8); note("R-unlock", g is not None, f"screen off and on in it after that: gate after {g} s")
     home(); time.sleep(3); open_app(c); g = gated(8); note("R-in-use-again", g is not None, f"left and opened again after that: gate after {g} s")
 
 
@@ -188,7 +196,7 @@ def squats():
         if "GateActivity" not in front(): log("the gate closed after", i + 1, "movements"); break
     time.sleep(1.5); f = front(); shot("squats-end"); note("S-ten", "GateActivity" not in f, f"after ten squats in front: {f}; count {count()}")
     home(); time.sleep(2); o = list(a.values())[1]; open_app(o); g = gated(6); note("S-pass", g is None, f"another chosen app after the squats: {'opens' if g is None else 'gate after %s s' % g}")
-    home(); sh("date $(date -d @$(( $(date +%s) + 3660 )) +%m%d%H%M%Y.%S)"); time.sleep(2); open_app(o); g = gated(8); note("S-hour", g is not None, f"an hour later: gate after {g} s")
+    home(); clock(30); open_app(o); g = gated(8); note("S-clock", g is None, f"the clock set half an hour ahead: {'still open' if g is None else 'gate after %s s' % g}")
 
 
 MANIFEST = """<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="qa.splash" android:versionCode="1" android:versionName="1">

@@ -384,7 +384,7 @@ fun App(launches: MutableStateFlow<String?>, source: StateFlow<AppData?> = Store
             }
             // The phone's three buttons get a ground of their own, or a page scrolls by between them. With gestures there's none.
             if (routes.isNotEmpty() || low) Box(
-                Modifier.align(Alignment.BottomCenter).fillMaxWidth().windowInsetsBottomHeight(WindowInsets.tappableElement).background(MaterialTheme.colorScheme.surface.copy(alpha = 0.94f)),
+                Modifier.align(Alignment.BottomCenter).padding(start = if (routes.isEmpty()) RAIL.dp else 0.dp).fillMaxWidth().windowInsetsBottomHeight(WindowInsets.tappableElement).background(MaterialTheme.colorScheme.surface.copy(alpha = 0.94f)),
             )
             // Messages show above the tabs and the page's main button, so neither has to wait for them.
             val button = with(LocalDensity.current) { (if (routes.isEmpty()) underTab else underPage).height.toDp() }

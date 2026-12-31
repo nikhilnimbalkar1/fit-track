@@ -123,7 +123,7 @@ fun FoodWaterBody(d: AppData, day: String) {
             FoodPill(p, t, GlanceModifier.defaultWeight().fillMaxHeight(), size.height, each)
             if (wide) {
                 Spacer(GlanceModifier.width(8.dp))
-                WaterPill(p, t, GlanceModifier.defaultWeight().fillMaxHeight(), each)
+                WaterPill(p, t, GlanceModifier.defaultWeight().fillMaxHeight(), size.height - 16.dp, each)
             }
         }
         !wide && !tall -> FoodTile(p, t, GlanceModifier.fillMaxSize(), size.height, size.width, round = 24.dp)
@@ -212,7 +212,7 @@ private fun GlassPic(p: WPalette, t: Today, hDp: Dp) {
 internal fun WaterTile(p: WPalette, t: Today, modifier: GlanceModifier, height: Dp, width: Dp, round: Dp = 20.dp) {
     val inner = width - 28.dp
     // On a narrow tile the add button keeps its plus and drops the word, so neither gets cut; on the narrowest it's there alone.
-    val less = inner - 46.dp >= BUTTON
+    val less = inner - 46.dp >= 38.dp
     val add = if (less) inner - 46.dp else inner
     val word = pillWidth(LocalContext.current, "Glass", icon = true) <= add
     // What's left for the glass once the label and the buttons have their room.
@@ -238,22 +238,28 @@ internal fun WaterTile(p: WPalette, t: Today, modifier: GlanceModifier, height: 
 
 @Composable
 private fun FoodPill(p: WPalette, t: Today, modifier: GlanceModifier, height: Dp, width: Dp) {
+    val ctx = LocalContext.current
+    val number = fmt(abs(t.left))
     // On the narrowest widget the words need the button's room; a tap on them logs food as well.
-    val button = width - 22.dp - 44.dp >= wordWidth(LocalContext.current, t.leftWords(), 13)
+    val button = width - 22.dp - BUTTON >= wordWidth(ctx, t.leftWords(), 13)
+    val room = width - 22.dp - (if (button) BUTTON + 4.dp else 0.dp)
+    val heroes = (if (height < 76.dp) listOf(22f, 18f) else listOf(26f, 22f, 18f)).map { Art.serif(ctx, number, it) }
     Row(modifier.cornerRadius(18.dp).background(p.foodSoft).padding(start = 14.dp, end = 8.dp).clickable(openFood()), verticalAlignment = Alignment.CenterVertically) {
         Column(GlanceModifier.defaultWeight()) {
-            Tinted(Art.serif(LocalContext.current, fmt(abs(t.left)), if (height < 76.dp) 22f else 26f), if (t.left < 0) p.error else p.ink, "${fmt(abs(t.left))} ${t.leftWords()}")
+            Tinted(heroes.firstOrNull { it.wDp.dp <= room } ?: heroes.last(), if (t.left < 0) p.error else p.ink, "$number ${t.leftWords()}")
             Text(t.leftWords(), style = TextStyle(color = if (t.left < 0) p.error else p.onFoodSoft, fontSize = type(13)), maxLines = 1)
         }
-        if (button) CircleIconButton(ImageProvider(R.drawable.ic_w_camera), "Log food", logFood(), GlanceModifier.size(44.dp), backgroundColor = p.food, contentColor = p.onFood)
+        if (button) CircleIconButton(ImageProvider(R.drawable.ic_w_camera), "Log food", logFood(), GlanceModifier.size(BUTTON), backgroundColor = p.food, contentColor = p.onFood)
     }
 }
 
 @Composable
-internal fun WaterPill(p: WPalette, t: Today, modifier: GlanceModifier, width: Dp) {
+internal fun WaterPill(p: WPalette, t: Today, modifier: GlanceModifier, height: Dp, width: Dp) {
     // The count and the button always; the word and the picture where there's room for them.
-    val room = width - 18.dp - 44.dp
-    val need = wordWidth(LocalContext.current, "glasses", 13)
+    val ctx = LocalContext.current
+    val room = width - 18.dp - BUTTON
+    val need = wordWidth(ctx, "glasses", 13)
+    val word = room >= need && height >= lineHeight(ctx, 17) + lineHeight(ctx, 13)
     Row(modifier.cornerRadius(18.dp).background(p.waterSoft).padding(start = 10.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         if (room >= need + 40.dp) {
             GlassPic(p, t, 40.dp)
@@ -261,10 +267,10 @@ internal fun WaterPill(p: WPalette, t: Today, modifier: GlanceModifier, width: D
         }
         Column(GlanceModifier.defaultWeight()) {
             Count(t.water, t.goal, p.onWaterSoft, if (room >= need) 17 else 14, room)
-            if (room >= need) Text("glasses", style = TextStyle(color = p.onWaterSoft, fontSize = type(13)), maxLines = 1)
+            if (word) Text("glasses", style = TextStyle(color = p.onWaterSoft, fontSize = type(13)), maxLines = 1)
         }
         CircleIconButton(
-            ImageProvider(R.drawable.ic_w_add), "Add a glass of water", addGlass(1), GlanceModifier.size(44.dp),
+            ImageProvider(R.drawable.ic_w_add), "Add a glass of water", addGlass(1), GlanceModifier.size(BUTTON),
             backgroundColor = p.water, contentColor = p.onWater,
         )
     }

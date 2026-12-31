@@ -309,7 +309,7 @@ fun rememberTaps(): Taps = remember { Taps() }
 fun narrowScreen(): Boolean = LocalConfiguration.current.screenWidthDp - (if (lowScreen()) RAIL else 0) < 340
 
 /** What the tabs take of the width when they stand at the side. */
-private const val RAIL = 80
+const val RAIL = 80
 
 /** A window with little height, such as a phone on its side: headers and bars take less of it. */
 @Composable

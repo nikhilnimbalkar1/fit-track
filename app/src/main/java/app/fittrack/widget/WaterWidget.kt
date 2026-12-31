@@ -47,7 +47,7 @@ fun WaterBody(d: AppData, day: String) {
     val t = Today(d, day)
     if (size.height < SLIM) {
         Box(GlanceModifier.fillMaxSize().cornerRadius(24.dp).background(p.card).padding(8.dp)) {
-            WaterPill(p, t, GlanceModifier.fillMaxSize(), size.width - 16.dp)
+            WaterPill(p, t, GlanceModifier.fillMaxSize(), size.height - 16.dp, size.width - 16.dp)
         }
     } else {
         WaterTile(p, t, GlanceModifier.fillMaxSize(), size.height, size.width, round = 24.dp)

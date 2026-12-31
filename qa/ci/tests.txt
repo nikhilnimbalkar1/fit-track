@@ -1,15 +1,9 @@
 # Single tests to run besides the emulators: 'test Class' or 'test Class.method'. 'picture name*' prints renders.
 # A line 'print the apk' prints the release build, to be signed where the key is.
-test FlowsTest.aSidePhotoAndDishWidthsGoToGeminiWithTheMeal
-test FlowsTest.removingTheMealPhotoRemovesItsSidePhotoToo
-test FlowsTest.withoutASidePhotoOnlyTheMealIsSent
-test FoodFlowsTest.aNewDayStartsOnTodayAndAnOlderOneStaysOnlyWhileItsLookedAt
-test FoodFlowsTest.aLongListOfFoodsIsLoggedWithoutScrolling
-test ProgressFlowsTest.yourOwnCaloriesForAnActivityAreTypedStraightAway
-test ScreensTest
-test SettingsFlowsTest.theSetupGoesOnWhereItWasAfterTheAppCloses
-test SettingsFlowsTest.aPageReadToItsEndStaysOpenWithHardlyAnyRoom
 test WidgetsTest
-test WorkoutFlowsTest.theNextStepOfAWholeWorkoutIsAlwaysOnTheScreen
-picture widget-*
-picture fail-*
+test WorkoutCardTest
+picture widget-food*
+picture widget-workout-set-*
+picture widget-workout-3x2*
+picture widget-workout-4x2*
+picture widget-workout-2x*

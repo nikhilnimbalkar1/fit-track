@@ -65,28 +65,37 @@ object Art {
         return Pic(b, w / s, h / s)
     }
 
+    /** [text] set in the app's serif, [widthDp] wide. */
+    private class Words(context: Context, private val text: String, widthDp: Float) {
+        val s = scale(context)
+        val w = (widthDp * s).toInt().coerceAtLeast(1)
+        private val p = TextPaint(paint()).apply { typeface = runCatching { ResourcesCompat.getFont(context, R.font.newsreader_medium) }.getOrNull() }
+
+        fun lay(size: Float, max: Int): StaticLayout {
+            p.textSize = size * s
+            return StaticLayout.Builder.obtain(text, 0, text.length, p, w).setMaxLines(max).setEllipsize(TextUtils.TruncateAt.END).setIncludePad(false).setLineSpacing(0f, 0.95f).build()
+        }
+
+        fun fits(size: Float, lines: Int, most: Float): Boolean {
+            val l = lay(size, Int.MAX_VALUE)
+            return l.lineCount <= lines && l.height <= most * s && text.split(' ').all { p.measureText(it) <= w }
+        }
+    }
+
+    /** Whether [text] shows whole at [sp] on at most [lines] lines, [widthDp] wide and at most [most] high. */
+    fun fits(context: Context, text: String, sp: Float, widthDp: Float, lines: Int, most: Float): Boolean = Words(context, text, widthDp).fits(sp, lines, most)
+
     /**
      * [text] in the app's serif on at most [lines] lines, [widthDp] wide and at most [most] high: as big as fits from [sp] down
      * to [least]. Words stay whole; what still doesn't fit ends in "…".
      */
     fun words(context: Context, text: String, sp: Float, least: Float, widthDp: Float, lines: Int, most: Float): Pic {
-        val s = scale(context)
-        val w = (widthDp * s).toInt().coerceAtLeast(1)
-        val p = TextPaint(paint()).apply { typeface = runCatching { ResourcesCompat.getFont(context, R.font.newsreader_medium) }.getOrNull() }
-        fun lay(size: Float, max: Int): StaticLayout {
-            p.textSize = size * s
-            return StaticLayout.Builder.obtain(text, 0, text.length, p, w).setMaxLines(max).setEllipsize(TextUtils.TruncateAt.END).setIncludePad(false).setLineSpacing(0f, 0.95f).build()
-        }
-        fun fits(size: Float): Boolean {
-            val l = lay(size, Int.MAX_VALUE)
-            return l.lineCount <= lines && l.height <= most * s && text.split(' ').all { p.measureText(it) <= w }
-        }
-        val size = generateSequence(sp) { it - 1f }.takeWhile { it > least }.firstOrNull { fits(it) } ?: least
-        val oneLine = lay(size, 1).height
-        val l = lay(size, (most * s / oneLine).toInt().coerceIn(1, lines))
-        val b = Bitmap.createBitmap(w, l.height.coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+        val t = Words(context, text, widthDp)
+        val size = generateSequence(sp) { it - 1f }.takeWhile { it > least }.firstOrNull { t.fits(it, lines, most) } ?: least
+        val l = (lines downTo 1).map { t.lay(size, it) }.let { all -> all.firstOrNull { it.height <= most * t.s } ?: all.last() }
+        val b = Bitmap.createBitmap(t.w, l.height.coerceAtLeast(1), Bitmap.Config.ARGB_8888)
         l.draw(Canvas(b))
-        return Pic(b, w / s, b.height / s)
+        return Pic(b, t.w / t.s, b.height / t.s)
     }
 
     /** The moment of an exercise that shows best what it is: the middle of the move. */

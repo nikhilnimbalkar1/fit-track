@@ -19,6 +19,7 @@ except Exception:
     try:
         lib.shot("stopped-here")
         lib.dump("where it stopped")
+        lib.stalls()
     except Exception:
         traceback.print_exc()
 lib.crashes("at the end")

@@ -93,11 +93,15 @@ class WidgetsTest {
         return listOf(v to at) + if (v is ViewGroup) (0 until v.childCount).flatMap { views(v.getChildAt(it), at.left, at.top) } else emptyList()
     }
 
-    /** What doesn't show whole: a word cut short, or a text, picture or button that sticks out of the widget. */
+    /** What doesn't show whole: a word cut short, or a text, picture or button that sticks out of the widget or of its tile. */
     private fun cutOff(all: List<Pair<View, Rect>>, w: Int, h: Int): List<String> = all.mapNotNull { (v, at) ->
         val name = (v as? TextView)?.text?.toString() ?: v.contentDescription?.toString() ?: v.javaClass.simpleName
         val l = (v as? TextView)?.layout
+        val room = (v.parent as? ViewGroup)?.let { p ->
+            all.firstOrNull { it.first === p }?.second?.let { Rect(it.left + p.paddingLeft, it.top + p.paddingTop, it.right - p.paddingRight, it.bottom - p.paddingBottom) }
+        }
         when {
+            room != null && (at.left < room.left - 2 || at.top < room.top - 2 || at.right > room.right + 2 || at.bottom > room.bottom + 2) -> "$name at $at sticks out of its place $room"
             v !is TextView && v !is ImageView -> null
             at.left < -1 || at.top < -1 || at.right > w + 1 || at.bottom > h + 1 -> "$name sticks out at $at of $w×$h"
             l == null -> null
@@ -198,7 +202,10 @@ class WidgetsTest {
     }
 
     // Sizes a launcher gives on a phone, from two cells wide and one high up to the whole width.
-    private val sizes = listOf(110 to 60, 175 to 92, 270 to 92, 362 to 92, 175 to 196, 270 to 196, 362 to 196, 300 to 170, 175 to 300, 362 to 300, 175 to 404, 362 to 404, 600 to 196)
+    private val sizes = listOf(
+        110 to 60, 175 to 92, 270 to 92, 362 to 92, 300 to 152, 135 to 170, 300 to 170, 345 to 186, 175 to 196, 270 to 196, 362 to 196,
+        175 to 300, 362 to 300, 175 to 310, 362 to 310, 175 to 404, 362 to 404, 600 to 196,
+    )
 
     /** How many sets the built-in workout A has. */
     private val total = liftsOf(WorkoutState(programOn = false), "A", today).sumOf { it.sets }
@@ -230,6 +237,18 @@ class WidgetsTest {
         work("4x4-dark", 362, 404, training(1), dark = true)
         work("2x1", 175, 92, training(1))
         work("4x1-dark", 362, 92, training(1), dark = true)
+    }
+
+    /** A name gets smaller before the set's words are left out, and the bar goes before they do. */
+    @Test
+    fun theWorkoutWidgetSaysWhatToDoWithALongerNameToo() {
+        for ((w, h) in listOf(175 to 170, 175 to 196, 230 to 196, 270 to 196, 290 to 170, 300 to 180, 345 to 170, 345 to 200)) for (font in listOf(1f, 1.3f)) for (n in listOf(1, 6)) {
+            val s = work("set-$n-${w}x$h-$font", w, h, training(n), font = font, picture = font == 1f && n == 6)
+            assertTrue("$w by $h at $font: $s", "Set ${if (n == 1) 2 else 3} of 4" in s)
+            if (h >= 190) assertTrue("$w by $h at $font: $s", (if (n == 1) "8–10 × 10 kg" else "6–10 × 10 kg") in s)
+        }
+        val low = work("set-low", 175, 62, training(1))
+        assertTrue("$low", "Set 2 of 4" in low && "Goblet squat" in low.says)
     }
 
     @Test

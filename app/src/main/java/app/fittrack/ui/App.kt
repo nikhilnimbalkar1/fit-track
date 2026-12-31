@@ -246,7 +246,7 @@ fun App(launches: MutableStateFlow<String?>, source: StateFlow<AppData?> = Store
             ACTION_WATER -> nav.food("water")
             ACTION_WORKOUT -> nav.tab(TAB_WORKOUT)
             ACTION_WEIGH -> nav.weigh(true)
-            ACTION_REPORT -> { tab = TAB_PROGRESS; stack = "report" }
+            ACTION_REPORT -> { nav.tab(TAB_PROGRESS); nav.push("report") }
             ACTION_GATE -> { nav.tab(TAB_TODAY); nav.push("settings/ignore") }
             else -> launch?.removePrefix(ACTION_ADD_MEAL)?.takeIf { it != launch && it in MEALS }?.let { nav.food(it) }
         }

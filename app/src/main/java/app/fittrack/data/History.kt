@@ -144,14 +144,16 @@ fun nextDayCheck(w: WorkoutState, now: LocalDateTime, zone: ZoneId = ZoneId.syst
     return minOf(midnight, over ?: midnight)
 }
 
-/** Taps this close together are one tap: a button on the home screen can't know yet that it was tapped. */
 private const val AGAIN_MS = 700L
+
+/** Taps this close together are one tap: a button on the home screen can't know yet that it was tapped. */
+private fun tappedJustNow(w: WorkoutState, letter: String, now: Long) = now - (progressOf(w, letter).last ?: 0) in 0 until AGAIN_MS
 
 /** The widget's Done: ticks off what's next today and starts the rest after it. A second quick tap does nothing. */
 fun doneOnWidget(d: AppData, today: String, now: Long = System.currentTimeMillis()): AppData {
     val x = rollOver(d, today, now)
     val letter = todayLetter(x.workout, today) ?: return x
-    if (now - (progressOf(x.workout, letter).last ?: 0) < AGAIN_MS) return x
+    if (tappedJustNow(x.workout, letter, now)) return x
     val n = nextUp(x.workout, letter, today)
     val after = tick(x.workout, letter, today, now = now)
     val rest = restNow(x.workout, after, letter, n, today)
@@ -162,5 +164,5 @@ fun doneOnWidget(d: AppData, today: String, now: Long = System.currentTimeMillis
 fun skipOnWidget(d: AppData, today: String, now: Long = System.currentTimeMillis()): AppData {
     val x = rollOver(d, today, now)
     val letter = todayLetter(x.workout, today) ?: return x
-    return if (now - (progressOf(x.workout, letter).last ?: 0) < AGAIN_MS) x else x.copy(workout = skip(x.workout, letter, today, now))
+    return if (tappedJustNow(x.workout, letter, now)) x else x.copy(workout = skip(x.workout, letter, today, now))
 }

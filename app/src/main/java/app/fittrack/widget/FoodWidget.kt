@@ -146,10 +146,6 @@ fun FoodWaterBody(d: AppData, day: String) {
     }
 }
 
-/** The big serif number, drawn as a picture in the app's own type. */
-@Composable
-private fun Hero(text: String, sp: Float, tint: ColorProvider, says: String) = Tinted(Art.serif(LocalContext.current, text, sp), tint, says)
-
 private fun Today.leftWords() = if (left < 0) "kcal over" else "kcal left"
 
 @Composable
@@ -162,18 +158,31 @@ private fun openFood(): Action = actionStartActivity(Widgets.open(LocalContext.c
 internal fun FoodTile(p: WPalette, t: Today, modifier: GlanceModifier, height: Dp, width: Dp, round: Dp = 20.dp) {
     val ctx = LocalContext.current
     val over = t.left < 0
+    val number = fmt(abs(t.left))
+    val inner = width - 28.dp
+    // What's left for the big number and the lines around it, once the button and the line under the number have their room.
+    val room = height - 28.dp - 4.dp - lineHeight(ctx, 13) - 44.dp
+    val name = lineHeight(ctx, 14) + 8.dp
+    // The number gets smaller before the tile leaves out its name.
+    val heroes = listOf(40f, 30f).map { Art.serif(ctx, number, it) }.filter { it.wDp.dp <= inner }.ifEmpty { listOf(Art.serif(ctx, number, 22f)) }
+    val named = heroes.firstOrNull { room - it.hDp.dp >= name }
+    val hero = named ?: heroes.first()
     val macros = listOf("P" to t.totals.p, "C" to t.totals.c, "F" to t.totals.f)
     // Protein, carbs and fat where the tile is high and wide enough for all three.
-    val gap = listOf("   ", " ").firstOrNull { g -> height >= 170.dp && wordWidth(ctx, macros.joinToString(g) { (k, v) -> "$k $v" }, 13) <= width - 28.dp }
+    val gap = listOf("   ", " ").firstOrNull { g ->
+        room - hero.hDp.dp - name >= 2.dp + lineHeight(ctx, 13) && wordWidth(ctx, macros.joinToString(g) { (k, v) -> "$k $v" }, 13) <= inner
+    }
     Column(modifier.cornerRadius(round).background(p.foodSoft).padding(14.dp).clickable(openFood())) {
-        Label(R.drawable.ic_w_food, "Food", p.onFoodSoft)
-        Spacer(GlanceModifier.height(8.dp))
-        Hero(fmt(abs(t.left)), if (height >= 150.dp) 40f else 30f, if (over) p.error else p.ink, "${fmt(abs(t.left))} ${t.leftWords()}")
+        if (named != null) {
+            Label(R.drawable.ic_w_food, "Food", p.onFoodSoft)
+            Spacer(GlanceModifier.height(8.dp))
+        }
+        Tinted(hero, if (over) p.error else p.ink, "$number ${t.leftWords()}")
         Spacer(GlanceModifier.height(4.dp))
         // The day's target goes along where it fits.
         val whole = if (over) "kcal over ${fmt(t.target)}" else "kcal left of ${fmt(t.target)}"
         Text(
-            if (wordWidth(ctx, whole, 13) <= width - 28.dp) whole else cut(ctx, t.leftWords(), 13, width - 28.dp),
+            if (wordWidth(ctx, whole, 13) <= inner) whole else cut(ctx, t.leftWords(), 13, inner),
             style = TextStyle(color = if (over) p.error else p.onFoodSoft, fontSize = type(13)), maxLines = 1,
         )
         if (gap != null) {
@@ -185,7 +194,7 @@ internal fun FoodTile(p: WPalette, t: Today, modifier: GlanceModifier, height: D
             }
         }
         Spacer(GlanceModifier.defaultWeight())
-        PillButton("Log food", R.drawable.ic_w_camera, logFood(), p.food, p.onFood, GlanceModifier.fillMaxWidth(), width - 28.dp)
+        PillButton("Log food", R.drawable.ic_w_camera, logFood(), p.food, p.onFood, GlanceModifier.fillMaxWidth(), inner)
     }
 }
 
@@ -229,7 +238,7 @@ private fun FoodPill(p: WPalette, t: Today, modifier: GlanceModifier, height: Dp
     val button = width - 22.dp - 44.dp >= wordWidth(LocalContext.current, t.leftWords(), 13)
     Row(modifier.cornerRadius(18.dp).background(p.foodSoft).padding(start = 14.dp, end = 8.dp).clickable(openFood()), verticalAlignment = Alignment.CenterVertically) {
         Column(GlanceModifier.defaultWeight()) {
-            Hero(fmt(abs(t.left)), if (height < 76.dp) 22f else 26f, if (t.left < 0) p.error else p.ink, "${fmt(abs(t.left))} ${t.leftWords()}")
+            Tinted(Art.serif(LocalContext.current, fmt(abs(t.left)), if (height < 76.dp) 22f else 26f), if (t.left < 0) p.error else p.ink, "${fmt(abs(t.left))} ${t.leftWords()}")
             Text(t.leftWords(), style = TextStyle(color = if (t.left < 0) p.error else p.onFoodSoft, fontSize = type(13)), maxLines = 1)
         }
         if (button) CircleIconButton(ImageProvider(R.drawable.ic_w_camera), "Log food", logFood(), GlanceModifier.size(44.dp), backgroundColor = p.food, contentColor = p.onFood)

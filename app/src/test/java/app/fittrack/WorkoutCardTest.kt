@@ -102,6 +102,7 @@ class WorkoutCardTest {
         assertEquals(1, progressOf(once.workout, "A").sets["bp"])
         assertEquals("the second of a double tap", once, doneOnWidget(once, mon, now + 300))
         assertEquals("a real second set", 2, progressOf(doneOnWidget(once, mon, now + 1500).workout, "A").sets["bp"])
+        assertEquals("after the phone's clock was set back an hour", 2, progressOf(doneOnWidget(once, mon, now - 3_600_000).workout, "A").sets["bp"])
         val skipped = skipOnWidget(push(), mon, now)
         assertEquals(setOf("bp"), progressOf(skipped.workout, "A").skipped)
         assertEquals("the exercise after it isn't skipped too", skipped, skipOnWidget(skipped, mon, now + 300))

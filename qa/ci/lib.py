@@ -480,6 +480,14 @@ def crashes(when=""):
     return False
 
 
+def stalls():
+    """What the phone's own log says about apps that kept it waiting, and which window is in front."""
+    out = adb("logcat", "-d", "-t", "6000").splitlines()
+    said = [l for l in out if re.search(r"ANR in|InputDispatcher|not responding|Skipped \d+ frames|Davey|stale", l)]
+    log("the phone's log:\n" + "\n".join(said[-25:]))
+    log("in front:", sh("dumpsys window windows | grep -E 'mCurrentFocus|mFocusedApp|mInputMethodTarget' | head -5"))
+
+
 only = []
 
 

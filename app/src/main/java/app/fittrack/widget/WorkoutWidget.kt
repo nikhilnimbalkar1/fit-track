@@ -150,9 +150,13 @@ fun WorkoutBody(d: AppData, day: String, now: Long, anims: Map<String, Anim>) {
             if (pic > 0.dp) Picture(pic, pic)
             Spacer(GlanceModifier.width(side - pic))
             Column(GlanceModifier.defaultWeight()) {
-                val title = Art.words(ctx, card.title, 20f, 15f, (size.width - 16.dp - side - round).value, lines = 2, most = size.height.value - 24f)
+                val wide = (size.width - 16.dp - side - round).value
+                val most = size.height.value - 24f
+                // The name gets smaller, as long as it stays whole, so that the set's words fit under it.
+                val less = most - lineHeight(ctx, 13).value
+                val title = Art.words(ctx, card.title, 20f, 15f, wide, lines = 2, most = if (Art.fits(ctx, card.title, 15f, wide, lines = 2, most = less)) less else most)
                 Tinted(title, p.ink, card.title)
-                if (size.height - 24.dp - title.hDp.dp >= lineHeight(ctx, 13)) Text(card.details.firstOrNull() ?: card.label, style = TextStyle(color = p.onWorkSoft, fontSize = type(13)), maxLines = 1)
+                if (title.hDp <= less + 0.01f) Text(card.details.firstOrNull() ?: card.label, style = TextStyle(color = p.onWorkSoft, fontSize = type(13)), maxLines = 1)
             }
             step?.let { s ->
                 Spacer(GlanceModifier.width(8.dp))
@@ -163,14 +167,22 @@ fun WorkoutBody(d: AppData, day: String, now: Long, anims: Map<String, Anim>) {
     }
 
     val inner = size.width - PAD * 2
-    // What the words and the picture share, once the label, the bar and the button have their room.
     val line = lineHeight(ctx, 14).value
-    val room = size.height - PAD * 2 - lineHeight(ctx, if (card.sets > 0) 15 else 14) - 8.dp - (if (card.sets > 0) 6.dp + GAP else 0.dp) - (if (card.step != null) BUTTON + GAP else 0.dp)
+    val bars = if (card.sets > 0) listOf(true, false) else listOf(false)
+    // What the words and the picture share, once the label, the bar and the button have their room.
+    fun left(bar: Boolean) = size.height - PAD * 2 - lineHeight(ctx, if (card.sets > 0) 15 else 14) - 8.dp - (if (bar) 6.dp + GAP else 0.dp) - (if (card.step != null) BUTTON + GAP else 0.dp)
     // A tall widget has more room for the picture under the words than beside them.
-    val beside = anim != null && size.width >= 230.dp && room < 230.dp
+    val beside = anim != null && size.width >= 230.dp && left(bars.first()) < 230.dp
     val picture = if (beside) minOf(inner * 0.42f, 150.dp) else 0.dp
-    val title = Art.words(ctx, card.title, 24f, 17f, (inner - (if (beside) picture + GAP else 0.dp)).value, lines = 2, most = room.value)
-    val details = card.details.take(((room.value - title.hDp - 4f) / line).toInt().coerceAtLeast(0))
+    val wide = (inner - (if (beside) picture + GAP else 0.dp)).value
+    // What to do in the set matters more than a large name, or than the bar, which only repeats the count.
+    val fit = (card.details.size downTo 1).firstNotNullOfOrNull { n ->
+        bars.firstOrNull { Art.fits(ctx, card.title, 17f, wide, lines = 2, most = left(it).value - 4f - n * line) }?.let { it to n }
+    }
+    val bar = fit?.first ?: bars.first()
+    val room = left(bar)
+    val title = Art.words(ctx, card.title, 24f, 17f, wide, lines = 2, most = room.value - (if (fit != null) 4f + fit.second * line else 0f))
+    val details = card.details.take(((room.value - title.hDp - 4f) / line + 0.01f).toInt().coerceAtLeast(0))
     val under = room - (title.hDp + 4f + details.size * line).dp - GAP
     Column(box.padding(PAD)) {
         Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -193,7 +205,7 @@ fun WorkoutBody(d: AppData, day: String, now: Long, anims: Map<String, Anim>) {
                 Picture(picture, room)
             }
         }
-        if (card.sets > 0) {
+        if (bar) {
             Spacer(GlanceModifier.height(GAP))
             Box(GlanceModifier.fillMaxWidth().height(6.dp).cornerRadius(3.dp).background(p.card)) {
                 if (card.done > 0) Box(GlanceModifier.width(inner * (card.done.toFloat() / card.sets)).height(6.dp).cornerRadius(3.dp).background(p.work)) {}

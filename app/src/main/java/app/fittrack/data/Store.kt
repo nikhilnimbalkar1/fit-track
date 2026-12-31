@@ -149,7 +149,7 @@ object Store {
         withContext(Dispatchers.IO) { runCatching { beforeRestore(context).writeText(export(load(context))) } }
         val c = change(context) { cur ->
             b.data.copy(
-                apiKey = cur.apiKey, model = cur.model,
+                apiKey = cur.apiKey, model = cur.model, fallbackModel = cur.fallbackModel,
                 // A backup is someone's data already, also one from before there was a guided setup.
                 setupDone = true, setup = null,
                 settings = b.data.settings.copy(backupUri = cur.settings.backupUri, lastBackup = cur.settings.lastBackup, backupFailedOn = cur.settings.backupFailedOn, lockPhoto = cur.settings.lockPhoto),

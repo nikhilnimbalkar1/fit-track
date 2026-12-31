@@ -1,4 +1,3 @@
 [
-  {"name": "gate on its side, Android 15", "api": 35, "script": "t_gate2", "args": "looks"},
-  {"name": "gate on its side, Android 11", "api": 30, "script": "t_gate2", "args": "looks"}
+  {"name": "the published files, 2.6 to 2.7, Android 16", "api": 36, "script": "t_update", "args": "published 2.6"}
 ]

@@ -146,10 +146,13 @@ object Art {
     /** The three layers of a drinking glass [hDp] tall: its body, the water in it at [full] (0 to 1), and its outline. */
     class Glass(val body: Pic, val water: Pic, val rim: Pic)
 
+    /** How wide a glass is for its height. */
+    const val GLASS = 0.8f
+
     fun glass(context: Context, hDp: Float, full: Float): Glass {
         val s = scale(context)
         val h = (hDp * s).roundToInt().coerceAtLeast(8)
-        val w = (h * 0.8f).roundToInt()
+        val w = (h * GLASS).roundToInt()
         val stroke = (2f * s).coerceAtLeast(2f)
         val cup = Path().apply {
             val top = stroke

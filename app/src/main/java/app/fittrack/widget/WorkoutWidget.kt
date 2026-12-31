@@ -113,7 +113,6 @@ class FinishAction : ActionCallback {
 }
 
 private val PAD = 14.dp
-private val BUTTON = 44.dp
 private val GAP = 10.dp
 
 /** The widget's layout for its size: a row, or a tile with the picture beside the words or under them. */
@@ -176,10 +175,10 @@ fun WorkoutBody(d: AppData, day: String, now: Long, anims: Map<String, Anim>) {
     val beside = anim != null && size.width >= 230.dp && left(bars.first()) < 230.dp
     val picture = if (beside) minOf(inner * 0.42f, 150.dp) else 0.dp
     val wide = (inner - (if (beside) picture + GAP else 0.dp)).value
-    // The lines each of the words may take: on a narrow widget "Workout B tomorrow" needs two. Without room for that, one each, and then fewer.
-    val lines = listOf(card.details.map { if (wordWidth(ctx, it, 14).value <= wide) 1 else 2 }) + (card.details.size downTo 1).map { n -> List(n) { 1 } }
+    // The lines each of the words takes: on a narrow widget "Workout B tomorrow" needs two. Without room for all of them the last go first.
+    val lines = card.details.map { if (wordWidth(ctx, it, 14).value <= wide) 1 else 2 }
     // What to do in the set matters more than a large name, or than the bar, which only repeats the count.
-    val fit = lines.filter { it.isNotEmpty() }.firstNotNullOfOrNull { l ->
+    val fit = (lines.size downTo 1).map { lines.take(it) }.firstNotNullOfOrNull { l ->
         bars.firstOrNull { Art.fits(ctx, card.title, 17f, wide, lines = 2, most = left(it).value - 4f - l.sum() * line) }?.let { it to l }
     }
     val bar = fit?.first ?: bars.first()
@@ -190,7 +189,10 @@ fun WorkoutBody(d: AppData, day: String, now: Long, anims: Map<String, Anim>) {
     val below = room - (title.hDp + under).dp - GAP
     Column(box.padding(PAD)) {
         Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Label(R.drawable.ic_w_dumbbell, cut(ctx, card.label, 14, inner - 20.dp - (if (card.sets > 0) 52.dp else 0.dp)), p.onWorkSoft, GlanceModifier.defaultWeight())
+            val label = cut(ctx, card.label, 14, inner - 20.dp - (if (card.sets > 0) 52.dp else 0.dp))
+            // A letter or two of a name say nothing: then there's only the icon.
+            val said = label == card.label || label.length > 4
+            Label(R.drawable.ic_w_dumbbell, if (said) label else card.label, p.onWorkSoft, GlanceModifier.defaultWeight(), if (said) Dp.Infinity else 0.dp)
             if (card.sets > 0) Count(card.done, card.sets, p.onWorkSoft)
         }
         Spacer(GlanceModifier.height(8.dp))

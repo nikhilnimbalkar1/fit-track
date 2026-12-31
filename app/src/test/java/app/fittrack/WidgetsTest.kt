@@ -192,6 +192,23 @@ class WidgetsTest {
         shot("water-2x2-dark", 175, 196, dark = true) { WaterBody(d, today) }
     }
 
+    /** Two cells wide on a launcher with five or six across: the buttons lose a word before they get cut. */
+    @Test
+    fun theNarrowestWidgetsHaveWholeButtons() {
+        val d = sample()
+        val food = shot("food-narrow", 110, 170, font = 1.3f) { FoodWaterBody(d, today) }
+        assertTrue("$food ${food.says}", "Log" in food && "Log food" in food.says)
+        val tall = shot("food-narrow-tall", 110, 330) { FoodWaterBody(d, today) }
+        assertTrue("$tall ${tall.says}", "Log food" in tall.says && "Add a glass of water" in tall.says)
+        shot("food-250", 250, 275, font = 1.3f) { FoodWaterBody(d, today) }
+        val water = shot("water-narrow", 110, 230) { WaterBody(d, today) }
+        assertTrue("${water.says}", "Add a glass of water" in water.says && "Remove a glass" !in water.says)
+        assertTrue("Remove a glass" in shot("water-135", 135, 230) { WaterBody(d, today) }.says)
+        val work = work("narrow", 110, 230, training(1), font = 1.3f)
+        assertTrue("$work ${work.says}", "Set 2 of 4" in work && "Workout A" in work.says)
+        work("narrow-finish", 110, 230, training(total).let { it.copy(workout = tick(it.workout, "A", today, now = now)) }, font = 1.3f)
+    }
+
     @Test
     fun aGlassIsAddedAndTakenAway() {
         val d = sample(water = 0)
@@ -207,7 +224,7 @@ class WidgetsTest {
         175 to 300, 362 to 300, 175 to 310, 362 to 310, 175 to 404, 362 to 404, 600 to 196,
     )
 
-    // With WIDGET_SIZES=1 every size between the smallest and the largest, in small steps. That takes ten minutes, so it's only for a change to a widget's layout.
+    // With WIDGET_SIZES=1 every size between the smallest and the largest, in small steps. That takes a few minutes, so it's only for a change to a widget's layout.
     private val sizes = if (System.getenv("WIDGET_SIZES") != "1") usual else
         listOf(110, 122, 135, 148, 160, 175, 190, 205, 220, 235, 250, 270, 290, 310, 335, 362, 400, 500, 700).flatMap { w ->
             listOf(60, 68, 76, 84, 92, 104, 116, 128, 140, 149, 150, 160, 170, 183, 196, 212, 230, 250, 275, 300, 330, 365, 404, 500, 700).map { h -> w to h }

@@ -194,7 +194,7 @@ internal fun FoodTile(p: WPalette, t: Today, modifier: GlanceModifier, height: D
             }
         }
         Spacer(GlanceModifier.defaultWeight())
-        PillButton("Log food", R.drawable.ic_w_camera, logFood(), p.food, p.onFood, GlanceModifier.fillMaxWidth(), inner)
+        PillButton("Log food", R.drawable.ic_w_camera, logFood(), p.food, p.onFood, GlanceModifier.fillMaxWidth(), inner, short = "Log")
     }
 }
 
@@ -210,23 +210,27 @@ private fun GlassPic(p: WPalette, t: Today, hDp: Dp) {
 
 @Composable
 internal fun WaterTile(p: WPalette, t: Today, modifier: GlanceModifier, height: Dp, width: Dp, round: Dp = 20.dp) {
-    // On a narrow tile the add button keeps its plus and drops the word, so neither gets cut.
-    val add = width - 28.dp - 40.dp - 6.dp
+    val inner = width - 28.dp
+    // On a narrow tile the add button keeps its plus and drops the word, so neither gets cut; on the narrowest it's there alone.
+    val less = inner - 46.dp >= BUTTON
+    val add = if (less) inner - 46.dp else inner
     val word = pillWidth(LocalContext.current, "Glass", icon = true) <= add
     // What's left for the glass once the label and the buttons have their room.
-    val glass = (height - 28.dp - 20.dp - 48.dp - 16.dp).coerceIn(36.dp, 128.dp)
+    val glass = minOf((height - 28.dp - 20.dp - 48.dp - 16.dp).coerceIn(36.dp, 128.dp), inner / Art.GLASS)
     Column(modifier.cornerRadius(round).background(p.waterSoft).padding(14.dp)) {
         Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Label(R.drawable.ic_w_drop, "Water", p.onWaterSoft, GlanceModifier.defaultWeight(), width - 28.dp - wordWidth(LocalContext.current, "${t.water}/${t.goal}"))
+            Label(R.drawable.ic_w_drop, "Water", p.onWaterSoft, GlanceModifier.defaultWeight(), inner - wordWidth(LocalContext.current, "${t.water}/${t.goal}"))
             Count(t.water, t.goal, p.onWaterSoft)
         }
         Box(GlanceModifier.fillMaxWidth().defaultWeight(), contentAlignment = Alignment.Center) { GlassPic(p, t, glass) }
         Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            CircleIconButton(
-                ImageProvider(R.drawable.ic_w_remove), "Remove a glass", addGlass(-1), GlanceModifier.size(40.dp),
-                enabled = t.water > 0, backgroundColor = p.waterButton, contentColor = p.onWaterSoft,
-            )
-            Spacer(GlanceModifier.width(6.dp))
+            if (less) {
+                CircleIconButton(
+                    ImageProvider(R.drawable.ic_w_remove), "Remove a glass", addGlass(-1), GlanceModifier.size(40.dp),
+                    enabled = t.water > 0, backgroundColor = p.waterButton, contentColor = p.onWaterSoft,
+                )
+                Spacer(GlanceModifier.width(6.dp))
+            }
             PillButton(if (word) "Glass" else "", R.drawable.ic_w_add, addGlass(1), p.water, p.onWater, GlanceModifier.defaultWeight(), add, says = "Add a glass of water")
         }
     }

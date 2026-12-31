@@ -101,6 +101,9 @@ internal fun Count(done: Int, of: Int, tint: ColorProvider, size: Int = 15, room
     }
 }
 
+/** The height of a widget's buttons. */
+internal val BUTTON = 44.dp
+
 private val PILL_SIDE = 10.dp
 private val PILL_ICON = 22.dp
 
@@ -109,18 +112,20 @@ internal fun pillWidth(context: Context, text: String, icon: Boolean): Dp = word
 
 /**
  * A filled, rounded button [room] wide with an icon and a word; tighter than Glance's own, so a word stays in one piece.
- * Without room for both it shows the word alone.
+ * Without room for both it shows the word alone, then the [short]er one, and at last only the icon.
  */
 @Composable
-internal fun PillButton(text: String, icon: Int?, onClick: Action, bg: ColorProvider, fg: ColorProvider, modifier: GlanceModifier, room: Dp, says: String? = null) {
-    val pic = icon?.takeIf { text.isEmpty() || pillWidth(LocalContext.current, text, icon = true) <= room }
+internal fun PillButton(text: String, icon: Int?, onClick: Action, bg: ColorProvider, fg: ColorProvider, modifier: GlanceModifier, room: Dp, says: String? = null, short: String = text) {
+    val ctx = LocalContext.current
+    val (word, pic) = listOf(text to icon, text to null, short to icon, short to null).firstOrNull { (w, i) -> w.isNotEmpty() && pillWidth(ctx, w, i != null) <= room } ?: ("" to icon)
+    val told = says ?: text.takeIf { it != word }
     Row(
-        modifier.height(44.dp).cornerRadius(22.dp).background(bg).clickable(onClick).padding(horizontal = PILL_SIDE)
-            .let { m -> says?.let { m.semantics { contentDescription = it } } ?: m },
+        modifier.height(BUTTON).cornerRadius(BUTTON / 2).background(bg).clickable(onClick).padding(horizontal = PILL_SIDE)
+            .let { m -> told?.let { m.semantics { contentDescription = it } } ?: m },
         horizontalAlignment = Alignment.CenterHorizontally, verticalAlignment = Alignment.CenterVertically,
     ) {
         if (pic != null) Image(ImageProvider(pic), contentDescription = null, modifier = GlanceModifier.size(18.dp), colorFilter = ColorFilter.tint(fg))
-        if (pic != null && text.isNotEmpty()) Spacer(GlanceModifier.width(4.dp))
-        if (text.isNotEmpty()) Text(text, style = TextStyle(color = fg, fontSize = type(15), fontWeight = FontWeight.Medium), maxLines = 1)
+        if (pic != null && word.isNotEmpty()) Spacer(GlanceModifier.width(4.dp))
+        if (word.isNotEmpty()) Text(word, style = TextStyle(color = fg, fontSize = type(15), fontWeight = FontWeight.Medium), maxLines = 1)
     }
 }

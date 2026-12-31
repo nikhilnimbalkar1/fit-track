@@ -302,7 +302,14 @@ def keyboard_away():
 # --- the app --------------------------------------------------------------------------------------------------------
 
 def apk(version):
-    """The new build and the released ones, all signed with the key of this run, or a released one as it was published."""
+    """The new build and the released ones, all signed with the key of this run. "dist" is the file as it will be published, "dist-2.6" as 2.6 was."""
+    if version == "dist":
+        return f"{ROOT}/dist/FitTrack.apk"
+    if version.startswith("dist-"):
+        p = f"/tmp/{version}.apk"
+        with open(p, "wb") as f:
+            f.write(subprocess.run(["git", "-C", ROOT, "show", f"{APKS[version[5:]]}:dist/FitTrack.apk"], capture_output=True, check=True).stdout)
+        return p
     p = f"/tmp/apks/{version}.apk"
     if os.path.exists(p):
         return p

@@ -3,6 +3,7 @@
 # Started by hand, or by a push to a claude/ branch that changes one of these lists:
 # - qa/ci/jobs.json: which script runs on which Android version, each on an emulator of its own. [] leaves this out.
 # - qa/ci/tests.txt: single tests to run as well, while something is being fixed. Usually empty.
+# With [no emulators] in the commit message a list is only written down, and nothing runs.
 # Results and screenshots are printed in the log as text; qa/fetch.py unpacks them.
 name: QA on an emulator
 
@@ -17,6 +18,7 @@ permissions:
 
 jobs:
   jobs:
+    if: ${{ !contains(github.event.head_commit.message, '[no emulators]') }}
     runs-on: ubuntu-24.04
     outputs:
       list: ${{ steps.read.outputs.list }}

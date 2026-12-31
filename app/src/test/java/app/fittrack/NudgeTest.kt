@@ -10,9 +10,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
-import android.os.Looper
 import androidx.activity.ComponentActivity
-import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -157,13 +155,6 @@ class NudgeTest {
         assertNull(shadowOf(rule.activity.application).nextStartedService)
     }
 
-    /** Lets the screen catch up with a tap. What it changed is passed on here: Compose does that by a message, which an earlier test's end may have thrown away. */
-    private fun settle() = repeat(4) {
-        Snapshot.sendApplyNotifications()
-        shadowOf(Looper.getMainLooper()).idle()
-        rule.mainClock.advanceTimeByFrame()
-    }
-
     private fun seen(text: String) = rule.onAllNodes(hasText(text), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
 
     @Test
@@ -171,36 +162,42 @@ class NudgeTest {
         var started = 0
         rule.mainClock.autoAdvance = false
         rule.setContent { FitTheme { GateScreen(gated, "Instagram", true, onStart = { started++ }, onSquats = {}, onWaited = {}) } }
-        settle()
+        rule.mainClock.settle()
         assertTrue(seen("Before Instagram"))
         assertTrue(seen("Workout A"))
         rule.onNodeWithText("Do 10 squats").performClick()
-        settle()
+        rule.mainClock.settle()
         assertTrue(seen("of 10"))
         rule.onNodeWithText("Back").performClick()
-        settle()
+        rule.mainClock.settle()
         rule.onNodeWithText("Wait 30 seconds").performClick()
-        settle()
+        rule.mainClock.settle()
         assertTrue(seen("seconds"))
         rule.onNodeWithText("Start workout").performClick()
-        settle()
+        rule.mainClock.settle()
         assertEquals(1, started)
     }
 
     @Test
     @Config(qualifiers = ON_ITS_SIDE)
-    fun onItsSideEveryButtonOfTheGateIsOnTheScreen() {
+    fun onItsSideEveryButtonOfTheGateIsOnTheScreen() = everyButtonShows()
+
+    @Test
+    @Config(qualifiers = "w360dp-h640dp-xhdpi")
+    fun onASmallPhoneEveryButtonOfTheGateIsOnTheScreen() = everyButtonShows()
+
+    private fun everyButtonShows() {
         rule.mainClock.autoAdvance = false
         rule.setContent { FitTheme { GateScreen(gated, "Instagram", true, onStart = {}, onSquats = {}, onWaited = {}) } }
-        settle()
+        rule.mainClock.settle()
         wholeOnScreen("Workout A", "Start workout", "Do 10 squats", "Wait 30 seconds")
         rule.onNodeWithText("Do 10 squats").performClick()
-        settle()
+        rule.mainClock.settle()
         wholeOnScreen("Squats", "of 10", "Back")
         rule.onNodeWithText("Back").performClick()
-        settle()
+        rule.mainClock.settle()
         rule.onNodeWithText("Wait 30 seconds").performClick()
-        settle()
+        rule.mainClock.settle()
         wholeOnScreen("Workout A", "seconds", "Start workout", "Do 10 squats")
     }
 
@@ -217,7 +214,7 @@ class NudgeTest {
     fun squatsAreHiddenWithoutTheSensors() {
         rule.mainClock.autoAdvance = false
         rule.setContent { FitTheme { GateScreen(gated, "Instagram", false, {}, {}, {}) } }
-        settle()
+        rule.mainClock.settle()
         assertFalse(seen("Do 10 squats"))
         assertTrue(seen("Wait 30 seconds"))
     }

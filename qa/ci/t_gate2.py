@@ -209,24 +209,27 @@ def whole(text):
     dens = int(sh("wm density").split()[-1]) / 160
     for n in tree().iter("node"):
         if n.get("package") == PKG and n.get("clickable") == "true" and any(text in (x.get("text"), x.get("content-desc")) for x in n.iter("node")):
-            b = bounds(n); return (b[3] - b[1]) / dens > 54
+            b = bounds(n); return (b[3] - b[1]) / dens > (62 if text in ("Start workout", "Do 10 squats") else 54)
     return False
 
 
 def looks():
     """Its three pages on a phone on its side, with the camera hole and the three buttons there too, with large text and on a small phone: every button whole, without scrolling."""
-    from t_looks import LOOKS
+    from t_looks import BUTTONS, GESTURES, LOOKS
     hole = "cmd overlay enable com.android.internal.display.cutout.emulation.hole", "cmd overlay disable com.android.internal.display.cutout.emulation.hole"
-    both = lambda *names: tuple("; ".join((LOOKS[n] if n != "hole" else hole)[k] for n in names) for k in (0, 1))
+    both = lambda a, b: (f"{a[0]}; {b[0]}", f"{a[1]}; {b[1]}")
     c = begin()["Settings"]
-    for name, (on, off) in {"plain": ("true", "true"), "side": LOOKS["landscape"], "side-hole": both("hole", "landscape"), "side-buttons": LOOKS["landscape-buttons"], "side-font200": both("font200", "landscape"),
-                            "side-small": both("small", "landscape"), "font200": LOOKS["font200"], "small-font130": both("small", "font130"), "small": LOOKS["small"]}.items():
+    # The home screen doesn't turn, so the phone is turned once the gate is up.
+    for name, side, (on, off) in (("plain", False, ("true", "true")), ("side", True, ("true", "true")), ("side-hole", True, hole), ("side-buttons", True, (BUTTONS, GESTURES)), ("side-font200", True, LOOKS["font200"]),
+                                  ("side-small", True, LOOKS["small"]), ("font200", False, LOOKS["font200"]), ("small-font130", False, both(LOOKS["small"], LOOKS["font130"])), ("small", False, LOOKS["small"])):
         home(); sh(on); time.sleep(4); open_app(c); g = gated(); up = drawn(); bad = []
-        for page, tap_, want in (("choose", None, ("Start workout", "Do 10 squats", "Wait 30 seconds")), ("squats", "Do 10 squats", ("Back",)), ("wait", "Wait 30 seconds", ("Start workout", "Do 10 squats"))):
-            if tap_ and not may_tap(tap_): bad.append(f"{tap_} not found"); break
+        if side: rotate()
+        for page, first, want in (("choose", None, ("Start workout", "Do 10 squats", "Wait 30 seconds")), ("squats", "Do 10 squats", ("Back",)), ("wait", "Wait 30 seconds", ("Start workout", "Do 10 squats"))):
+            if first and not may_tap(first, pkg=PKG): bad.append(f"{first} not found"); break
             time.sleep(1); shot(f"{name}-{page}"); bad += [f"{page}: {w}" for w in want if not whole(w)]
-            if page == "squats": may_tap("Back")
+            if page == "squats": may_tap("Back", pkg=PKG)
         note(f"L-{name}", up and not bad, f"gate after {g} s; " + (f"not whole on the screen: {bad}" if bad else "every button whole on its three pages"))
+        if side: rotate(False)
         home(); sh(off); time.sleep(3)
 
 

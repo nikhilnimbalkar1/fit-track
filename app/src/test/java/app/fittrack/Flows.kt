@@ -1,6 +1,5 @@
 package app.fittrack
 
-import androidx.compose.runtime.snapshots.Snapshot
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.os.Looper
@@ -11,10 +10,12 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.MainTestClock
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
@@ -71,6 +72,37 @@ internal fun closeStore() {
         @Suppress("UNCHECKED_CAST")
         (f as MutableStateFlow<Any?>).value = null
     }
+}
+
+/** How the threads for files and sums describe themselves when none is at work and nothing is waiting. */
+private val IDLE = Regex("CPU = 0, blocking = 0,.*global CPU queue size = 0, global blocking queue size = 0")
+
+/** Waits until the threads that read and write files have nothing left to do. */
+private fun othersDone() {
+    val pool = (Dispatchers.Default as ExecutorCoroutineDispatcher).executor
+    val until = System.currentTimeMillis() + 5_000
+    var quiet = 0
+    // Twice in a row, as a thread may be between taking up a job and saying that it's busy.
+    while (quiet < 2 && System.currentTimeMillis() < until) {
+        if (IDLE.containsMatchIn(pool.toString())) quiet++ else quiet = 0
+        Thread.sleep(1)
+    }
+}
+
+/**
+ * One frame, after what changed has been noticed and a new window has been laid out. Compose passes on what a tap changed by a
+ * message to the main thread. One that an earlier test's end threw away stops that for every test after it, so it's done here.
+ */
+internal fun MainTestClock.frame() {
+    Snapshot.sendApplyNotifications()
+    shadowOf(Looper.getMainLooper()).idle()
+    advanceTimeByFrame()
+}
+
+/** Lets saves finish and the screen catch up; the animations don't run on their own here. */
+internal fun MainTestClock.settle() = repeat(8) {
+    othersDone()
+    frame()
 }
 
 /** What the tests that tap through the app share: a phone with the real store underneath, and ways to tap, type and wait. */
@@ -150,36 +182,11 @@ abstract class Flows {
         frames()
     }
 
-    /** Lets saves finish and the screen catch up; the animations don't run on their own here. */
-    protected fun settle() {
-        repeat(8) {
-            othersDone()
-            frame()
-        }
-    }
-
-    /** One frame, after what a test changed by itself has been noticed and a new window has been laid out. */
-    private fun frame() {
-        Snapshot.sendApplyNotifications()
-        shadowOf(Looper.getMainLooper()).idle()
-        rule.mainClock.advanceTimeByFrame()
-    }
-
-    /** Waits until the threads that read and write files have nothing left to do. */
-    private fun othersDone() {
-        val pool = (Dispatchers.Default as ExecutorCoroutineDispatcher).executor
-        val until = System.currentTimeMillis() + 5_000
-        var quiet = 0
-        // Twice in a row, as a thread may be between taking up a job and saying that it's busy.
-        while (quiet < 2 && System.currentTimeMillis() < until) {
-            if (IDLE.containsMatchIn(pool.toString())) quiet++ else quiet = 0
-            Thread.sleep(1)
-        }
-    }
+    protected fun settle() = rule.mainClock.settle()
 
     /** Lets a page, sheet or dialog slide in. */
     protected fun frames() {
-        repeat(60) { frame() }
+        repeat(60) { rule.mainClock.frame() }
         settle()
     }
 
@@ -284,8 +291,5 @@ abstract class Flows {
     private companion object {
         /** Scrolls this much further, so what's reached isn't right at the edge. */
         const val EDGE = 40f
-
-        /** How the threads for files and sums describe themselves when none is at work and nothing is waiting. */
-        val IDLE = Regex("CPU = 0, blocking = 0,.*global CPU queue size = 0, global blocking queue size = 0")
     }
 }

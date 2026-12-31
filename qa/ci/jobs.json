@@ -1,6 +1,4 @@
 [
   {"name": "gate on its side, Android 15", "api": 35, "script": "t_gate2", "args": "looks"},
-  {"name": "gate on its side, Android 11", "api": 30, "script": "t_gate2", "args": "looks"},
-  {"name": "gate rules, Android 15", "api": 35, "script": "t_gate2", "args": "rules"},
-  {"name": "gate with squats, Android 15", "api": 35, "script": "t_gate2", "args": "squats"}
+  {"name": "gate on its side, Android 11", "api": 30, "script": "t_gate2", "args": "looks"}
 ]

@@ -118,6 +118,10 @@ private fun KeepAwake(on: Boolean) {
     }
 }
 
+/** A small phone: the page keeps less space around its words and ring, so its buttons stay on the screen. */
+@Composable
+private fun short(): Boolean = LocalConfiguration.current.screenHeightDp < 700
+
 /** Fills the screen with [top] and pins [bottom] below it; scrolls when there isn't room for both. */
 @Composable
 private fun GatePage(color: Color, top: @Composable () -> Unit, bottom: @Composable () -> Unit) {
@@ -200,7 +204,7 @@ internal fun GateChoose(d: AppData, app: String, onStart: () -> Unit, onSquats: 
         top = {
             head(
                 Modifier.clip(RoundedCornerShape(bottomStart = 32.dp, bottomEnd = 32.dp)).background(t.band)
-                    .statusBarsPadding().padding(start = 24.dp, end = 24.dp, top = if (LocalConfiguration.current.screenHeightDp < 700) 40.dp else 72.dp, bottom = 28.dp),
+                    .statusBarsPadding().padding(start = 24.dp, end = 24.dp, top = if (short()) 40.dp else 72.dp, bottom = 28.dp),
             )
             UpNext(d, today, Modifier.padding(horizontal = 20.dp, vertical = 20.dp))
         },
@@ -239,7 +243,7 @@ private fun UpNext(d: AppData, today: String, modifier: Modifier) {
 /** A small label and a big serif title, centred. */
 @Composable
 private fun GateTitle(label: String, title: String, color: Color) {
-    val place = if (sideways()) Modifier.padding(bottom = 12.dp) else Modifier.statusBarsPadding().padding(start = 24.dp, end = 24.dp, top = 56.dp)
+    val place = if (sideways()) Modifier.padding(bottom = 12.dp) else Modifier.statusBarsPadding().padding(start = 24.dp, end = 24.dp, top = if (short()) 28.dp else 56.dp)
     Column(Modifier.fillMaxWidth().then(place), horizontalAlignment = Alignment.CenterHorizontally) {
         Fit(label, MaterialTheme.typography.titleSmall, color = tabColors().label)
         BigName(title, color, TextAlign.Center)
@@ -249,8 +253,8 @@ private fun GateTitle(label: String, title: String, color: Color) {
 @Composable
 private fun BigRing(share: Float, number: String, unit: String, most: Dp, color: Color, track: Color, ink: Color) {
     val low = sideways()
-    val size = if (low) minOf(most, (LocalConfiguration.current.screenHeightDp - 88).dp) else most
-    Box(Modifier.fillMaxWidth().padding(vertical = if (low) 0.dp else 40.dp), contentAlignment = Alignment.Center) {
+    val size = if (low) minOf(most, (LocalConfiguration.current.screenHeightDp - 88).dp) else if (short()) most - 30.dp else most
+    Box(Modifier.fillMaxWidth().padding(vertical = if (low) 0.dp else if (short()) 24.dp else 40.dp), contentAlignment = Alignment.Center) {
         Canvas(Modifier.size(size)) {
             val s = 20.dp.toPx()
             val tl = Offset(s / 2, s / 2)

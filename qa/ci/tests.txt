@@ -2,9 +2,5 @@
 # A line 'print the apk' prints the release build, to be signed where the key is. With a line 'every widget size'
 # WidgetsTest goes through 475 sizes instead of 18, which takes a few minutes: for a change to a widget's layout.
 test NudgeTest
-test ScratchTest
 test ScreensTest.gate*
-picture 109-*
-picture 110-*
-picture 111-*
 print the apk

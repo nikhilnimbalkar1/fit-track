@@ -176,23 +176,18 @@ fun WorkoutBody(d: AppData, day: String, now: Long, anims: Map<String, Anim>) {
     val beside = anim != null && size.width >= 230.dp && left(bars.first()) < 230.dp
     val picture = if (beside) minOf(inner * 0.42f, 150.dp) else 0.dp
     val wide = (inner - (if (beside) picture + GAP else 0.dp)).value
+    // The lines each of the words may take: on a narrow widget "Workout B tomorrow" needs two. Without room for that, one each, and then fewer.
+    val lines = listOf(card.details.map { if (wordWidth(ctx, it, 14).value <= wide) 1 else 2 }) + (card.details.size downTo 1).map { n -> List(n) { 1 } }
     // What to do in the set matters more than a large name, or than the bar, which only repeats the count.
-    val fit = (card.details.size downTo 1).firstNotNullOfOrNull { n ->
-        bars.firstOrNull { Art.fits(ctx, card.title, 17f, wide, lines = 2, most = left(it).value - 4f - n * line) }?.let { it to n }
+    val fit = lines.filter { it.isNotEmpty() }.firstNotNullOfOrNull { l ->
+        bars.firstOrNull { Art.fits(ctx, card.title, 17f, wide, lines = 2, most = left(it).value - 4f - l.sum() * line) }?.let { it to l }
     }
     val bar = fit?.first ?: bars.first()
     val room = left(bar)
-    val title = Art.words(ctx, card.title, 24f, 17f, wide, lines = 2, most = room.value - (if (fit != null) 4f + fit.second * line else 0f))
-    // Each with the lines it takes: on a narrow widget words such as "Workout B tomorrow" need two.
-    val details = mutableListOf<Pair<String, Int>>()
-    var free = (room.value - title.hDp - 4f) / line + 0.01f
-    for (t in card.details) {
-        val lines = minOf(if (wordWidth(ctx, t, 14).value <= wide) 1 else 2, free.toInt())
-        if (lines < 1) break
-        details += t to lines
-        free -= lines
-    }
-    val under = room - (title.hDp + 4f + details.sumOf { it.second } * line).dp - GAP
+    val details = card.details.zip(fit?.second.orEmpty())
+    val under = details.sumOf { it.second } * line + (if (details.isEmpty()) 0f else 4f)
+    val title = Art.words(ctx, card.title, 24f, 17f, wide, lines = 2, most = room.value - under)
+    val below = room - (title.hDp + under).dp - GAP
     Column(box.padding(PAD)) {
         Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Label(R.drawable.ic_w_dumbbell, cut(ctx, card.label, 14, inner - 20.dp - (if (card.sets > 0) 52.dp else 0.dp)), p.onWorkSoft, GlanceModifier.defaultWeight())
@@ -203,10 +198,10 @@ fun WorkoutBody(d: AppData, day: String, now: Long, anims: Map<String, Anim>) {
             Column(GlanceModifier.defaultWeight()) {
                 Tinted(title, p.ink, card.title)
                 if (details.isNotEmpty()) Spacer(GlanceModifier.height(4.dp))
-                details.forEach { (t, lines) -> Text(t, style = TextStyle(color = p.onWorkSoft, fontSize = type(14)), maxLines = lines) }
-                if (anim != null && !beside && under >= 72.dp) {
+                details.forEach { (t, n) -> Text(t, style = TextStyle(color = p.onWorkSoft, fontSize = type(14)), maxLines = n) }
+                if (anim != null && !beside && below >= 72.dp) {
                     Spacer(GlanceModifier.height(GAP))
-                    Picture(inner, under)
+                    Picture(inner, below)
                 }
             }
             if (beside) {

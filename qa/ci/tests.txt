@@ -1,10 +1,6 @@
 # Single tests to run besides the emulators: 'test Class' or 'test Class.method'. 'picture name*' prints renders.
 # A line 'print the apk' prints the release build, to be signed where the key is.
 test WidgetsTest
-test WorkoutCardTest
-test NudgeTest
-test GateTest
 picture widget-workout-done*
-picture widget-workout-2x1*
-picture widget-workout-110x60*
-picture widget-workout-set-low*
+picture widget-workout-long*
+picture widget-workout-lift*

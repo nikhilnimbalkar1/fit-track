@@ -61,7 +61,16 @@ def unlock():
     if allowed()["Always run in background"] == "Allow":
         allow("Always run in background"); shot("battery-question"); dump("battery question"); may_tap("Allow", wait=2, pkg="com.android.settings") or may_tap("Allow", wait=2); time.sleep(1.5); leave(); page()
     a = allowed(); shot("page-all"); note("G1-all", all(v == "Allowed" for v in a.values()), f"all three given through the screen only: {a}")
-    home(); time.sleep(4); open_app("Calendar"); g = gated(10); time.sleep(1.5); shot("the-gate"); note("G1-gate", g is not None, f"gate over Calendar after {g} s: {' | '.join(words())[:200]}")
+    # Without an account, Calendar opens Google's sign-in page over itself, and over the gate; the gate is back once that's closed.
+    home(); time.sleep(4); open_app("Calendar"); g = gated(10); t0 = time.time(); seen = []
+    for i in range(16):
+        w = front().split("/")[0].split()[-1:]; seen += w if w != seen[-1:] else []
+        if see("Wait 30 seconds", exact=True): break
+        if i in (2, 9): shot(f"before-the-gate-{i}")
+        if i == 9 and PKG not in "".join(w): back()
+        time.sleep(0.6)
+    shot("the-gate"); shows = see("Wait 30 seconds", exact=True); time.sleep(3); stays = see("Wait 30 seconds", exact=True)
+    note("G1-gate", g is not None and shows and stays, f"gate over Calendar after {g} s, drawn after {time.time() - t0 - 3:.1f} s more, stays {stays}; in front meanwhile {seen}: {' | '.join(words())[:200]}")
 
 
 def begin(**more):

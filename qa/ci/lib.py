@@ -213,7 +213,7 @@ def tap(text, exact=True, wait=6, scroll=False, pkg=None, long=False, quiet=Fals
             if passed[-1:] == [ws]:
                 swipes = 14; continue  # the end of the page
             passed.append(ws)
-            up(900)
+            up(900, 1450 if "Undo" in ws else 1700)  # a message at the bottom would take the swipe
             swipes += 1
             end = time.time() + 1.5
             continue
@@ -232,8 +232,8 @@ def may_tap(text, exact=True, wait=2, **k):
         return False
 
 
-def up(px=1100):
-    sh(f"input swipe 540 {1700} 540 {1700 - px} 350")
+def up(px=1100, start=1700):
+    sh(f"input swipe 540 {start} 540 {start - px} 350")
     time.sleep(0.7)
 
 
@@ -272,14 +272,18 @@ def fill(i, value):
         if not e.exists(timeout=1): up(300)
     e.click()
     time.sleep(0.3)
+    before = None
     for go in range(3):
         try:
-            e.set_text(value); break
+            if before is None: before = e.get_text()
+            e.set_text(value); time.sleep(0.4)
+            # While the keyboard is just coming up, Android sometimes drops it.
+            if go == 2 or before == value or e.get_text() != before: break
+            log("field", i, "still says", repr(before)[:60]); time.sleep(0.8)
         except Exception:
             if go == 2: raise
             log("the keyboard hides field", i)
             keyboard_away(); time.sleep(0.8)
-    time.sleep(0.4)
 
 
 def typed(value):

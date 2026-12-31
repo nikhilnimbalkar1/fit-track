@@ -17,7 +17,7 @@ Four tabs, as in current Android fitness apps:
 
 Every tab opens on today: when it's tapped, from a widget, after a quarter of an hour away, and as the clock passes midnight. An older day stays chosen only while you look at it, and going back from a page lands where you were.
 
-A **side menu** (☰ at the top left of every tab, or swipe in from the left edge) holds everything that isn't a tab: Profile, Plan, Coach, Weekly report, Exercise library, Settings, Backup and restore, and About. **Profile** shows your stats, body and goals, and personal bests. **Settings** is split into sections (Appearance, Notifications, Workouts, Food and water, Backup and restore, AI assistant, About), each on its own page.
+A **side menu** (☰ at the top left of every tab, or swipe in from the left edge) holds everything that isn't a tab: Profile, Plan, Coach, Weekly report, Exercise library, Settings, Backup and restore, and About. **Profile** shows your stats, body and goals, and personal bests. **Settings** is split into sections (Appearance, Notifications, Hard to ignore, Workouts, Food and water, Backup and restore, AI assistant, About), each on its own page.
 
 The look is "Paper": a warm off-white page, Newsreader serif titles and Instrument Sans for everything else (both SIL Open Font License, see `licenses/`). Each part of the app has its own colour (Today clay, Workout sage, Food saffron, Progress lavender), used for its tab header and for its cards wherever they appear, in light and dark.
 

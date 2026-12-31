@@ -15,6 +15,7 @@ import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
 import android.os.Process
+import android.os.SystemClock
 import android.provider.Settings
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
@@ -25,6 +26,7 @@ import app.fittrack.data.AppData
 import app.fittrack.data.Day
 import app.fittrack.data.GateState
 import app.fittrack.data.Store
+import app.fittrack.data.clockSet
 import app.fittrack.data.gateNeeded
 import app.fittrack.data.onFronts
 import app.fittrack.data.slippedPast
@@ -39,6 +41,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 
 /** Why the gate is on but can't do its work, in a few [words]. */
 enum class GateProblem(val words: String) { Permission("A permission is off."), Battery("Battery use is restricted.") }
@@ -47,6 +50,10 @@ enum class GateProblem(val words: String) { Permission("A permission is off."), 
 object Gate {
     private var state = GateState()
     private var seen = 0L
+
+    /** The phone's clock minus the time since the phone started: it changes only when the clock is set. */
+    private var clock: Long? = null
+    private const val CLOCK_SET_MS = 2_000L
     private const val TROUBLE = 231
 
     /** Whether [GateActivity] is on the screen, set by the page itself. */
@@ -116,18 +123,30 @@ object Gate {
         Notify.post(context, TROUBLE, n.setContentIntent(Notify.open(context, ACTION_GATE, TROUBLE)).build())
     }
 
-    /** Starts afresh from [now]: whatever is opened next counts as opened. Passes already earned stay. */
+    /** When the phone's clock is set, Android moves the times of all it noted along with it, and so does the gate. */
+    private fun followClock(now: Long, running: Long) {
+        val ahead = now - running
+        val moved = ahead - (clock ?: ahead)
+        clock = ahead
+        if (abs(moved) < CLOCK_SET_MS) return
+        seen += moved
+        state = clockSet(state, moved)
+    }
+
+    /** Starts afresh: whatever is opened next, or was in the last [back] milliseconds, counts as opened. Passes already earned stay. */
     @Synchronized
-    fun forget(now: Long) {
+    fun forget(now: Long = System.currentTimeMillis(), running: Long = SystemClock.elapsedRealtime(), back: Long = 0) {
+        followClock(now, running)
         state = state.copy(front = null, held = null, tries = 0)
-        seen = now
+        seen = now - back
     }
 
     /** Looks at what was opened since the last look; returns the app to show the gate over, if any. */
     @Suppress("DEPRECATION")
     @Synchronized
-    fun look(context: Context, d: AppData, now: Long): String? {
+    fun look(context: Context, d: AppData, now: Long = System.currentTimeMillis(), running: Long = SystemClock.elapsedRealtime()): String? {
         val usage = context.getSystemService(UsageStatsManager::class.java) ?: return null
+        followClock(now, running)
         val events = usage.queryEvents(seen + 1, now + 1000) ?: return null
         val opened = mutableListOf<String>()
         val e = UsageEvents.Event()
@@ -162,6 +181,7 @@ object Gate {
     internal fun reset() {
         state = GateState()
         seen = 0
+        clock = null
     }
 
     fun label(context: Context, app: String): String = runCatching {
@@ -212,12 +232,12 @@ class GateService : Service() {
     }
 
     private suspend fun watch() {
-        Gate.forget(System.currentTimeMillis())
+        Gate.forget()
         while (scope.isActive) {
             if (!screenOn.value) {
                 screenOn.first { it }
                 // Unlocking into an app counts as opening it.
-                Gate.forget(System.currentTimeMillis() - UNLOCK_MS)
+                Gate.forget(back = UNLOCK_MS)
             }
             val d = Store.load(this)
             if (!Gate.ready(this, d)) {
@@ -227,10 +247,10 @@ class GateService : Service() {
             }
             if (!gateNeeded(d, Day.today())) {
                 delay(IDLE_MS)
-                Gate.forget(System.currentTimeMillis())
+                Gate.forget()
                 continue
             }
-            Gate.look(this, d, System.currentTimeMillis())?.let { app ->
+            Gate.look(this, d)?.let { app ->
                 startActivity(
                     Intent(this, GateActivity::class.java).putExtra(GateActivity.APP, app)
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION),

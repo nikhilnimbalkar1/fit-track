@@ -37,5 +37,5 @@ def main(kind="next"):
     install("new", clean=True); set_date(MON + " 10:00:00"); write_data(fix.base(MON)); launch(3)
     place(NAME[kind], first=True); log(placed())
     if kind == "next": shot("next-placed")
-    for id, fn in ((f"M2-{kind}", {"food": food, "next": nexte, "water": water}[kind]), ("M3", midnight), ("M1-looks", looks), ("M1-sizes", lambda: sizes(kind)), ("M4", lambda: two(kind))):
+    for id, fn in ((f"M2-{kind}", {"food": food, "next": nexte, "water": water}[kind]), ("M3", midnight), ("M1-looks", lambda: looks(kind)), ("M1-sizes", lambda: sizes(kind)), ("M4", lambda: two(kind))):
         fn.__name__ = id; part(id, fn)

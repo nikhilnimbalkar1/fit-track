@@ -96,7 +96,7 @@ private fun ReportScreenIn(d: AppData, start0: String?) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Big("kcal a day", if (r.daysLogged > 0) fmt(r.avgKcal) else "–", "target ${fmt(r.target)}")
                     Big("Workouts", "${r.workouts}", setsText(r.sets))
-                    Big("Trend", r.trendChange?.let { (if (it > 0) "+" else if (it < 0) "−" else "±") + kg1(abs(it)) } ?: "–", "kg this week")
+                    Big("Trend", r.trendChange?.let { (if (it > 0) "+" else if (it < 0) "−" else "±") + kg1(abs(it)) } ?: "–", if (start == thisWeek) "kg this week" else "kg")
                 }
             }
             FitCard {

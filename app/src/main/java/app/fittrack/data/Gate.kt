@@ -33,6 +33,10 @@ data class GateState(
 
 fun hasPass(s: GateState, app: String, now: Long): Boolean = now < s.allUntil || now < (s.passes[app] ?: 0)
 
+/** The phone's clock was set forward, or back when [by] is below zero: a pass still lasts as long as it was given for. */
+fun clockSet(s: GateState, by: Long): GateState =
+    s.copy(passes = s.passes.mapValues { it.value + by }, allUntil = s.allUntil + by, shownAt = s.shownAt + by)
+
 /** Where Android's own permission questions come from. */
 private val QUESTIONS = setOf("com.google.android.permissioncontroller", "com.android.permissioncontroller")
 

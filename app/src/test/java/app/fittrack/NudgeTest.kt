@@ -97,6 +97,31 @@ class NudgeTest {
     }
 
     @Test
+    fun gateGoesOnAfterThePhonesClockIsSet() {
+        val video = "com.google.android.youtube"
+        val both = gated.copy(settings = gated.settings.copy(gateApps = setOf(insta, video)))
+        val t = System.currentTimeMillis()
+        val hour = 3_600_000L
+        Gate.forget(t, 0)
+        open(insta, t + 10)
+        assertEquals(insta, Gate.look(ctx, both, t + 20, 20))
+        Gate.waited(insta, t + 25)
+        // Set an hour back: what's opened from then on is still seen, and the ten minutes go on.
+        open("com.android.launcher", t - hour + 30)
+        open(insta, t - hour + 40)
+        assertNull(Gate.look(ctx, both, t - hour + 50, 50))
+        open(video, t - hour + 60)
+        assertEquals(video, Gate.look(ctx, both, t - hour + 70, 70))
+        // Set two hours ahead. Android moves the times of all it noted along, and none of it counts as opened anew.
+        for ((app, at) in listOf(insta to 10, "com.android.launcher" to 30, insta to 40, video to 60)) open(app, t + hour + at)
+        assertNull(Gate.look(ctx, both, t + hour + 80, 80))
+        // Set back again while the screen was off.
+        Gate.forget(t + 100, 100, back = 50)
+        open(video, t + 60)
+        assertEquals(video, Gate.look(ctx, both, t + 110, 110))
+    }
+
+    @Test
     fun gateStaysOutOfTheWayOnceTheWorkoutIsDone() {
         val t = System.currentTimeMillis()
         Gate.forget(t)

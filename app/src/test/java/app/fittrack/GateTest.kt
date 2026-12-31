@@ -11,6 +11,7 @@ import app.fittrack.data.Settings
 import app.fittrack.data.SquatCounter
 import app.fittrack.data.WAIT_PASS_MS
 import app.fittrack.data.finishWorkout
+import app.fittrack.data.clockSet
 import app.fittrack.data.gateNeeded
 import app.fittrack.data.lockStatus
 import app.fittrack.data.onFront
@@ -87,6 +88,12 @@ class GateTest {
         // Running out while the app is in use doesn't interrupt it.
         val inUse = onFront(waited, insta, 1, true, apps).first
         assertFalse(onFront(inUse, insta, WAIT_PASS_MS + 1, true, apps).second)
+        // The phone's clock is set an hour back: the passes still last as long as they were given for.
+        for ((s, lasts) in listOf(waited to WAIT_PASS_MS, squats to SQUAT_PASS_MS)) {
+            val set = clockSet(s, -3_600_000)
+            assertFalse(onFront(set, insta, lasts - 3_600_001, true, apps).second)
+            assertTrue(onFront(set, insta, lasts - 3_600_000, true, apps).second)
+        }
     }
 
     @Test

@@ -24,8 +24,28 @@ def begin(day=MON, hh="10:00:00", change=None):
     d = fix.base(MON); d["settings"].update(gateOn=True, gateApps=list(apps.values()))
     if change: change(d)
     write_data(d); allow_all(); launch(4)
+    if not any(f"package={PKG}" in e for e in events(40)):
+        # Seen once in about forty emulators: Android itself wrote down nothing any more, so no app can know what's opened.
+        log("Android doesn't write down which app is opened"); usage_log(); restart(); set_date(f"{day} {hh}"); launch(4)
+        log("after a restart it does:", any(f"package={PKG}" in e for e in events(40)))
     log("service:", sh(f"dumpsys activity services {PKG} | grep -c 'GateService'"), "notifications", notifications())
     return apps
+
+
+def restart():
+    adb("reboot"); adb("wait-for-device", timeout=300)
+    for _ in range(100):
+        if sh("getprop sys.boot_completed").strip() == "1": break
+        time.sleep(2)
+    time.sleep(30); adb("root"); time.sleep(3); adb("wait-for-device"); sh("input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard"); settle(60); connect(); calm()
+    sh("cmd alarm set-timezone Asia/Kolkata")  # the emulator goes back to UTC when it restarts
+
+
+def usage_log():
+    """Android's own log of what's opened: what it holds, what it says about itself, and what the part that keeps it is doing."""
+    for l in sh("dumpsys usagestats | head -15").splitlines() + sh("logcat -d -v time | grep -i 'usage' | tail -30").splitlines(): log("   ", l[:220])
+    pid = sh("pidof system_server").split()[0]; sh(f"kill -3 {pid}"); time.sleep(4); f = sh("ls -t /data/anr | head -1").strip()
+    for l in sh(f"grep -iE -A16 '^\"(android.bg|usage)' /data/anr/{f} | head -80").splitlines(): log("   ", l[:200])
 
 
 def open_app(p):
@@ -70,6 +90,9 @@ def apps():
                 # Up isn't enough: a second screen of the app itself may come over it.
                 time.sleep(2.5)
                 if past_google(n): gated(); asked = ", Google's own page over it at first"
+                if "GrantPermissions" in front():
+                    # The app's own question over the gate. Once it's answered, the gate is back over the app.
+                    shot(f"question-over-{n}-{r + 1}"); may_tap("Don", exact=False, wait=2); gated(); time.sleep(1.5); asked = ", the app's question over it at first"
                 f = front(); tally[n].append(f"{g} s{asked}" if "GateActivity" in f else f"{g} s, THEN COVERED")
                 if "GateActivity" not in f:
                     bad += 1; log(f"the gate over {n} (round {r + 1}) came after {g} s and is gone 2.5 s later; in front: {f}")
@@ -108,14 +131,9 @@ def rules():
     # Start workout, and Back from there.
     if see("Start workout"): tap("Start workout"); time.sleep(2.5); shot("gate-start"); note("R-start", which_tab() == "Workout", f"Start workout opens {which_tab()}: {' | '.join(words())[:120]}"); back(); time.sleep(1); log("Back from it leads to", front())
     # After the phone restarts and after an update, without opening FitTrack.
-    adb("reboot"); adb("wait-for-device", timeout=300)
-    for _ in range(100):
-        if sh("getprop sys.boot_completed").strip() == "1": break
-        time.sleep(2)
-    time.sleep(30); adb("root"); time.sleep(3); adb("wait-for-device"); sh("input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard"); settle(60); connect(); calm()
+    restart()
     log("after the restart: service", sh(f"dumpsys activity services {PKG} | grep -c GateService"), notifications()); set_date(MON + " 15:00:00"); home(); time.sleep(4); open_app(c); g = gated(12); shot("gate-after-restart"); note("R-reboot", g is not None, f"after the phone restarted, FitTrack not opened: gate over {name} after {g} s")
     home(); install("new"); time.sleep(8); open_app(other); g = gated(12); note("R-update", g is not None, f"after an update, FitTrack not opened: gate after {g} s; service {sh(f'dumpsys activity services {PKG} | grep -c GateService')}")
-    sh("cmd alarm set-timezone Asia/Kolkata")  # the emulator goes back to UTC when it restarts
     # When it should stay away.
     def done(d): d["workout"]["sessions"] = [{"day": MON, "letter": "A", "minutes": 40, "sets": 20, "rounds": 3, "t": fix.ms(MON, 9), "lifts": [], "week": 1}]
     begin(change=done); home(); time.sleep(3); open_app(c); g = gated(6); note("R-done", g is None, f"today's workout done: {'no gate' if g is None else 'gate after %s s' % g}; notifications {notifications()}")

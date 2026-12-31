@@ -715,7 +715,7 @@ private fun UpNext(
     }
     FitCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(if (resting) "REST" else if (readying) "GET READY" else if (countdown) "GO" else if (timing) "SET IN PROGRESS" else if (held != null) "DONE" else "UP NEXT", style = MaterialTheme.typography.titleSmall.copy(letterSpacing = 1.sp), color = MaterialTheme.colorScheme.primary, modifier = if (low && ringMode) Modifier.padding(end = 16.dp) else Modifier.weight(1f))
+            Text(if (resting) "REST" else if (readying) "GET READY" else if (countdown) "GO" else if (timing) "SET IN PROGRESS" else if (held != null) "DONE" else if (next == Next.Done) "" else "UP NEXT", style = MaterialTheme.typography.titleSmall.copy(letterSpacing = 1.sp), color = MaterialTheme.colorScheme.primary, modifier = if (low && ringMode) Modifier.padding(end = 16.dp) else Modifier.weight(1f))
             if (low && next is Next.Lifting && ringMode) {
                 Text(next.lift.name, style = MaterialTheme.typography.headlineSmall, color = on, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 if (exId != null) IconButton(onClick = { onHowTo(exId) }) { Icon(Icons.Outlined.Info, contentDescription = "How to do ${next.lift.name}", tint = on) }

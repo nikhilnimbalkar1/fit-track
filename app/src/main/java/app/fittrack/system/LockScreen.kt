@@ -154,8 +154,11 @@ object LockScreen {
     /** Samsung keeps its clock at the top, which leaves room for a tall card in the middle. */
     private val TALL = Card(0.478f, 14f, 90f, 12f, 72f, 14f, 31f, 32f, 22f, 66f, 24f, 22f, 35f, 14f, 54f)
 
-    /** Android's own clock fills the middle of the screen while there are no notifications, so the card is flatter there and below it. */
-    private val FLAT = Card(0.685f, 10f, 62f, 8f, 48f, 13f, 22f, 25f, 18f, 48f, 20f, 18f, 23f, 12f, 38f)
+    /** Android's own clock fills the middle of the screen while there are no notifications, further down since Android 16, so the card is flatter there and below it. */
+    private val FLAT = Card(if (Build.VERSION.SDK_INT >= 36) 0.72f else 0.685f, 10f, 62f, 8f, 48f, 13f, 22f, 25f, 18f, 48f, 20f, 18f, 23f, 12f, 38f)
+
+    /** How far down the card may reach: Android draws the wallpaper a little larger than the screen. */
+    private const val LOWEST = 0.885f
 
     /**
      * The wallpaper: [photo] filling the screen (Paper's green without one), and the card below the clock and above the
@@ -193,12 +196,14 @@ object LockScreen {
 
         val x = 20 * u
         val cw = w - 40 * u
-        val top = h * g.top
         val pad = g.pad * u
         val inner = cw - pad * 2
         val bandH = g.band * u
         val tileH = g.tile * u
-        box(x, top, cw, pad * 2 + bandH + g.gap * u + tileH, 28f, page.background)
+        val height = pad * 2 + bandH + g.gap * u + tileH
+        // On a wider screen, such as a tablet's, the card is higher and has to start further up.
+        val top = min(h * g.top, h * LOWEST - height)
+        box(x, top, cw, height, 28f, page.background)
 
         // The workout: its state above its name, or the name alone on a rest day.
         val bx = x + pad

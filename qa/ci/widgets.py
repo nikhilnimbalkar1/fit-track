@@ -166,16 +166,25 @@ def water():
     r = press("Add a glass", ) ; w = (data()["days"].get(MON) or {}).get("water"); show("water-own-plus"); note("M2-water-plus", w == 13 and "/20" in " | ".join(words(None)), f"+ on the Water widget: {w}, it now says {' | '.join(words(None))[-200:]}")
 
 
+def week(kind):
+    """A week of data; for the workout widget with today's workout still to do, so that it shows an exercise."""
+    d = fix.month(MON, 7, with_today=kind != "next")
+    if kind == "next":
+        for p in d["workout"]["plans"]: p["warmup"] = False
+    return d
+
+
 def sizes(kind):
-    d = fix.month(MON, 7, with_today=True); d["workout"]["progress"] = {}; d["workout"]["sessions"] = [s for s in d["workout"]["sessions"] if s["day"] != MON]; give(d, "size-default")
+    give(week(kind), "size-default")
     for tag, dx, dy in (("wide", 300, 0), ("tall", 0, 520), ("narrow", -560, 0), ("flat", 0, -900), ("tiny-to-large", 700, 900)):
         home(); resize(dx, dy); redraw(); show(f"size-{tag}")
 
 
-def looks():
+def looks(kind):
+    give(week(kind))
     for tag, cmd, undo in (("dark", "cmd uimode night yes", "cmd uimode night no"), ("font-200", "settings put system font_scale 2.0", "settings put system font_scale 1.0"), ("display-large", "wm density 560", "wm density 450")):
         sh(cmd); time.sleep(4); redraw(); show(f"look-{tag}"); sh(undo); time.sleep(3)
-    d = fix.month(MON, 7, with_today=True); d["settings"]["mode"] = "dark"; d["settings"]["black"] = True; give(d, "look-app-black")
+    d = week(kind); d["settings"]["mode"] = "dark"; d["settings"]["black"] = True; give(d, "look-app-black")
 
 
 def two(kind):

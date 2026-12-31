@@ -2,8 +2,9 @@
 # A line 'print the apk' prints the release build, to be signed where the key is.
 test WidgetsTest
 test WorkoutCardTest
-picture widget-food*
-picture widget-workout-set-*
-picture widget-workout-3x2*
-picture widget-workout-4x2*
-picture widget-workout-2x*
+test NudgeTest
+test GateTest
+picture widget-workout-done*
+picture widget-workout-2x1*
+picture widget-workout-110x60*
+picture widget-workout-set-low*

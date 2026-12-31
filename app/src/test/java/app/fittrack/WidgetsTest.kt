@@ -263,6 +263,7 @@ class WidgetsTest {
         val finished = finishWorkout(done, "A", today, now)
         val after = work("done", 362, 196, finished)
         assertTrue("$after ${after.says}", "Done today" in after && "Workout A" in after.says && "Workout B tomorrow" in after)
+        assertTrue("Workout B tomorrow" in work("done-narrow", 135, 170, finished))
         val off = sample().copy(workout = WorkoutState(scheduleOn = true, schedule = mapOf(weekday(Day.add(today, 1)) to "A")))
         val rest = work("rest-day", 362, 196, off)
         assertTrue("$rest ${rest.says}", "Rest day" in rest && "Workout A tomorrow" in rest.says)

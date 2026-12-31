@@ -1,9 +1,31 @@
 package app.fittrack.ui
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.material3.TopAppBar
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.ime
+import java.time.LocalDate
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.material3.SelectableDates
+import androidx.compose.material3.DatePickerDefaults
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.DatePicker
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.layout.layout
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -36,6 +58,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -119,6 +142,27 @@ fun TabHeader(
     onTitle: Pair<String, () -> Unit>? = null,
 ) {
     val t = tabColors()
+    // On its side a phone has no height to spare: the title moves up between the buttons.
+    if (lowScreen()) {
+        Column(
+            modifier.fillMaxWidth().clip(RoundedCornerShape(bottomStart = 24.dp, bottomEnd = 24.dp)).background(t.band)
+                .statusBarsPadding().padding(start = 8.dp, end = 8.dp, bottom = 10.dp),
+        ) {
+            CompositionLocalProvider(LocalContentColor provides t.onBand) {
+                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (onMenu != null) IconButton(onClick = onMenu) { Icon(Icons.Filled.Menu, contentDescription = "Open menu") }
+                    Text(
+                        title, color = t.onBand, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.headlineSmall,
+                        modifier = Modifier.weight(1f).padding(horizontal = 4.dp)
+                            .then(if (onTitle != null) Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClickLabel = onTitle.first, onClick = onTitle.second) else Modifier),
+                    )
+                    actions()
+                }
+                if (extra != null) Column(Modifier.padding(start = 12.dp, end = 12.dp, top = 2.dp), content = extra)
+            }
+        }
+        return
+    }
     Column(
         modifier.fillMaxWidth().clip(RoundedCornerShape(bottomStart = 32.dp, bottomEnd = 32.dp)).background(t.band)
             .statusBarsPadding().padding(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 24.dp),
@@ -130,7 +174,7 @@ fun TabHeader(
                 actions()
             }
             Column(Modifier.padding(start = 12.dp, end = 12.dp, top = 6.dp)) {
-                if (label != null) Text(label, style = MaterialTheme.typography.labelLarge.copy(letterSpacing = 1.sp), color = t.label, maxLines = 1)
+                if (label != null) Fit(label, MaterialTheme.typography.labelLarge.copy(letterSpacing = 1.sp), color = t.label)
                 Text(
                     title, color = t.onBand, maxLines = 2, overflow = TextOverflow.Ellipsis,
                     modifier = if (onTitle != null) Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClickLabel = onTitle.first, onClick = onTitle.second) else Modifier,
@@ -218,7 +262,7 @@ fun ListRow(
             Spacer(Modifier.width(16.dp))
         }
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleMedium)
+            Fit(title, MaterialTheme.typography.titleMedium, lines = 4)
             if (!subtitle.isNullOrEmpty()) Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         when {
@@ -232,11 +276,11 @@ fun ListRow(
 fun SwitchItem(shape: Shape, title: String, subtitle: String?, checked: Boolean, icon: ImageVector? = null, onChange: (Boolean) -> Unit) {
     GroupItem(shape, onClick = { onChange(!checked) }, role = Role.Switch) {
         if (icon != null) {
-            IconBadge(icon, tint = MaterialTheme.colorScheme.onSecondaryContainer, background = MaterialTheme.colorScheme.secondaryContainer)
+            IconBadge(icon, tint = MaterialTheme.colorScheme.onSecondaryContainer, background = MaterialTheme.colorScheme.secondaryContainer, size = 44.dp)
             Spacer(Modifier.width(16.dp))
         }
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleMedium)
+            Fit(title, MaterialTheme.typography.titleMedium, lines = 4)
             if (!subtitle.isNullOrEmpty()) Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Spacer(Modifier.width(12.dp))
@@ -260,6 +304,25 @@ fun Avatar(name: String, size: Dp = 36.dp, onClick: (() -> Unit)? = null) {
     }
 }
 
+/** How high the buttons pinned under a page are, in pixels, so that messages show above them and not over them. */
+class Pinned {
+    var height by mutableIntStateOf(0)
+        private set
+    private var owner: Any? = null
+
+    /** The page that opened last counts: while one page makes way for the next, both are there. */
+    fun set(page: Any, px: Int) {
+        owner = page
+        height = px
+    }
+
+    fun clear(page: Any) {
+        if (owner == page) height = 0
+    }
+}
+
+val LocalPinned = staticCompositionLocalOf { Pinned() }
+
 /**
  * A page with a large title that collapses as the list scrolls, like current Android apps.
  * [onBack] adds a back arrow; [bottomBar] stays pinned (such as a main button).
@@ -278,7 +341,6 @@ fun ScreenScaffold(
     headerExtra: (@Composable ColumnScope.() -> Unit)? = null,
     /** On a tab: what tapping the title does, and its label for screen readers. */
     onTitle: Pair<String, () -> Unit>? = null,
-    floating: @Composable () -> Unit = {},
     bottomBar: (@Composable () -> Unit)? = null,
     contentPadding: PaddingValues = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 32.dp),
     spacing: Dp = 12.dp,
@@ -287,14 +349,29 @@ fun ScreenScaffold(
     content: LazyListScope.() -> Unit,
 ) {
     val state = listState ?: rememberLazyListState()
+    val low = lowScreen()
+    // With the keyboard open on a phone on its side there's room for the field alone.
+    val bar = bottomBar?.takeUnless { low && WindowInsets.ime.getBottom(LocalDensity.current) > 0 }
+    val under = LocalPinned.current
+    val me = remember { Any() }
+    val pinned: @Composable () -> Unit = {
+        if (bar != null) {
+            Surface(color = MaterialTheme.colorScheme.surface) {
+                // Above the phone's own bar, unless the tabs are between them.
+                Column(Modifier.navigationBarsPadding().onSizeChanged { under.set(me, it.height) }) { bar() }
+            }
+            DisposableEffect(under) { onDispose { under.clear(me) } }
+        }
+    }
     if (onMenu != null && onBack == null) {
         // A tab: the header is a colour band at the top of the list and scrolls away with it.
         val dir = LocalLayoutDirection.current
         val side = contentPadding.calculateStartPadding(dir)
         Scaffold(
+            // The page ends above the keyboard, so the list scrolls the field being typed in into view.
+            modifier = Modifier.imePadding(),
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
-            floatingActionButton = floating,
-            bottomBar = { if (bottomBar != null) Surface(color = MaterialTheme.colorScheme.surface) { Column { bottomBar(); if (edgeToEdgeBottom) Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars)) } } },
+            bottomBar = pinned,
             containerColor = MaterialTheme.colorScheme.surface,
         ) { pad ->
             Box(Modifier.fillMaxSize().padding(pad)) {
@@ -311,24 +388,27 @@ fun ScreenScaffold(
         }
         return
     }
-    val behavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState())
+    // How far the title has slid away is kept in pixels. A large title's slide is more than a small title is high, so
+    // turning the phone (or changing its display size) starts with the whole title again.
+    val top = key(low, LocalDensity.current.density) { rememberTopAppBarState() }
+    val behavior = if (low) TopAppBarDefaults.enterAlwaysScrollBehavior(top) else TopAppBarDefaults.exitUntilCollapsedScrollBehavior(top)
     Scaffold(
-        modifier = Modifier.nestedScroll(behavior.nestedScrollConnection),
+        modifier = Modifier.imePadding().nestedScroll(behavior.nestedScrollConnection),
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
-            LargeTopAppBar(
-                title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                navigationIcon = {
-                    if (onBack != null) IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
-                    else if (onMenu != null) IconButton(onClick = onMenu) { Icon(Icons.Filled.Menu, contentDescription = "Open menu") }
-                },
-                actions = actions,
-                scrollBehavior = behavior,
-                colors = TopAppBarDefaults.largeTopAppBarColors(containerColor = MaterialTheme.colorScheme.surface, scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer),
-            )
+            val name: @Composable () -> Unit = { Fit(title) }
+            val back: @Composable () -> Unit = {
+                if (onBack != null) IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
+                else if (onMenu != null) IconButton(onClick = onMenu) { Icon(Icons.Filled.Menu, contentDescription = "Open menu") }
+            }
+            val c = MaterialTheme.colorScheme
+            // Measured at its full height whatever room there is: turned with the keyboard open, a page can for a moment be
+            // lower than its title had slid away, and a height below zero closes the app.
+            val whole = Modifier.wrapContentHeight(Alignment.Top, unbounded = true)
+            if (low) TopAppBar(name, whole, navigationIcon = back, actions = actions, scrollBehavior = behavior, colors = TopAppBarDefaults.topAppBarColors(containerColor = c.surface, scrolledContainerColor = c.surfaceContainer))
+            else LargeTopAppBar(name, whole, navigationIcon = back, actions = actions, scrollBehavior = behavior, colors = TopAppBarDefaults.largeTopAppBarColors(containerColor = c.surface, scrolledContainerColor = c.surfaceContainer))
         },
-        floatingActionButton = floating,
-        bottomBar = { if (bottomBar != null) Surface(color = MaterialTheme.colorScheme.surface) { Column { bottomBar(); if (edgeToEdgeBottom) Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars)) } } },
+        bottomBar = pinned,
         containerColor = MaterialTheme.colorScheme.surface,
     ) { pad ->
         LazyColumn(Modifier.fillMaxSize().padding(pad), state = state, contentPadding = contentPadding, verticalArrangement = Arrangement.spacedBy(spacing)) {
@@ -337,6 +417,33 @@ fun ScreenScaffold(
         }
     }
 }
+
+/** A calendar to jump to any day up to [today]. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun DayPickerDialog(selected: String, today: String, onDismiss: () -> Unit, action: String = "Open", onPick: (String) -> Unit) {
+    fun ms(day: String) = LocalDate.parse(day).toEpochDay() * DAY_MS
+    val state = rememberDatePickerState(
+        initialSelectedDateMillis = ms(selected), yearRange = 2000..LocalDate.parse(today).year,
+        selectableDates = object : SelectableDates {
+            override fun isSelectableDate(utcTimeMillis: Long) = utcTimeMillis <= ms(today)
+        },
+    )
+    DatePickerDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = { TextButton(enabled = state.selectedDateMillis != null, onClick = { state.selectedDateMillis?.let { onPick(LocalDate.ofEpochDay(it / DAY_MS).toString()) } }) { Text(action) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    ) {
+        val format = remember { DatePickerDefaults.dateFormatter() }
+        DatePicker(
+            state, showModeToggle = false, title = null, dateFormatter = format, modifier = Modifier.verticalScroll(rememberScrollState()),
+            // Without a title above it, the date needs its own distance from the edge.
+            headline = { DatePickerDefaults.DatePickerHeadline(state.selectedDateMillis, state.displayMode, format, Modifier.padding(start = 24.dp, end = 12.dp, top = 20.dp, bottom = 12.dp)) },
+        )
+    }
+}
+
+private const val DAY_MS = 86_400_000L
 
 /**
  * A row of day pills to pick a date, as calendar and fitness apps show.
@@ -347,10 +454,34 @@ fun DateStrip(days: List<String>, selected: String, today: String, onPick: (Stri
     val c = MaterialTheme.colorScheme
     val start = (days.indexOf(selected) - 2).coerceAtLeast(0)
     val state = rememberLazyListState(initialFirstVisibleItemIndex = start)
+    // The chosen day stays in view when it changes, and when turning the phone gives the row another width.
+    LaunchedEffect(selected, days.size) {
+        snapshotFlow { state.layoutInfo.viewportSize.width }.collect { w ->
+            val i = days.indexOf(selected)
+            val seen = state.layoutInfo.visibleItemsInfo.any { it.index == i && it.offset >= 0 && it.offset + it.size <= w }
+            if (w > 0 && i >= 0 && !seen) state.scrollToItem((i - 2).coerceAtLeast(0))
+        }
+    }
+    val low = lowScreen()
     LazyRow(state = state, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         itemsIndexed(days, key = { _, d -> d }) { _, day ->
             val on = day == selected
             val isToday = day == today
+            // On its side a phone has no height to spare: the weekday and the number share a line.
+            if (low) {
+                Row(
+                    Modifier.height(48.dp).clip(CircleShape).background(if (on) c.primary else c.surfaceContainer)
+                        .then(if (isToday && !on) Modifier.border(1.5.dp, c.primary, CircleShape) else Modifier)
+                        .clickable(role = Role.Tab) { onPick(day) }
+                        .semantics { this.selected = on; contentDescription = Day.label(day, today) + (badge(day)?.let { ", $it" } ?: "") }
+                        .padding(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(if (isToday) "Today" else Day.weekday(day), style = MaterialTheme.typography.labelMedium, color = if (on) c.onPrimary else c.onSurfaceVariant, maxLines = 1)
+                    Text(day.takeLast(2).trimStart('0'), style = MaterialTheme.typography.titleMedium, color = if (on) c.onPrimary else c.onSurface, maxLines = 1)
+                }
+                return@itemsIndexed
+            }
             Column(
                 Modifier.width(60.dp).clip(RoundedCornerShape(24.dp))
                     .background(if (on) c.primary else c.surfaceContainer)
@@ -376,17 +507,17 @@ fun StatTile(label: String, value: String, modifier: Modifier = Modifier, note: 
     val bg = if (highlight) c.primaryContainer else c.surfaceContainer
     val fg = if (highlight) c.onPrimaryContainer else c.onSurface
     val soft = if (highlight) c.onPrimaryContainer else c.onSurfaceVariant
-    FitCard(modifier, onClick = onClick, color = bg, padding = 16.dp) {
+    Tight { FitCard(modifier, onClick = onClick, color = bg, padding = 16.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (icon != null) {
                 Icon(icon, contentDescription = null, tint = if (highlight) fg else c.primary, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
             }
-            Text(label, style = MaterialTheme.typography.labelLarge, color = soft, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Fit(label, MaterialTheme.typography.labelLarge, color = soft)
         }
-        Text(value, style = MaterialTheme.typography.displaySmall.copy(fontSize = 26.sp, lineHeight = 32.sp), color = fg, maxLines = 1, modifier = Modifier.padding(top = 6.dp))
+        Fit(value, MaterialTheme.typography.displaySmall.copy(fontSize = 26.sp, lineHeight = 32.sp), Modifier.padding(top = 6.dp), fg)
         if (note != null) Text(note, style = MaterialTheme.typography.bodySmall, color = soft, maxLines = 2, overflow = TextOverflow.Ellipsis)
-    }
+    } }
 }
 
 /** A pill-shaped label for one small fact, like "Deload week". */
@@ -412,12 +543,12 @@ fun Empty(icon: ImageVector, title: String) {
 
 /** A few numbers side by side, each with a small label under it: in place of "51 min · 23 sets · 5 rounds". */
 @Composable
-fun Stats(items: List<Pair<String, String>>, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.onSurface, soft: Color = MaterialTheme.colorScheme.onSurfaceVariant) {
+fun Stats(items: List<Pair<String, String>>, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.onSurface, soft: Color = MaterialTheme.colorScheme.onSurfaceVariant) = Tight(1.3f) {
     Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         items.forEach { (value, label) ->
             Column(Modifier.weight(1f)) {
-                Text(value, style = MaterialTheme.typography.titleLarge, color = color, maxLines = 1)
-                Text(label, style = MaterialTheme.typography.labelMedium, color = soft, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Fit(value, MaterialTheme.typography.titleLarge, color = color)
+                Fit(label, MaterialTheme.typography.labelMedium, color = soft)
             }
         }
         // Fewer than three short numbers keep the width of three, so they line up across cards; long ones get the room.
@@ -425,11 +556,16 @@ fun Stats(items: List<Pair<String, String>>, modifier: Modifier = Modifier, colo
     }
 }
 
+/** An amount of food, which is kept as "2 pieces · 80 g", as two facts side by side. */
+@Composable
+fun Amount(q: String, style: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.bodySmall, color: Color = MaterialTheme.colorScheme.onSurfaceVariant) =
+    Facts(q.substringBefore(" · "), q.substringAfter(" · ", ""), color = color, style = style)
+
 /** Two short facts on one line with space between them, in place of "4 × 8–10 · 12 kg". */
 @Composable
 fun Facts(first: String, second: String?, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.onSurfaceVariant, style: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.bodyMedium) {
-    Row(modifier, horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(first, style = style, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+    FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        Fit(first, style, color = color)
         if (!second.isNullOrEmpty()) Text(second, style = style.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold), color = color, maxLines = 1)
     }
 }

@@ -35,7 +35,8 @@ fun roundKg(kg: Double): Double = (kg * 100).roundToInt() / 100.0
 
 fun applyPhase(l: Lift, ph: Phase?, step: Double): Lift = when {
     ph == null -> l
-    ph.deload -> max(2, (l.sets * 0.6).roundToInt()).let { n ->
+    // Fewer sets, but still two where there were two or more.
+    ph.deload -> max(minOf(2, l.sets), (l.sets * 0.6).roundToInt()).let { n ->
         l.copy(
             sets = n, load = if (l.kg > 0) roundKg(roundDown(l.kg * 0.8, step)) else null,
             // Drop sets go first; sets with their own weight get lighter too.
@@ -52,8 +53,8 @@ fun applyPhase(l: Lift, ph: Phase?, step: Double): Lift = when {
 
 /** "8–12 / side" → 8..12; "10" → 10..10. */
 fun repRange(reps: String): IntRange? {
-    Regex("(\\d+)\\s*[–—-]\\s*(\\d+)").find(reps)?.let { return it.groupValues[1].toInt()..it.groupValues[2].toInt() }
-    return Regex("(\\d+)").find(reps)?.groupValues?.get(1)?.toInt()?.let { it..it }
+    Regex("(\\d+)\\s*[–—-]\\s*(\\d+)").find(reps)?.let { return (it.groupValues[1].toIntOrNull() ?: return null)..(it.groupValues[2].toIntOrNull() ?: return null) }
+    return Regex("(\\d+)").find(reps)?.groupValues?.get(1)?.toIntOrNull()?.let { it..it }
 }
 
 /** Estimated one-rep max (Epley). Bodyweight sets have none. */
@@ -61,10 +62,24 @@ fun e1rm(s: SetLog): Double = if (s.kg <= 0 || s.reps <= 0) 0.0 else if (s.reps 
 
 data class Best(val liftId: String, val name: String, val e1rm: Double, val set: SetLog, val day: String)
 
+/** Whether a finished exercise's sets are seconds, like a plank's: a built-in exercise for time, or one whose sets all took as long as they count. */
+val LiftLog.inSeconds: Boolean
+    get() = timed ?: (KNOWN_LIFTS[id]?.let { isTimed(it.reps) } == true || sets.isNotEmpty() && sets.all { it.sec == it.reps })
+
+/** A finished exercise that says itself whether its sets are [seconds]. */
+fun liftLog(id: String, name: String, sets: List<SetLog>, seconds: Boolean): LiftLog =
+    LiftLog(id, name, sets).let { if (it.inSeconds == seconds) it else it.copy(timed = seconds) }
+
+/** The same exercise with other sets. */
+fun LiftLog.with(sets: List<SetLog>): LiftLog = liftLog(id, name, sets, inSeconds)
+
+/** Its best estimated one-rep max; none for one that counts seconds. */
+private fun LiftLog.top(): Double = if (inSeconds) 0.0 else sets.maxOfOrNull { e1rm(it) } ?: 0.0
+
 /** Best set of each lift across [sessions]. */
 fun bests(sessions: List<Session>): Map<String, Best> {
     val out = mutableMapOf<String, Best>()
-    for (s in sessions) for (l in s.lifts) for (set in l.sets) {
+    for (s in sessions) for (l in s.lifts) if (!l.inSeconds) for (set in l.sets) {
         val e = e1rm(set)
         if (e <= 0) continue
         val cur = out[l.id]
@@ -76,14 +91,14 @@ fun bests(sessions: List<Session>): Map<String, Best> {
 /** Each session's best estimated max for one lift, oldest first. */
 fun strengthSeries(sessions: List<Session>, liftId: String): List<Pair<String, Double>> =
     sessions.mapNotNull { s ->
-        val best = s.lifts.firstOrNull { it.id == liftId }?.sets?.maxOfOrNull { e1rm(it) } ?: 0.0
+        val best = s.lifts.firstOrNull { it.id == liftId }?.top() ?: 0.0
         if (best > 0) s.day to best else null
     }
 
 /** Lifts with any logged weight, most recent first: (id, name). */
 fun loggedLifts(sessions: List<Session>): List<Pair<String, String>> {
     val seen = linkedMapOf<String, String>()
-    for (s in sessions.asReversed()) for (l in s.lifts) if (l.sets.any { e1rm(it) > 0 } && l.id !in seen) seen[l.id] = l.name
+    for (s in sessions.asReversed()) for (l in s.lifts) if (l.id !in seen && l.top() > 0) seen[l.id] = l.name
     return seen.map { it.key to it.value }
 }
 
@@ -92,7 +107,7 @@ fun newRecords(before: List<Session>, logs: List<LiftLog>): List<String> {
     val b = bests(before)
     return logs.filter { l ->
         val prev = b[l.id] ?: return@filter false
-        (l.sets.maxOfOrNull { e1rm(it) } ?: 0.0) > prev.e1rm + 1e-9
+        l.top() > prev.e1rm + 1e-9
     }.map { it.name }
 }
 

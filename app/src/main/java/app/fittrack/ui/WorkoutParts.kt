@@ -1,5 +1,8 @@
 package app.fittrack.ui
 
+import app.fittrack.data.repsAt
+import app.fittrack.data.isTimed
+import app.fittrack.data.Ranges
 import androidx.compose.material3.ButtonDefaults
 import app.fittrack.system.Sounds
 import androidx.compose.foundation.BorderStroke
@@ -72,14 +75,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.fittrack.anim.Anim
 import app.fittrack.data.Lift
 import app.fittrack.data.Phase
 import app.fittrack.data.Progress
 import app.fittrack.data.Session
-import app.fittrack.data.SetLog
 import app.fittrack.data.Warm
 import app.fittrack.data.WorkoutPlan
 import app.fittrack.data.kg1
@@ -103,10 +104,9 @@ fun MoveRow(
         Row(verticalAlignment = Alignment.CenterVertically) {
             AnimBox(anim, Modifier.size(56.dp), background = c.surfaceContainerHighest, interactive = false)
             Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
-                Text(
-                    title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                    textDecoration = if (state == MoveState.Skipped) TextDecoration.LineThrough else null,
-                    color = if (state == MoveState.Done || state == MoveState.Skipped) c.onSurfaceVariant else c.onSurface,
+                Fit(
+                    title, MaterialTheme.typography.titleMedium.copy(textDecoration = if (state == MoveState.Skipped) TextDecoration.LineThrough else null),
+                    color = if (state == MoveState.Done || state == MoveState.Skipped) c.onSurfaceVariant else c.onSurface, lines = 3,
                 )
                 if (state == MoveState.Skipped) Text("Skipped", style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant)
                 else Facts(meta, weight)
@@ -192,12 +192,13 @@ fun WarmupCard(moves: List<Warm>, p: Progress, anims: Map<String, Anim>, current
     }
 }
 
-/** Today's workout name with a Change button, and one line of progress. */
 /** Under the workout's name in the band: how many sets are done, a lighter week, and Change. */
 @Composable
-fun WorkoutBandExtra(phase: Phase?, done: Int, total: Int, onChange: () -> Unit) {
+fun WorkoutBandExtra(phase: Phase?, done: Int, total: Int, onChange: () -> Unit, views: @Composable (Modifier) -> Unit) {
     val c = MaterialTheme.colorScheme
     val t = tabColors()
+    // On its side everything shares one row.
+    val low = sideways()
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text("$done / $total sets", style = MaterialTheme.typography.titleSmall, color = t.label)
@@ -207,6 +208,7 @@ fun WorkoutBandExtra(phase: Phase?, done: Int, total: Int, onChange: () -> Unit)
                 modifier = Modifier.padding(top = 8.dp).fillMaxWidth().height(8.dp),
             )
         }
+        if (low) views(Modifier.padding(start = 16.dp).weight(1.2f))
         FilledTonalButton(
             onClick = onChange, modifier = Modifier.padding(start = 16.dp).heightIn(min = 48.dp),
             colors = ButtonDefaults.filledTonalButtonColors(containerColor = c.surfaceContainer, contentColor = c.primary),
@@ -217,6 +219,7 @@ fun WorkoutBandExtra(phase: Phase?, done: Int, total: Int, onChange: () -> Unit)
     }
     // Only a lighter week is worth a word: the numbers already show every other change.
     if (phase?.deload == true) Box(Modifier.padding(top = 10.dp)) { Pill("Deload week", c.tertiaryContainer, c.onTertiaryContainer) }
+    if (!low) views(Modifier.padding(top = 14.dp).fillMaxWidth())
 }
 
 /** Pick today's workout from the saved ones; the planned one is marked. */
@@ -237,9 +240,9 @@ fun WorkoutSwitcher(plans: List<WorkoutPlan>, current: String?, planned: String?
                         PlanBadge(p.id, selected = on)
                         Column(Modifier.weight(1f).padding(start = 14.dp)) {
                             Text(planName(p), style = MaterialTheme.typography.titleMedium)
-                            Text(planSummary(p), style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant)
+                            Fit(planSummary(p), MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant, lines = 2)
                         }
-                        if (p.id == planned) Pill("Planned", c.secondaryContainer, c.onSecondaryContainer)
+                        if (p.id == planned) Tight(1f) { Pill("Planned", c.secondaryContainer, c.onSecondaryContainer) }
                     }
                 }
             }
@@ -265,11 +268,15 @@ fun RestCard(next: String?, onChoose: () -> Unit) {
 }
 
 @Composable
-fun DoneCard(name: String?, s: Session?, next: String?, onChoose: () -> Unit) {
+fun DoneCard(name: String?, s: Session?, next: String?, onChoose: () -> Unit, onOpen: (Long) -> Unit) {
     val on = MaterialTheme.colorScheme.onPrimaryContainer
     FitCard(color = MaterialTheme.colorScheme.primaryContainer) {
         Column(Modifier.fillMaxWidth()) {
-            Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = on, modifier = Modifier.size(40.dp))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = on, modifier = Modifier.size(40.dp))
+                Spacer(Modifier.weight(1f))
+                if (s != null) TextButton(onClick = { onOpen(s.t) }, colors = ButtonDefaults.textButtonColors(contentColor = on), modifier = Modifier.heightIn(min = 48.dp)) { Text("Edit") }
+            }
             Text(if (name != null) "$name done" else "Done for today", style = MaterialTheme.typography.headlineMedium, color = on, modifier = Modifier.padding(top = 8.dp))
             if (s != null) Stats(sessionStats(s), Modifier.padding(top = 12.dp), color = on, soft = on)
             if (next != null) Text("Next: $next", style = MaterialTheme.typography.bodyLarge, color = on, modifier = Modifier.padding(top = 12.dp))
@@ -313,17 +320,18 @@ fun ExerciseSheet(
                     for (k in 1..lift.sets) {
                         val on = setIsDone(p, lift.id, k)
                         val s = logOf(p, lift.id, k)
+                        val timed = isTimed(repsAt(lift, k))
                         Box(
                             Modifier.heightIn(min = 56.dp).widthIn(min = 56.dp).clip(RoundedCornerShape(28.dp)).background(if (on) c.primary else c.surfaceContainerHighest)
                                 .combinedClickable(onLongClickLabel = "Change set type", onLongClick = { onType(k) }) { Sounds.click(); onSet(k) }
-                                .semantics { contentDescription = "${setTitle(lift, k)}, " + if (on) "done" + (s?.let { ", " + setText(it) } ?: "") + ". Edit" else "not done. Mark done" }
+                                .semantics { contentDescription = "${setTitle(lift, k)}, " + if (on) "done" + (s?.let { ", " + setText(it, timed) } ?: "") + ". Edit" else "not done. Mark done" }
                                 .padding(horizontal = 12.dp),
                             contentAlignment = Alignment.Center,
                         ) {
                             when {
                                 on && s != null -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Text(setText(s), style = MaterialTheme.typography.titleSmall, color = c.onPrimary)
-                                    if (s.sec != null) Text(mmss(s.sec), style = MaterialTheme.typography.labelSmall, color = c.onPrimary)
+                                    Text(setText(s, timed), style = MaterialTheme.typography.titleSmall, color = c.onPrimary)
+                                    if (s.sec != null && !timed) Text(mmss(s.sec), style = MaterialTheme.typography.labelSmall, color = c.onPrimary)
                                 }
                                 on -> Icon(Icons.Filled.Check, contentDescription = null, tint = c.onPrimary, modifier = Modifier.size(20.dp))
                                 else -> Text(setBadge(lift, k), style = MaterialTheme.typography.titleMedium, color = c.onSurfaceVariant)
@@ -344,7 +352,7 @@ fun ExerciseSheet(
                     }
                 }
             }
-            BigStepper(if (lift.kg > 0) "Weight (kg)" else "Added weight (kg)", kg1(lift.kg), { onKg(lift.kg - step) }, { onKg(lift.kg + step) }, minusEnabled = lift.kg > 0)
+            BigStepper(if (lift.kg > 0) "Weight (kg)" else "Added weight (kg)", kg1(lift.kg), { onKg(lift.kg - step) }, { onKg(lift.kg + step) }, minusEnabled = lift.kg > 0, typed = Typed(Ranges.LOAD, "kg", set = onKg))
             if (lift.load != null) Text("Deload week: use about ${kg1(lift.load)} kg", style = MaterialTheme.typography.bodyMedium, color = c.tertiary, fontWeight = FontWeight.SemiBold)
             if (lift.tip.isNotEmpty()) Text(lift.tip, style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant)
             Group {
@@ -352,7 +360,7 @@ fun ExerciseSheet(
                 if (onUnswap != null) row { ListRow(it, "Put the plan's exercise back", null, icon = Icons.Filled.SwapHoriz, onClick = onUnswap) }
                 else if (onSwap != null) row { ListRow(it, "Swap for another exercise", null, icon = Icons.Filled.SwapHoriz, onClick = onSwap) }
                 row { ListRow(it, if (skipped) "Unskip" else "Skip today", null, icon = Icons.Filled.SkipNext, onClick = onSkip) }
-                row { ListRow(it, "Remove from this workout", null, icon = Icons.Filled.Delete, onClick = onDelete) }
+                row { ListRow(it, "Remove from today", null, icon = Icons.Filled.Delete, onClick = onDelete) }
             }
         }
     }

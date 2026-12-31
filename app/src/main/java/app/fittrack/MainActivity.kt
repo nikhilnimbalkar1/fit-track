@@ -1,5 +1,7 @@
 package app.fittrack
 
+import app.fittrack.system.Reminders
+import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
@@ -27,12 +29,21 @@ const val ACTION_CAMERA = "app.fittrack.CAMERA"
 
 /** Followed by a meal key: opens Log food for that meal. */
 const val ACTION_ADD_MEAL = "app.fittrack.ADD_MEAL."
+const val ACTION_WATER = "app.fittrack.WATER"
 const val ACTION_WORKOUT = "app.fittrack.WORKOUT"
 const val ACTION_WEIGH = "app.fittrack.WEIGH"
 const val ACTION_REPORT = "app.fittrack.REPORT"
 
+/** Settings > Hard to ignore, where the app gate gets its permissions. */
+const val ACTION_GATE = "app.fittrack.GATE"
+
 class MainActivity : ComponentActivity() {
     private val launches = MutableStateFlow<String?>(null)
+
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(newBase)
+        holdTextSize(newBase)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -53,7 +64,12 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         LockScreen.appOpen = true
-        lifecycleScope.launch { Gate.sync(this@MainActivity, Store.load(this@MainActivity)) }
+        lifecycleScope.launch {
+            val d = Store.load(this@MainActivity)
+            // Closing the app by force clears its alarms, so opening it sets them again.
+            Reminders.reschedule(this@MainActivity, d)
+            Gate.sync(this@MainActivity, d)
+        }
     }
 
     override fun onStop() {

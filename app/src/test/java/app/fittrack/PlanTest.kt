@@ -1,6 +1,8 @@
 package app.fittrack
 
 import app.fittrack.data.*
+import app.fittrack.data.forToday
+import app.fittrack.data.setTurns
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -91,6 +93,40 @@ class PlanTest {
         assertEquals("B", letterOn(done, "2026-12-16", today))
         assertEquals("✓", app.fittrack.ui.dayBadge(done, today, today))
         assertEquals("Rest", app.fittrack.ui.dayBadge(done, "2026-12-17", today))
+    }
+
+    @Test
+    fun takingTurnsCanBeSwitchedOnAndOff() {
+        val days = noProgram.copy(scheduleOn = true, schedule = mapOf(1 to "A", 3 to "A", 5 to "B"))
+        val on = setTurns(days, true)
+        assertTrue(on.turns)
+        assertEquals("the days stay", days.schedule, on.schedule)
+        assertEquals("off again, each day has its workout back", days, setTurns(on, false))
+        // Days that were only switched on, with no workout chosen for them.
+        val fresh = setTurns(noProgram.copy(scheduleOn = true, turns = true, schedule = mapOf(1 to "A", 3 to "A", 5 to "A")), false)
+        assertEquals(mapOf(1 to "A", 3 to "B", 5 to "A"), fresh.schedule)
+    }
+
+    @Test
+    fun deletingAWorkoutThatTakesTurnsKeepsTheTrainingDays() {
+        val w = noProgram.copy(scheduleOn = true, turns = true, schedule = mapOf(1 to "A", 3 to "B", 5 to "A"))
+        val one = deletePlan(w, "A")
+        assertEquals(setOf(1, 3, 5), one.schedule.keys)
+        assertEquals("B", letterOn(one, "2026-12-14", "2026-12-14"))
+        assertEquals("B", letterOn(one, "2026-12-16", "2026-12-14"))
+        // Also when none is left: the first new workout has days to go on.
+        val new = addPlan(deletePlan(one, "B"), "Push").first
+        assertEquals("A", letterOn(new, "2026-12-14", "2026-12-14"))
+        assertNull(letterOn(new, "2026-12-15", "2026-12-14"))
+    }
+
+    @Test
+    fun aChangeForTodayRemembersThePlanOnlyForTodaysWorkout() {
+        val w = forToday(noProgram, "A", today)
+        assertEquals(planOf(noProgram, "A")!!.lifts, progressOf(w, "A").base)
+        assertEquals("changed twice, it's still the plan from before", w, forToday(w, "A", today))
+        assertEquals("another workout is changed for good", noProgram, forToday(noProgram, "B", today))
+        assertEquals(noProgram, forToday(noProgram, null, today))
     }
 
     @Test

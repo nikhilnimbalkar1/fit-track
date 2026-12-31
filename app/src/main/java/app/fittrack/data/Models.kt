@@ -91,7 +91,11 @@ data class Lift(
 data class SetLog(val reps: Int, val kg: Double, val sec: Int? = null, val type: SetType = SetType.Normal)
 
 @Serializable
-data class LiftLog(val id: String, val name: String, val sets: List<SetLog>)
+data class LiftLog(
+    val id: String, val name: String, val sets: List<SetLog>,
+    /** Whether its sets are seconds; only kept where [inSeconds] would guess it wrong. */
+    val timed: Boolean? = null,
+)
 
 /** How far one workout (A, B, ...) has got. Each workout keeps its own. */
 @Serializable
@@ -116,8 +120,13 @@ data class Progress(
     val rows: Map<String, List<SetSpec>> = emptyMap(),
     /** The set of [focus] (from 1) the person chose to do now. */
     val focusSet: Int? = null,
-    /** The workout's exercises when its first set or move was done, to tell what was added or taken out on the way. */
+    /** The workout's exercises before anything was changed or done today, to tell what was added or taken out on the way. */
     val base: List<Lift>? = null,
+    /** When something was last done in this workout, and the training time up to then in ms: long breaks aren't part of it. */
+    val last: Long? = null,
+    val active: Long = 0,
+    /** The names of exercises with sets done today that another one has since taken the place of. */
+    val names: Map<String, String> = emptyMap(),
 )
 
 @Serializable
@@ -130,6 +139,8 @@ data class Session(
     val t: Long,
     val lifts: List<LiftLog> = emptyList(),
     val week: Int? = null,
+    /** The workout's name when it was finished, so a new plan doesn't rename it. */
+    val name: String = "",
 )
 
 /** A saved workout: its exercises in order, and whether it has a warm-up and which finisher. */
@@ -182,9 +193,13 @@ data class WorkoutState(
     val scheduleOn: Boolean = false,
     /** Weekday (1 = Monday … 7 = Sunday) to workout id; a missing day is a rest day. */
     val schedule: Map<Int, String> = emptyMap(),
+    /** The workouts take turns over the days of [schedule], whichever workout it names for them. */
+    val turns: Boolean = false,
     /** A workout chosen for [pickedDay], over the schedule or rotation. */
     val picked: String? = null,
     val pickedDay: String? = null,
+    /** The finished workout that was saved by itself after its day, until the person has been told. */
+    val savedAlone: Long? = null,
 )
 
 @Serializable
@@ -221,6 +236,8 @@ data class Settings(
     val remindReport: Boolean = false,
     val backupUri: String? = null,
     val lastBackup: String? = null,
+    /** The day the daily backup first failed; null while it works. */
+    val backupFailedOn: String? = null,
     /** Time each set with a stopwatch. */
     val timeSets: Boolean = true,
     /** Keep the screen awake while a set, rest or finisher timer runs. */
@@ -244,7 +261,7 @@ data class Settings(
 
 @Serializable
 data class AppData(
-    val version: Int = 2,
+    val version: Int = DATA_VERSION,
     val days: Map<String, DayLog> = emptyMap(),
     val weights: List<Weigh> = emptyList(),
     val regulars: List<Regular> = emptyList(),
@@ -261,6 +278,8 @@ data class AppData(
     val aiSpeed: String = "fast",
     /** False until the guided setup is finished (also for data from before it existed). */
     val setupDone: Boolean = false,
+    /** What was filled in when the app closed halfway through the first setup. */
+    val setup: SetupDraft? = null,
     val steps: StepState = StepState(),
 )
 

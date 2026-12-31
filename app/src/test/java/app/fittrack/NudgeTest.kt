@@ -1,16 +1,20 @@
 package app.fittrack
 
+import android.Manifest
+import android.app.Application
+import android.app.Notification
+import android.app.NotificationManager
 import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
-import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import app.fittrack.anim.Anims
@@ -22,6 +26,7 @@ import app.fittrack.data.Store
 import app.fittrack.data.finishWorkout
 import app.fittrack.system.Gate
 import app.fittrack.system.LockScreen
+import app.fittrack.system.Reminders
 import app.fittrack.ui.FitTheme
 import app.fittrack.ui.GateScreen
 import kotlinx.coroutines.runBlocking
@@ -92,11 +97,55 @@ class NudgeTest {
     }
 
     @Test
+    fun gateGoesOnAfterThePhonesClockIsSet() {
+        val video = "com.google.android.youtube"
+        val both = gated.copy(settings = gated.settings.copy(gateApps = setOf(insta, video)))
+        val t = System.currentTimeMillis()
+        val hour = 3_600_000L
+        Gate.forget(t, 0)
+        open(insta, t + 10)
+        assertEquals(insta, Gate.look(ctx, both, t + 20, 20))
+        Gate.waited(insta, t + 25)
+        // Set an hour back: what's opened from then on is still seen, and the ten minutes go on.
+        open("com.android.launcher", t - hour + 30)
+        open(insta, t - hour + 40)
+        assertNull(Gate.look(ctx, both, t - hour + 50, 50))
+        open(video, t - hour + 60)
+        assertEquals(video, Gate.look(ctx, both, t - hour + 70, 70))
+        // Set two hours ahead. Android moves the times of all it noted along, and none of it counts as opened anew.
+        for ((app, at) in listOf(insta to 10, "com.android.launcher" to 30, insta to 40, video to 60)) open(app, t + hour + at)
+        assertNull(Gate.look(ctx, both, t + hour + 80, 80))
+        // Set back again while the screen was off.
+        Gate.forget(t + 100, 100, back = 50)
+        open(video, t + 60)
+        assertEquals(video, Gate.look(ctx, both, t + 110, 110))
+    }
+
+    @Test
     fun gateStaysOutOfTheWayOnceTheWorkoutIsDone() {
         val t = System.currentTimeMillis()
         Gate.forget(t)
         open(insta, t + 10)
         assertNull(Gate.look(ctx, finishWorkout(gated, "A", Day.today()), t + 20))
+    }
+
+    @Test
+    fun aGateThatCantShowSaysSoOnceADay() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        val nm = app.getSystemService(NotificationManager::class.java)!!
+        fun said() = nm.activeNotifications.map { it.notification.extras.getCharSequence(Notification.EXTRA_TITLE).toString() }.count { it == "App gate isn't working" }
+        runBlocking {
+            // The new day looks at it: a permission was taken away.
+            Store.update(ctx) { gated }
+            Reminders.newDay(ctx)
+            assertEquals(1, said())
+            Reminders.newDay(ctx)
+            assertEquals("one is enough", 1, said())
+            val off = Store.update(ctx) { gated.copy(settings = gated.settings.copy(gateOn = false)) }
+            Gate.sync(ctx, off)
+            assertEquals("switched off, there's nothing to say", 0, said())
+        }
     }
 
     @Test
@@ -106,11 +155,6 @@ class NudgeTest {
         assertNull(shadowOf(rule.activity.application).nextStartedService)
     }
 
-    private fun settle() = repeat(4) {
-        shadowOf(Looper.getMainLooper()).idle()
-        rule.mainClock.advanceTimeByFrame()
-    }
-
     private fun seen(text: String) = rule.onAllNodes(hasText(text), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
 
     @Test
@@ -118,27 +162,59 @@ class NudgeTest {
         var started = 0
         rule.mainClock.autoAdvance = false
         rule.setContent { FitTheme { GateScreen(gated, "Instagram", true, onStart = { started++ }, onSquats = {}, onWaited = {}) } }
-        settle()
+        rule.mainClock.settle()
         assertTrue(seen("Before Instagram"))
         assertTrue(seen("Workout A"))
         rule.onNodeWithText("Do 10 squats").performClick()
-        settle()
+        rule.mainClock.settle()
         assertTrue(seen("of 10"))
         rule.onNodeWithText("Back").performClick()
-        settle()
+        rule.mainClock.settle()
         rule.onNodeWithText("Wait 30 seconds").performClick()
-        settle()
+        rule.mainClock.settle()
         assertTrue(seen("seconds"))
         rule.onNodeWithText("Start workout").performClick()
-        settle()
+        rule.mainClock.settle()
         assertEquals(1, started)
+    }
+
+    @Test
+    @Config(qualifiers = ON_ITS_SIDE)
+    fun onItsSideEveryButtonOfTheGateIsOnTheScreen() = everyButtonShows()
+
+    @Test
+    @Config(qualifiers = "w360dp-h640dp-xhdpi")
+    fun onASmallPhoneEveryButtonOfTheGateIsOnTheScreen() = everyButtonShows()
+
+    private fun everyButtonShows() {
+        rule.mainClock.autoAdvance = false
+        rule.setContent { FitTheme { GateScreen(gated, "Instagram", true, onStart = {}, onSquats = {}, onWaited = {}) } }
+        rule.mainClock.settle()
+        wholeOnScreen("Workout A", "Start workout", "Do 10 squats", "Wait 30 seconds")
+        rule.onNodeWithText("Do 10 squats").performClick()
+        rule.mainClock.settle()
+        wholeOnScreen("Squats", "of 10", "Back")
+        rule.onNodeWithText("Back").performClick()
+        rule.mainClock.settle()
+        rule.onNodeWithText("Wait 30 seconds").performClick()
+        rule.mainClock.settle()
+        wholeOnScreen("Workout A", "seconds", "Start workout", "Do 10 squats")
+    }
+
+    private fun wholeOnScreen(vararg texts: String) {
+        val page = rule.onRoot().fetchSemanticsNode().size
+        for (t in texts) {
+            val n = rule.onNodeWithText(t).fetchSemanticsNode()
+            val top = n.positionInRoot.y
+            assertTrue("$t lies from $top to ${top + n.size.height} on a screen of ${page.height}", top >= 0 && top + n.size.height <= page.height)
+        }
     }
 
     @Test
     fun squatsAreHiddenWithoutTheSensors() {
         rule.mainClock.autoAdvance = false
         rule.setContent { FitTheme { GateScreen(gated, "Instagram", false, {}, {}, {}) } }
-        settle()
+        rule.mainClock.settle()
         assertFalse(seen("Do 10 squats"))
         assertTrue(seen("Wait 30 seconds"))
     }

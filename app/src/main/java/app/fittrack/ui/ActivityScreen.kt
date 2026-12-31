@@ -1,5 +1,11 @@
 package app.fittrack.ui
 
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.FocusRequester
+import kotlinx.serialization.Serializable
+import app.fittrack.data.kg1
+import app.fittrack.data.Ranges
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -42,7 +48,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -81,7 +86,13 @@ import kotlinx.coroutines.launch
 @Composable
 fun ActivityScreen(d: AppData, snack: SnackbarHostState) = Domain(Tab.Workout) { ActivityScreenIn(d, snack) }
 
-private data class ExRow(val n: String = "", val sets: String = "", val reps: String = "", val kg: String = "")
+@Serializable
+private data class ExRow(val n: String = "", val sets: String = "", val reps: String = "", val kg: String = "") {
+    val ok: Boolean get() = inRange(sets, SETS, optional = true) && inRange(reps, Ranges.SECONDS, optional = true) && inRange(kg, Ranges.LOAD, optional = true)
+}
+
+private val SETS = 1.0..99.0
+private val BURNED = 0.0..9999.0
 
 /** Quick lengths under the minutes stepper. */
 private val QUICK_MINUTES = listOf(15, 30, 45, 60, 90)
@@ -92,19 +103,24 @@ private fun ActivityScreenIn(d: AppData, snack: SnackbarHostState) {
     val ctx = LocalContext.current
     val nav = LocalNav.current
     val local = rememberCoroutineScope()
-    val today = Day.today()
-    var day by rememberSaveable { mutableStateOf(today) }
+    val once = rememberTaps()
+    val today = today()
+    var day by rememberDay(today)
     var type by rememberSaveable { mutableStateOf("walk") }
     var minutes by rememberSaveable { mutableIntStateOf(30) }
     var intensity by rememberSaveable { mutableStateOf("mod") }
     var name by rememberSaveable { mutableStateOf("") }
     var own by rememberSaveable { mutableStateOf("") }
     var editing by rememberSaveable { mutableStateOf(false) }
+    // A tap on Edit opens the keyboard too; turning the phone doesn't.
+    var opened by remember { mutableStateOf(false) }
+    val ownField = remember { FocusRequester() }
     var describing by rememberSaveable { mutableStateOf(false) }
     var describe by rememberSaveable { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
-    val ex = remember { mutableStateListOf<ExRow>() }
+    var tried by rememberSaveable { mutableStateOf(false) }
+    var ex by rememberSaveable(stateSaver = jsonSaver<List<ExRow>>()) { mutableStateOf(emptyList()) }
     val auto = metKcal(type, intensity, minutes, currentKg(d))
     val kcal = own.toIntOrNull() ?: auto
     val typeName = WORKOUT_TYPES.getValue(type).name
@@ -114,15 +130,17 @@ private fun ActivityScreenIn(d: AppData, snack: SnackbarHostState) {
             .filter { seen.add(it.name.lowercase() + "|" + it.type + "|" + it.min) }.take(6)
     }
 
-    fun save(a: Activity) {
-        nav.scope.launch {
-            Store.update(ctx, undoable = true) { it.withDay(day) { l -> l.copy(act = l.act + a) } }
-            snack.undoable(ctx, "${a.name} logged")
-        }
+    fun save(a: Activity) = once {
+        val on = day
+        nav.scope.launch { snack.undoable(ctx, "${a.name} logged", Store.change(ctx) { it.withDay(on) { l -> l.copy(act = l.act + a) } }) }
         nav.pop()
     }
 
     fun log() {
+        if (ex.any { it.n.isNotBlank() && !it.ok }) {
+            tried = true
+            return
+        }
         val list = ex.filter { it.n.isNotBlank() }.map { ExLog(it.n.trim(), it.sets.toIntOrNull(), it.reps.toIntOrNull(), it.kg.toDoubleOrNull()) }
         save(Activity(newId(), type, name.trim().ifEmpty { typeName }, minutes, intensity, kcal, System.currentTimeMillis(), list, if (own.isNotBlank()) "own" else "manual"))
     }
@@ -140,7 +158,7 @@ private fun ActivityScreenIn(d: AppData, snack: SnackbarHostState) {
                 val days = (0..2).map { Day.add(today, -it.toLong()) }
                 days.forEachIndexed { i, x ->
                     SegmentedButton(selected = day == x, onClick = { day = x }, shape = SegmentedButtonDefaults.itemShape(i, days.size)) {
-                        Text(Day.label(x, today), maxLines = 1)
+                        Fit(Day.label(x, today))
                     }
                 }
             }
@@ -168,7 +186,7 @@ private fun ActivityScreenIn(d: AppData, snack: SnackbarHostState) {
         }
         item {
             FitCard(padding = 16.dp) {
-                BigStepper("Minutes", "$minutes", onMinus = { minutes = (minutes - 5).coerceAtLeast(5) }, onPlus = { minutes = (minutes + 5).coerceAtMost(600) }, minusEnabled = minutes > 5)
+                BigStepper("Minutes", "$minutes", onMinus = { minutes = (minutes - 5).coerceAtLeast(5) }, onPlus = { minutes = (minutes + 5).coerceAtMost(600) }, minusEnabled = minutes > 5, typed = Typed(Ranges.MINUTES, "minutes", whole = true) { minutes = it.toInt() })
                 FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     QUICK_MINUTES.forEach { m -> FilterChip(selected = minutes == m, onClick = { minutes = m }, label = { Text("$m") }, modifier = Modifier.heightIn(min = 48.dp)) }
                 }
@@ -178,7 +196,7 @@ private fun ActivityScreenIn(d: AppData, snack: SnackbarHostState) {
                     val ins = listOf("easy", "mod", "hard")
                     ins.forEachIndexed { i, k ->
                         SegmentedButton(selected = intensity == k, onClick = { intensity = k }, shape = SegmentedButtonDefaults.itemShape(i, ins.size), modifier = Modifier.heightIn(min = 48.dp)) {
-                            Text(INTENSITY_NAMES.getValue(k), maxLines = 1)
+                            Fit(INTENSITY_NAMES.getValue(k))
                         }
                     }
                 }
@@ -194,8 +212,9 @@ private fun ActivityScreenIn(d: AppData, snack: SnackbarHostState) {
                         OutlinedTextField(
                             own, { own = digits(it, 4) }, label = { Text("kcal burned") }, singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            modifier = Modifier.weight(1f).padding(start = 12.dp),
+                            modifier = Modifier.weight(1f).padding(start = 12.dp).focusRequester(ownField),
                         )
+                        LaunchedEffect(Unit) { if (opened) { opened = false; runCatching { ownField.requestFocus() } } }
                         TextButton(onClick = { editing = false }) { Text("Done") }
                     } else {
                         Column(Modifier.weight(1f).padding(start = 12.dp)) {
@@ -203,7 +222,7 @@ private fun ActivityScreenIn(d: AppData, snack: SnackbarHostState) {
                             Text(if (own.isNotBlank()) "kcal, your number" else "kcal burned", style = MaterialTheme.typography.bodyMedium, color = c.onPrimaryContainer)
                         }
                         if (own.isNotBlank()) TextButton(onClick = { own = "" }) { Text("Reset") }
-                        TextButton(onClick = { editing = true }) { Text("Edit") }
+                        TextButton(onClick = { editing = true; opened = true }) { Text("Edit") }
                     }
                 }
             }
@@ -218,20 +237,21 @@ private fun ActivityScreenIn(d: AppData, snack: SnackbarHostState) {
             item { Header("Exercises") }
             ex.forEachIndexed { i, row ->
                 item(key = "ex$i") {
+                    fun set(x: ExRow) { ex = ex.mapIndexed { n, o -> if (n == i) x else o } }
                     FitCard(padding = 12.dp) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            OutlinedTextField(row.n, { ex[i] = row.copy(n = it.take(40)) }, label = { Text("Exercise") }, singleLine = true, modifier = Modifier.weight(1f))
-                            IconButton(onClick = { ex.removeAt(i) }) { Icon(Icons.Filled.Close, contentDescription = "Remove exercise ${i + 1}") }
+                            OutlinedTextField(row.n, { set(row.copy(n = it.take(40))) }, label = { Text("Exercise") }, singleLine = true, modifier = Modifier.weight(1f))
+                            IconButton(onClick = { ex = ex.filterIndexed { n, _ -> n != i } }) { Icon(Icons.Filled.Close, contentDescription = "Remove exercise ${i + 1}") }
                         }
                         Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedTextField(row.sets, { ex[i] = row.copy(sets = digits(it, 2)) }, label = { Text("Sets") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
-                            OutlinedTextField(row.reps, { ex[i] = row.copy(reps = digits(it, 3)) }, label = { Text("Reps") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
-                            OutlinedTextField(row.kg, { ex[i] = row.copy(kg = decimal(it, 5)) }, label = { Text("kg") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f))
+                            NumberField("Sets", row.sets, { set(row.copy(sets = it)) }, SETS, "", Modifier.weight(1f), whole = true, optional = true, tried = tried)
+                            NumberField("Reps", row.reps, { set(row.copy(reps = it)) }, Ranges.SECONDS, "", Modifier.weight(1f), whole = true, optional = true, tried = tried)
+                            NumberField("kg", row.kg, { set(row.copy(kg = it)) }, Ranges.LOAD, "", Modifier.weight(1f), optional = true, tried = tried)
                         }
                     }
                 }
             }
-            item { OutlinedButton(onClick = { ex += ExRow() }, modifier = Modifier.fillMaxWidth().height(52.dp)) { Icon(Icons.Filled.Add, contentDescription = null); Text("  Add exercise") } }
+            item { OutlinedButton(onClick = { ex = ex + ExRow() }, modifier = Modifier.fillMaxWidth().height(52.dp)) { Icon(Icons.Filled.Add, contentDescription = null); Text("  Add exercise") } }
         }
         if (d.apiKey.isNotBlank()) {
             item {
@@ -266,16 +286,11 @@ private fun ActivityScreenIn(d: AppData, snack: SnackbarHostState) {
                                             intensity = Prompts.intensityOf(r.optString("intensity"))
                                             name = r.optString("title").take(40)
                                             r.optInt("kcal", 0).takeIf { it > 0 }?.let { own = it.toString() }
-                                            ex.clear()
-                                            r.optJSONArray("exercises")?.let { arr ->
-                                                for (i in 0 until minOf(arr.length(), 20)) {
-                                                    val o = arr.optJSONObject(i) ?: continue
-                                                    val n = o.optString("name")
-                                                    if (n.isNotBlank()) ex += ExRow(
-                                                        n, o.optInt("sets", 0).takeIf { it > 0 }?.toString() ?: "", o.optInt("reps", 0).takeIf { it > 0 }?.toString() ?: "",
-                                                        if (o.isNull("kg")) "" else o.optDouble("kg", 0.0).takeIf { it > 0 }?.toString() ?: "",
-                                                    )
-                                                }
+                                            val arr = r.optJSONArray("exercises")
+                                            ex = (0 until minOf(arr?.length() ?: 0, 20)).mapNotNull { i ->
+                                                val o = arr!!.optJSONObject(i)?.takeIf { it.optString("name").isNotBlank() } ?: return@mapNotNull null
+                                                fun count(k: String) = o.optInt(k, 0).takeIf { it > 0 }?.toString() ?: ""
+                                                ExRow(o.optString("name").take(40), count("sets"), count("reps"), if (o.isNull("kg")) "" else o.optDouble("kg", 0.0).takeIf { it > 0 }?.let { kg1(it) } ?: "")
                                             }
                                             describing = false
                                         }
@@ -333,7 +348,7 @@ private fun AgainCard(a: Activity, onClick: () -> Unit) {
                 Spacer(Modifier.weight(1f))
                 Icon(Icons.Filled.Add, contentDescription = "Log again", tint = c.primary)
             }
-            Text(a.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 10.dp))
+            Text(a.name, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 10.dp))
             Text(if (a.min > 0) "${a.min} min" else "${fmt(a.kcal)} kcal", style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant, maxLines = 1)
         }
     }

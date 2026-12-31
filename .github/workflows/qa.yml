@@ -1,0 +1,143 @@
+# Goes through FitTrack's release build on real Android emulators: the gate over other apps, widgets on the home screen,
+# reminders, midnight, updates from older versions, turning, random taps. Nothing is released or pushed.
+# Started by hand, or by a push to a claude/ branch that changes one of these lists:
+# - qa/ci/jobs.json: which script runs on which Android version, each on an emulator of its own. [] leaves this out.
+# - qa/ci/tests.txt: single tests to run as well, while something is being fixed. Usually empty.
+# With [no emulators] in the commit message a list is only written down, and nothing runs.
+# Results and screenshots are printed in the log as text; qa/fetch.py unpacks them.
+name: QA on an emulator
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["claude/**"]
+    paths: [qa/ci/jobs.json, qa/ci/tests.txt]
+
+permissions:
+  contents: read
+
+jobs:
+  jobs:
+    if: ${{ !contains(github.event.head_commit.message, '[no emulators]') }}
+    runs-on: ubuntu-24.04
+    outputs:
+      list: ${{ steps.read.outputs.list }}
+      tests: ${{ steps.read.outputs.tests }}
+      pictures: ${{ steps.read.outputs.pictures }}
+      print: ${{ steps.read.outputs.print }}
+      sizes: ${{ steps.read.outputs.sizes }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: read
+        run: |
+          echo "list=$(jq -c . qa/ci/jobs.json)" >> "$GITHUB_OUTPUT"
+          echo "tests=$(grep -v '^#' qa/ci/tests.txt | sed -n 's/^test //p' | xargs)" >> "$GITHUB_OUTPUT"
+          echo "pictures=$(grep -v '^#' qa/ci/tests.txt | sed -n 's/^picture //p' | xargs)" >> "$GITHUB_OUTPUT"
+          echo "print=$(grep -c '^print the apk' qa/ci/tests.txt || true)" >> "$GITHUB_OUTPUT"
+          echo "sizes=$(grep -c '^every widget size' qa/ci/tests.txt || true)" >> "$GITHUB_OUTPUT"
+
+  # The chosen tests, with every failure and the chosen pictures in the log.
+  unit:
+    needs: jobs
+    name: unit
+    if: needs.jobs.outputs.tests != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+      - env:
+          TESTS: ${{ needs.jobs.outputs.tests }}
+          PICTURES: ${{ needs.jobs.outputs.pictures }}
+          WIDGET_SIZES: ${{ needs.jobs.outputs.sizes }}
+        run: |
+          set -f
+          ok=0
+          ./gradlew --no-daemon testDebugUnitTest $(for t in $TESTS; do printf -- '--tests app.fittrack.%s ' "$t"; done) > gradle.log 2>&1 || ok=1
+          grep -E "^e: |BUILD|tests completed|error:" gradle.log | head -60 || true
+          pip install -q pillow
+          python3 qa/ci/report.py $PICTURES
+          exit $ok
+
+  # The release build, as it will be, signed with a key made for this run. The released versions get the same key, so
+  # updating from them can be tried.
+  build:
+    needs: jobs
+    name: build
+    if: needs.jobs.outputs.list != '[]' || needs.jobs.outputs.print != '0'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+      - run: ./gradlew --no-daemon assembleRelease
+      - run: |
+          mkdir apks
+          keytool -genkeypair -keystore qa.jks -storepass android -keypass android -alias qa -keyalg RSA -keysize 2048 -validity 30 -dname "CN=QA"
+          signer=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner
+          cp app/build/outputs/apk/release/app-release.apk apks/new.apk
+          for v in 2.3:ae46b94 2.4:78e6863 2.5:5d9370b 2.5.1:82d9a1a 2.5.2:5adf1f1 2.6:0cdc94a; do
+            git show "${v#*:}:dist/FitTrack.apk" > "apks/${v%%:*}.apk"
+          done
+          for a in apks/*.apk; do "$signer" sign --ks qa.jks --ks-pass pass:android --v1-signing-enabled false "$a"; done
+          rm -f apks/*.idsig; ls -la apks
+      # The build itself, to be signed with FitTrack's own key somewhere that has it.
+      - if: needs.jobs.outputs.print != '0'
+        run: |
+          f=app/build/outputs/apk/release/app-release.apk
+          sha256sum "$f"
+          echo "@@IMG app-release.apk"; base64 -w 3000 "$f" | sed 's/^/@@B /'; echo "@@END"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apks
+          path: apks
+          retention-days: 3
+
+  test:
+    needs: [jobs, build]
+    if: needs.jobs.outputs.list != '[]'
+    name: ${{ matrix.job.name }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        job: ${{ fromJson(needs.jobs.outputs.list) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          name: apks
+          path: /tmp/apks
+      - name: Let the emulator use the processor's virtualization
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -q uiautomator2 pillow
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.job.api }}
+          target: ${{ matrix.job.target || 'google_apis' }}
+          arch: x86_64
+          profile: pixel_6
+          cores: 4
+          ram-size: 4096M
+          disk-size: 6000M
+          disable-animations: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back emulated -no-snapshot
+          script: python3 qa/ci/run.py ${{ matrix.job.script }} ${{ matrix.job.args }}

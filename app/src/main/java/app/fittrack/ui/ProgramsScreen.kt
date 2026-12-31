@@ -18,11 +18,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.SelfImprovement
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -64,17 +60,13 @@ fun programIcon(p: Program): ImageVector = if (p.key == "hiit") Icons.Filled.Bol
 /** "3 days a week". */
 fun programLine(p: Program): String = p.days.size.takeIf { it > 0 }?.let { "$it day" + (if (it == 1) "" else "s") + " a week" }.orEmpty()
 
-/** Dumbbells, Bodyweight, Core: which plans or workouts to show, as one row of segments. */
-@OptIn(ExperimentalMaterial3Api::class)
+/** Dumbbells, Bodyweight, Core: which plans or workouts to show. Chips, so that the names stay whole in a narrow dialog too. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun KitChips(kit: String, onKit: (String) -> Unit, modifier: Modifier = Modifier) {
-    SingleChoiceSegmentedButtonRow(modifier.fillMaxWidth()) {
-        KITS.forEachIndexed { i, (k, label) ->
-            SegmentedButton(
-                selected = kit == k, onClick = { onKit(k) }, shape = SegmentedButtonDefaults.itemShape(i, KITS.size),
-                icon = { SegmentedButtonDefaults.Icon(kit == k) { Icon(kitIcon(k), contentDescription = null, modifier = Modifier.size(SegmentedButtonDefaults.IconSize)) } },
-                modifier = Modifier.heightIn(min = 48.dp),
-            ) { Text(label, maxLines = 1) }
+    FlowRow(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        KITS.forEach { (k, label) ->
+            FilterChip(selected = kit == k, onClick = { onKit(k) }, label = { Text(label, maxLines = 1, softWrap = false) }, modifier = Modifier.heightIn(min = 48.dp))
         }
     }
 }
@@ -138,9 +130,9 @@ private fun ProgramsScreenIn(d: AppData, snack: SnackbarHostState) {
         UseProgramDialog(p, current, onDismiss = { picked = null }) { days ->
             picked = null
             nav.scope.launch {
-                Store.update(ctx, undoable = true) { it.copy(workout = applyProgram(it.workout, key, days)) }
+                val x = Store.change(ctx) { it.copy(workout = applyProgram(it.workout, key, days)) }
                 nav.pop()
-                snack.undoable(ctx, "Now on ${p.name}")
+                snack.undoable(ctx, "Now on ${p.name}", x, long = true)
             }
         }
     }

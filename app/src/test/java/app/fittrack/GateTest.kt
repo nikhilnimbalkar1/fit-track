@@ -2,33 +2,37 @@ package app.fittrack
 
 import app.fittrack.data.AppData
 import app.fittrack.data.Food
+import app.fittrack.data.GATE_AGAIN_MS
 import app.fittrack.data.GATE_SQUATS
+import app.fittrack.data.GATE_TRIES
 import app.fittrack.data.GateState
 import app.fittrack.data.SQUAT_PASS_MS
 import app.fittrack.data.Settings
 import app.fittrack.data.SquatCounter
 import app.fittrack.data.WAIT_PASS_MS
 import app.fittrack.data.finishWorkout
+import app.fittrack.data.clockSet
 import app.fittrack.data.gateNeeded
 import app.fittrack.data.lockStatus
 import app.fittrack.data.onFront
 import app.fittrack.data.onFronts
 import app.fittrack.data.pickWorkout
 import app.fittrack.data.plan
+import app.fittrack.data.slippedPast
 import app.fittrack.data.squatPass
 import app.fittrack.data.tick
 import app.fittrack.data.vertical
 import app.fittrack.data.waitLeft
 import app.fittrack.data.waitPass
 import app.fittrack.data.withDay
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
-import org.junit.Test
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.random.Random
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
 
 class GateTest {
     private val today = "2026-12-29"
@@ -84,6 +88,12 @@ class GateTest {
         // Running out while the app is in use doesn't interrupt it.
         val inUse = onFront(waited, insta, 1, true, apps).first
         assertFalse(onFront(inUse, insta, WAIT_PASS_MS + 1, true, apps).second)
+        // The phone's clock is set an hour back: the passes still last as long as they were given for.
+        for ((s, lasts) in listOf(waited to WAIT_PASS_MS, squats to SQUAT_PASS_MS)) {
+            val set = clockSet(s, -3_600_000)
+            assertFalse(onFront(set, insta, lasts - 3_600_001, true, apps).second)
+            assertTrue(onFront(set, insta, lasts - 3_600_000, true, apps).second)
+        }
     }
 
     @Test
@@ -92,6 +102,68 @@ class GateTest {
         assertEquals(insta, onFronts(home, listOf(insta, insta), 0, true, apps).second)
         assertEquals("left again", null, onFronts(home, listOf(insta, "launcher"), 0, true, apps).second)
         assertEquals(null, onFronts(home, emptyList(), 0, true, apps).second)
+    }
+
+    @Test
+    fun theGateGoesBackOverAnAppThatLandedOnTopOfIt() {
+        val fitTrack = "app.fittrack"
+        val (home, _) = onFronts(GateState(), listOf("launcher"), 0, true, apps, fitTrack)
+        var (s, app) = onFronts(home, listOf(insta), 1000, true, apps, fitTrack)
+        assertEquals(insta, app)
+        assertEquals("it gets a moment to come up", null, slippedPast(s, 1500, true, false).second)
+        assertEquals("it's up", null, slippedPast(s, 3000, true, true).second)
+        // The gate came to the front, and then the app's own next screen on top of it: no new opening, still held.
+        s = onFronts(s, listOf(fitTrack, insta), 2100, true, apps, fitTrack).first
+        val again = slippedPast(s, 2100 + GATE_AGAIN_MS, true, false)
+        assertEquals(insta, again.second)
+        assertEquals("one more try, a second later", null, slippedPast(again.first, 2200 + GATE_AGAIN_MS, true, false).second)
+    }
+
+    @Test
+    fun aPermissionQuestionStandsOverTheAppThatAsks() {
+        val question = "com.google.android.permissioncontroller"
+        val fitTrack = "app.fittrack"
+        val home = GateState(front = "launcher")
+        // Asked as the app opens, in the same look.
+        assertEquals(insta, onFronts(home, listOf(insta, question), 0, true, apps, fitTrack).second)
+        // Asked over the gate: once it's answered the app itself is in front again, and the gate goes back over it.
+        var s = onFronts(home, listOf(insta), 0, true, apps, fitTrack).first
+        s = onFronts(s, listOf(fitTrack, question), 500, true, apps, fitTrack).first
+        assertEquals(insta, s.held)
+        val (answered, again) = onFronts(s, listOf(insta), 900, true, apps, fitTrack)
+        assertEquals(insta, again)
+        // Left with the question still open, and opened again: the gate comes once the app itself is back.
+        s = onFronts(answered, listOf("launcher"), 5000, true, apps, fitTrack).first
+        val (asked, none) = onFronts(s, listOf(question), 6000, true, apps, fitTrack)
+        assertEquals(null, none)
+        assertEquals(insta, onFronts(asked, listOf(insta), 7000, true, apps, fitTrack).second)
+        // Answering it in an app that's let through changes nothing.
+        val inUse = onFronts(waitPass(home, insta, 0), listOf(insta, question, insta), 1, true, apps, fitTrack)
+        assertEquals(null, inUse.second)
+        assertEquals("another app's question", null, onFronts(home, listOf("maps", question, "maps"), 0, true, apps, fitTrack).second)
+    }
+
+    @Test
+    fun theGateDoesntFightForever() {
+        var s = onFront(GateState(front = "launcher"), insta, 0, true, apps, "app.fittrack").first
+        var shown = 0
+        for (i in 1..60) slippedPast(s, i * GATE_AGAIN_MS, true, false).let { (next, app) -> s = next; if (app != null) shown++ }
+        assertEquals(GATE_TRIES, shown)
+        // Opening the app anew starts the count again.
+        s = onFronts(s, listOf("launcher", insta), 100_000, true, apps, "app.fittrack").first
+        assertEquals(insta, slippedPast(s, 100_000 + GATE_AGAIN_MS, true, false).second)
+    }
+
+    @Test
+    fun gettingThroughOrLeavingEndsTheHold() {
+        val s = onFront(GateState(front = "launcher"), insta, 0, true, apps, "app.fittrack").first
+        assertEquals(insta, s.held)
+        assertEquals("squats", null, slippedPast(squatPass(s, 500), 5000, true, false).second)
+        assertEquals("waited", null, slippedPast(waitPass(s, insta, 500), 5000, true, false).second)
+        assertEquals("the workout is done", null, slippedPast(s, 5000, false, false).second)
+        val left = onFronts(s, listOf("launcher"), 500, true, apps, "app.fittrack").first
+        assertEquals(null, left.held)
+        assertEquals("back on the home screen", null, slippedPast(left, 5000, true, false).second)
     }
 
     @Test

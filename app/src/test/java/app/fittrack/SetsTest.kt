@@ -1,7 +1,11 @@
 package app.fittrack
 
 import app.fittrack.data.*
+import app.fittrack.data.repsOk
+import app.fittrack.data.setsLeft
+import app.fittrack.data.toggleSkip
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -110,6 +114,22 @@ class SetsTest {
         assertEquals("the logs move with their sets", listOf(9, 7), (1..2).map { logOf(p(w), "bp", it)!!.reps })
         assertEquals(3, next(w).setNo)
         assertEquals(push().plans, w.plans)
+    }
+
+    @Test
+    fun whatsLeftIsCountedInSets() {
+        val w = push()
+        val all = liftsOf(w, "A", today).sumOf { it.sets }
+        assertEquals(all, setsLeft(w, "A", today))
+        val some = tickSet(tickSet(w, "A", "bp", 1, today), "A", "bp", 3, today)
+        assertEquals(all - 2, setsLeft(some, "A", today))
+        assertEquals("a skipped exercise isn't left", all - lift(w).sets, setsLeft(toggleSkip(w, "A", "bp", today), "A", today))
+    }
+
+    @Test
+    fun typedRepsHaveToBeANumberOrARange() {
+        for (ok in listOf("8", "8–10", "8-12", " 12 ", "8–12 / side", "30 s", "30–45 s", "600 s", "20 total")) assertTrue(ok, repsOk(ok))
+        for (bad in listOf("", "abc", "0", "10–8", "999999", "601 s", "–")) assertFalse(bad, repsOk(bad))
     }
 
     @Test

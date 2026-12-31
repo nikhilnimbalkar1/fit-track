@@ -1,5 +1,6 @@
 package app.fittrack.widget
 
+import androidx.compose.runtime.key
 import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -69,9 +70,11 @@ class FoodWidget : GlanceAppWidget() {
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         Store.load(context)
+        Widgets.lookAgain(context)
         provideContent {
             val d by Store.data.collectAsState()
-            d?.let { FoodWaterBody(it, Day.today()) }
+            val at by Widgets.at.collectAsState()
+            key(at.size) { d?.let { FoodWaterBody(it, at.day) } }
         }
     }
 }
@@ -111,52 +114,36 @@ fun FoodWaterBody(d: AppData, day: String) {
     val size = LocalSize.current
     val p = WPalette(d.settings)
     val t = Today(d, day)
-    val slim = size.height < 110.dp
+    val slim = size.height < SLIM
     val wide = size.width >= 250.dp
-    val tall = size.height >= 300.dp
+    val tall = size.height >= 308.dp
     when {
         slim -> Row(GlanceModifier.fillMaxSize().cornerRadius(24.dp).background(p.card).padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            FoodPill(p, t, GlanceModifier.defaultWeight().fillMaxHeight())
+            val each = if (wide) (size.width - 24.dp) / 2 else size.width - 16.dp
+            FoodPill(p, t, GlanceModifier.defaultWeight().fillMaxHeight(), size.height, each)
             if (wide) {
                 Spacer(GlanceModifier.width(8.dp))
-                WaterPill(p, t, GlanceModifier.defaultWeight().fillMaxHeight())
+                WaterPill(p, t, GlanceModifier.defaultWeight().fillMaxHeight(), size.height - 16.dp, each)
             }
         }
-        !wide && !tall -> FoodTile(p, t, GlanceModifier.fillMaxSize(), size.height, round = 24.dp)
+        !wide && !tall -> FoodTile(p, t, GlanceModifier.fillMaxSize(), size.height, size.width, round = 24.dp)
         !wide -> Column(GlanceModifier.fillMaxSize().cornerRadius(24.dp).background(p.card).padding(8.dp)) {
             val each = (size.height - 24.dp) / 2
-            FoodTile(p, t, GlanceModifier.fillMaxWidth().defaultWeight(), each)
+            FoodTile(p, t, GlanceModifier.fillMaxWidth().defaultWeight(), each, size.width - 16.dp)
             Spacer(GlanceModifier.height(8.dp))
             WaterTile(p, t, GlanceModifier.fillMaxWidth().defaultWeight(), each, size.width - 16.dp)
         }
         else -> Column(GlanceModifier.fillMaxSize().cornerRadius(24.dp).background(p.card).padding(8.dp)) {
-            val tiles = if (tall) minOf(220.dp, size.height * 0.55f) else size.height - 16.dp
+            // All four meals show, or none: the tiles give up height for them, down to what a tile needs.
+            val tiles = if (tall) minOf(220.dp, size.height * 0.55f, size.height - 24.dp - (LEAST_ROW + 1.dp) * t.meals.size) else size.height - 16.dp
             Row(GlanceModifier.fillMaxWidth().height(tiles)) {
-                FoodTile(p, t, GlanceModifier.defaultWeight().fillMaxHeight(), tiles)
+                FoodTile(p, t, GlanceModifier.defaultWeight().fillMaxHeight(), tiles, (size.width - 24.dp) / 2)
                 Spacer(GlanceModifier.width(8.dp))
                 WaterTile(p, t, GlanceModifier.defaultWeight().fillMaxHeight(), tiles, (size.width - 24.dp) / 2)
             }
             if (tall) Meals(p, t, size.height - tiles - 24.dp)
         }
     }
-}
-
-@Composable
-private fun Label(icon: Int, text: String, tint: ColorProvider, modifier: GlanceModifier = GlanceModifier) {
-    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        Image(ImageProvider(icon), contentDescription = null, modifier = GlanceModifier.size(16.dp), colorFilter = ColorFilter.tint(tint))
-        Text(" $text", style = TextStyle(color = tint, fontSize = 14.sp, fontWeight = FontWeight.Medium), maxLines = 1)
-    }
-}
-
-/** The big serif number, drawn as a picture in the app's own type. */
-@Composable
-private fun Hero(text: String, sp: Float, tint: ColorProvider, says: String) {
-    val pic = Art.serif(LocalContext.current, text, sp)
-    Image(
-        ImageProvider(pic.bitmap), contentDescription = says, colorFilter = ColorFilter.tint(tint),
-        modifier = GlanceModifier.size(pic.wDp.dp, pic.hDp.dp),
-    )
 }
 
 private fun Today.leftWords() = if (left < 0) "kcal over" else "kcal left"
@@ -168,44 +155,46 @@ private fun logFood(): Action = actionStartActivity(Widgets.open(LocalContext.cu
 private fun openFood(): Action = actionStartActivity(Widgets.open(LocalContext.current, ACTION_ADD_FOOD))
 
 @Composable
-internal fun FoodTile(p: WPalette, t: Today, modifier: GlanceModifier, height: Dp, round: Dp = 20.dp) {
+internal fun FoodTile(p: WPalette, t: Today, modifier: GlanceModifier, height: Dp, width: Dp, round: Dp = 20.dp) {
+    val ctx = LocalContext.current
     val over = t.left < 0
-    val roomy = height >= 170.dp
+    val number = fmt(abs(t.left))
+    val inner = width - 28.dp
+    // What's left for the big number and the lines around it, once the button and the line under the number have their room.
+    val room = height - 28.dp - 4.dp - lineHeight(ctx, 13) - 44.dp
+    val name = lineHeight(ctx, 14) + 8.dp
+    // The number gets smaller before the tile leaves out its name.
+    val heroes = listOf(40f, 30f).map { Art.serif(ctx, number, it) }.filter { it.wDp.dp <= inner }.ifEmpty { listOf(Art.serif(ctx, number, 22f)) }
+    val named = heroes.firstOrNull { room - it.hDp.dp >= name }
+    val hero = named ?: heroes.first()
+    val macros = listOf("P" to t.totals.p, "C" to t.totals.c, "F" to t.totals.f)
+    // Protein, carbs and fat where the tile is high and wide enough for all three.
+    val gap = listOf("   ", " ").firstOrNull { g ->
+        room - hero.hDp.dp - name >= 2.dp + lineHeight(ctx, 13) && wordWidth(ctx, macros.joinToString(g) { (k, v) -> "$k $v" }, 13) <= inner
+    }
     Column(modifier.cornerRadius(round).background(p.foodSoft).padding(14.dp).clickable(openFood())) {
-        Label(R.drawable.ic_w_food, "Food", p.onFoodSoft)
-        Spacer(GlanceModifier.height(8.dp))
-        Hero(fmt(abs(t.left)), if (height >= 150.dp) 40f else 30f, if (over) p.error else p.ink, "${fmt(abs(t.left))} ${t.leftWords()}")
+        if (named != null) {
+            Label(R.drawable.ic_w_food, "Food", p.onFoodSoft)
+            Spacer(GlanceModifier.height(8.dp))
+        }
+        Tinted(hero, if (over) p.error else p.ink, "$number ${t.leftWords()}")
         Spacer(GlanceModifier.height(4.dp))
+        // The day's target goes along where it fits.
+        val whole = if (over) "kcal over ${fmt(t.target)}" else "kcal left of ${fmt(t.target)}"
         Text(
-            if (over) "kcal over ${fmt(t.target)}" else "kcal left of ${fmt(t.target)}",
-            style = TextStyle(color = if (over) p.error else p.onFoodSoft, fontSize = 13.sp), maxLines = 1,
+            if (wordWidth(ctx, whole, 13) <= inner) whole else cut(ctx, t.leftWords(), 13, inner),
+            style = TextStyle(color = if (over) p.error else p.onFoodSoft, fontSize = type(13)), maxLines = 1,
         )
-        if (roomy) {
+        if (gap != null) {
             Row(GlanceModifier.padding(top = 2.dp)) {
-                listOf("P" to t.totals.p, "C" to t.totals.c, "F" to t.totals.f).forEach { (k, v) ->
-                    Text("$k ", style = TextStyle(color = p.onFoodSoft, fontSize = 13.sp), maxLines = 1)
-                    Text("$v   ", style = TextStyle(color = p.onFoodSoft, fontSize = 13.sp, fontWeight = FontWeight.Bold), maxLines = 1)
+                macros.forEachIndexed { i, (k, v) ->
+                    Text((if (i > 0) gap else "") + "$k ", style = TextStyle(color = p.onFoodSoft, fontSize = type(13)), maxLines = 1)
+                    Text("$v", style = TextStyle(color = p.onFoodSoft, fontSize = type(13), fontWeight = FontWeight.Bold), maxLines = 1)
                 }
             }
         }
         Spacer(GlanceModifier.defaultWeight())
-        PillButton("Log food", R.drawable.ic_w_camera, logFood(), p.food, p.onFood, GlanceModifier.fillMaxWidth())
-    }
-}
-
-/** A filled, rounded button with an icon and a word; tighter than Glance's own, so a short word fits on one line. */
-@Composable
-private fun PillButton(text: String, icon: Int, onClick: Action, bg: ColorProvider, fg: ColorProvider, modifier: GlanceModifier, says: String? = null) {
-    Row(
-        modifier.height(44.dp).cornerRadius(22.dp).background(bg).clickable(onClick).padding(horizontal = 10.dp)
-            .let { m -> says?.let { m.semantics { contentDescription = it } } ?: m },
-        horizontalAlignment = Alignment.CenterHorizontally, verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Image(ImageProvider(icon), contentDescription = null, modifier = GlanceModifier.size(18.dp), colorFilter = ColorFilter.tint(fg))
-        if (text.isNotEmpty()) {
-            Spacer(GlanceModifier.width(4.dp))
-            Text(text, style = TextStyle(color = fg, fontSize = 15.sp, fontWeight = FontWeight.Medium), maxLines = 1)
-        }
+        PillButton("Log food", R.drawable.ic_w_camera, logFood(), p.food, p.onFood, GlanceModifier.fillMaxWidth(), inner, short = "Log")
     }
 }
 
@@ -220,67 +209,80 @@ private fun GlassPic(p: WPalette, t: Today, hDp: Dp) {
 }
 
 @Composable
-private fun Count(p: WPalette, t: Today, size: Int = 15) {
-    Row(verticalAlignment = Alignment.Bottom) {
-        Text("${t.water}", style = TextStyle(color = p.onWaterSoft, fontSize = size.sp, fontWeight = FontWeight.Bold), maxLines = 1)
-        Text("/${t.goal}", style = TextStyle(color = p.onWaterSoft, fontSize = size.sp), maxLines = 1)
-    }
-}
-
-@Composable
 internal fun WaterTile(p: WPalette, t: Today, modifier: GlanceModifier, height: Dp, width: Dp, round: Dp = 20.dp) {
-    // On a narrow tile the add button keeps its plus and drops the word, so neither gets cut.
-    val word = width - 28.dp - 40.dp - 6.dp >= 92.dp
+    val inner = width - 28.dp
+    // On a narrow tile the add button keeps its plus and drops the word, so neither gets cut; on the narrowest it's there alone.
+    val less = inner - 46.dp >= 38.dp
+    val add = if (less) inner - 46.dp else inner
+    val word = pillWidth(LocalContext.current, "Glass", icon = true) <= add
     // What's left for the glass once the label and the buttons have their room.
-    val glass = (height - 28.dp - 20.dp - 48.dp - 16.dp).coerceIn(36.dp, 128.dp)
+    val glass = minOf((height - 28.dp - 20.dp - 48.dp - 16.dp).coerceIn(36.dp, 128.dp), inner / Art.GLASS)
     Column(modifier.cornerRadius(round).background(p.waterSoft).padding(14.dp)) {
         Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Label(R.drawable.ic_w_drop, "Water", p.onWaterSoft, GlanceModifier.defaultWeight())
-            Count(p, t)
+            Label(R.drawable.ic_w_drop, "Water", p.onWaterSoft, GlanceModifier.defaultWeight(), inner - wordWidth(LocalContext.current, "${t.water}/${t.goal}"))
+            Count(t.water, t.goal, p.onWaterSoft)
         }
         Box(GlanceModifier.fillMaxWidth().defaultWeight(), contentAlignment = Alignment.Center) { GlassPic(p, t, glass) }
         Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            CircleIconButton(
-                ImageProvider(R.drawable.ic_w_remove), "Remove a glass", addGlass(-1), GlanceModifier.size(40.dp),
-                enabled = t.water > 0, backgroundColor = p.waterButton, contentColor = p.onWaterSoft,
-            )
-            Spacer(GlanceModifier.width(6.dp))
-            PillButton(if (word) "Glass" else "", R.drawable.ic_w_add, addGlass(1), p.water, p.onWater, GlanceModifier.defaultWeight(), says = "Add a glass of water")
+            if (less) {
+                CircleIconButton(
+                    ImageProvider(R.drawable.ic_w_remove), "Remove a glass", addGlass(-1), GlanceModifier.size(40.dp),
+                    enabled = t.water > 0, backgroundColor = p.waterButton, contentColor = p.onWaterSoft,
+                )
+                Spacer(GlanceModifier.width(6.dp))
+            }
+            PillButton(if (word) "Glass" else "", R.drawable.ic_w_add, addGlass(1), p.water, p.onWater, GlanceModifier.defaultWeight(), add, says = "Add a glass of water")
         }
     }
 }
 
 @Composable
-private fun FoodPill(p: WPalette, t: Today, modifier: GlanceModifier) {
+private fun FoodPill(p: WPalette, t: Today, modifier: GlanceModifier, height: Dp, width: Dp) {
+    val ctx = LocalContext.current
+    val number = fmt(abs(t.left))
+    // On the narrowest widget the words need the button's room; a tap on them logs food as well.
+    val button = width - 22.dp - BUTTON >= wordWidth(ctx, t.leftWords(), 13)
+    val room = width - 22.dp - (if (button) BUTTON + 4.dp else 0.dp)
+    val heroes = (if (height < 76.dp) listOf(22f, 18f) else listOf(26f, 22f, 18f)).map { Art.serif(ctx, number, it) }
     Row(modifier.cornerRadius(18.dp).background(p.foodSoft).padding(start = 14.dp, end = 8.dp).clickable(openFood()), verticalAlignment = Alignment.CenterVertically) {
         Column(GlanceModifier.defaultWeight()) {
-            Hero(fmt(abs(t.left)), 26f, if (t.left < 0) p.error else p.ink, "${fmt(abs(t.left))} ${t.leftWords()}")
-            Text(t.leftWords(), style = TextStyle(color = if (t.left < 0) p.error else p.onFoodSoft, fontSize = 13.sp), maxLines = 1)
+            Tinted(heroes.firstOrNull { it.wDp.dp <= room } ?: heroes.last(), if (t.left < 0) p.error else p.ink, "$number ${t.leftWords()}")
+            Text(t.leftWords(), style = TextStyle(color = if (t.left < 0) p.error else p.onFoodSoft, fontSize = type(13)), maxLines = 1)
         }
-        CircleIconButton(ImageProvider(R.drawable.ic_w_camera), "Log food", logFood(), GlanceModifier.size(44.dp), backgroundColor = p.food, contentColor = p.onFood)
+        if (button) CircleIconButton(ImageProvider(R.drawable.ic_w_camera), "Log food", logFood(), GlanceModifier.size(BUTTON), backgroundColor = p.food, contentColor = p.onFood)
     }
 }
 
 @Composable
-internal fun WaterPill(p: WPalette, t: Today, modifier: GlanceModifier) {
+internal fun WaterPill(p: WPalette, t: Today, modifier: GlanceModifier, height: Dp, width: Dp) {
+    // The count and the button always; the word and the picture where there's room for them.
+    val ctx = LocalContext.current
+    val room = width - 18.dp - BUTTON
+    val need = wordWidth(ctx, "glasses", 13)
+    val word = room >= need && height >= lineHeight(ctx, 17) + lineHeight(ctx, 13)
     Row(modifier.cornerRadius(18.dp).background(p.waterSoft).padding(start = 10.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        GlassPic(p, t, 40.dp)
-        Spacer(GlanceModifier.width(8.dp))
+        if (room >= need + 40.dp) {
+            GlassPic(p, t, 40.dp)
+            Spacer(GlanceModifier.width(8.dp))
+        }
         Column(GlanceModifier.defaultWeight()) {
-            Count(p, t, 17)
-            Text("glasses", style = TextStyle(color = p.onWaterSoft, fontSize = 13.sp), maxLines = 1)
+            Count(t.water, t.goal, p.onWaterSoft, if (room >= need) 17 else 14, room)
+            if (word) Text("glasses", style = TextStyle(color = p.onWaterSoft, fontSize = type(13)), maxLines = 1)
         }
         CircleIconButton(
-            ImageProvider(R.drawable.ic_w_add), "Add a glass of water", addGlass(1), GlanceModifier.size(44.dp),
+            ImageProvider(R.drawable.ic_w_add), "Add a glass of water", addGlass(1), GlanceModifier.size(BUTTON),
             backgroundColor = p.water, contentColor = p.onWater,
         )
     }
 }
 
+/** The lowest a meal's row can be with its Add button in one piece. */
+private val LEAST_ROW = 32.dp
+
 /** Today's meals; one with nothing logged yet has an Add button for it. */
 @Composable
 private fun Meals(p: WPalette, t: Today, room: Dp) {
-    val row = (room / t.meals.size).coerceIn(36.dp, 52.dp)
+    val row = (room / t.meals.size - 1.dp).coerceIn(LEAST_ROW, 52.dp)
     Column(GlanceModifier.fillMaxWidth().padding(horizontal = 8.dp)) {
         t.meals.forEach { (meal, kcal) ->
             Box(GlanceModifier.fillMaxWidth().height(1.dp).background(p.line)) {}
@@ -288,13 +290,13 @@ private fun Meals(p: WPalette, t: Today, room: Dp) {
                 GlanceModifier.fillMaxWidth().height(row).clickable(actionStartActivity(Widgets.open(LocalContext.current, ACTION_ADD_MEAL + meal))),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(MEAL_NAMES.getValue(meal), style = TextStyle(color = p.ink, fontSize = 15.sp), maxLines = 1, modifier = GlanceModifier.defaultWeight())
+                Text(MEAL_NAMES.getValue(meal), style = TextStyle(color = p.ink, fontSize = type(15)), maxLines = 1, modifier = GlanceModifier.defaultWeight())
                 if (kcal > 0) {
-                    Text("${fmt(kcal)} kcal", style = TextStyle(color = p.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold), maxLines = 1)
+                    Text("${fmt(kcal)} kcal", style = TextStyle(color = p.ink, fontSize = type(15), fontWeight = FontWeight.Bold), maxLines = 1)
                 } else {
                     Row(GlanceModifier.cornerRadius(14.dp).background(p.foodSoft).padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Image(ImageProvider(R.drawable.ic_w_add), contentDescription = null, modifier = GlanceModifier.size(14.dp), colorFilter = ColorFilter.tint(p.onFoodSoft))
-                        Text(" Add", style = TextStyle(color = p.onFoodSoft, fontSize = 14.sp, fontWeight = FontWeight.Medium), maxLines = 1)
+                        Text(" Add", style = TextStyle(color = p.onFoodSoft, fontSize = type(14), fontWeight = FontWeight.Medium), maxLines = 1)
                     }
                 }
             }

@@ -11,12 +11,12 @@ fun lockStatus(d: AppData, today: String): LockStatus {
     val finished = w.sessions.lastOrNull { it.day == today }
     val letter = todayLetter(w, today)
     val (title, state) = when {
-        finished != null -> planName(w, finished.letter) to "Done"
+        finished != null -> sessionName(w, finished) to "Done"
         letter == null -> (if (letters(w).isEmpty()) "No workouts yet" else if (doneToday(w, today)) "Workout done" else "Rest day") to ""
         else -> planName(w, letter) to progressLine(w, letter, today)
     }
     val left = target(d, today) - totals(dayLog(d, today).food).kcal
-    return LockStatus(today, title, state, finished != null || doneToday(w, today), left, streak(w.sessions, today))
+    return LockStatus(today, title, state, finished != null || doneToday(w, today), left, streak(w, today))
 }
 
 private fun progressLine(w: WorkoutState, letter: String, today: String): String {

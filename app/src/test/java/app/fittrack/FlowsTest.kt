@@ -7,31 +7,20 @@ import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithContentDescription
-import androidx.activity.ComponentActivity
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onFirst
-import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
-import app.fittrack.anim.Anims
 import app.fittrack.data.AppData
 import app.fittrack.data.Day
-import app.fittrack.data.ExerciseDb
-import app.fittrack.data.FoodDb
 import app.fittrack.data.Settings
-import app.fittrack.data.Store
 import app.fittrack.data.WorkoutState
 import app.fittrack.data.applyProgram
 import app.fittrack.data.focusOn
@@ -41,24 +30,16 @@ import app.fittrack.data.progressOf
 import app.fittrack.data.startTimedSet
 import app.fittrack.ui.FitTheme
 import app.fittrack.ui.ProgramsScreen
+import app.fittrack.ui.Taps
 import app.fittrack.ui.WorkoutScreen
-import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.Before
-import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import android.os.Looper
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.performTextReplacement
 import app.fittrack.ai.Gemini
@@ -77,71 +58,7 @@ import org.json.JSONObject
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], qualifiers = "w384dp-h1500dp-xxhdpi")
-class FlowsTest {
-    @get:Rule
-    val rule = createAndroidComposeRule<ComponentActivity>()
-
-    private val today = Day.today()
-
-    @Before
-    fun preload() = runBlocking {
-        Anims.load(rule.activity)
-        ExerciseDb.load(rule.activity)
-        FoodDb.load(rule.activity)
-        Unit
-    }
-
-    private fun seed(d: AppData) = runBlocking { Store.update(rule.activity) { d } }
-
-    private fun saved(): AppData = Store.data.value!!
-
-    /** Shows [screen] with whatever the store holds, so every saved change shows up on screen as in the app. */
-    private fun show(screen: @Composable (AppData) -> Unit) {
-        rule.mainClock.autoAdvance = false
-        rule.setContent {
-            val d by Store.data.collectAsState()
-            FitTheme(Settings()) { Surface(color = MaterialTheme.colorScheme.surface) { d?.let { screen(it) } } }
-        }
-        settle()
-    }
-
-    /** Lets saves finish and the screen catch up; the animations don't run on their own here. */
-    private fun settle() {
-        repeat(6) {
-            Thread.sleep(40)
-            shadowOf(Looper.getMainLooper()).idle()
-            rule.mainClock.advanceTimeByFrame()
-        }
-    }
-
-    private fun tap(text: String, substring: Boolean = false) {
-        bringUp(hasText(text, substring = substring))
-        rule.onNodeWithText(text, substring = substring).performScrollTo().performClick()
-        settle()
-    }
-
-    /** Scrolls the page's list until [m] is composed, for things further down than the first screen. */
-    private fun bringUp(m: androidx.compose.ui.test.SemanticsMatcher) {
-        // Swipes, with frames run in between: the test clock doesn't move on its own here, so scrolling has to be stepped.
-        repeat(12) {
-            if (rule.onAllNodes(m).fetchSemanticsNodes().isNotEmpty()) return
-            rule.onAllNodes(androidx.compose.ui.test.hasScrollToNodeAction()).onFirst().performTouchInput { swipeUp(durationMillis = 200) }
-            repeat(30) { rule.mainClock.advanceTimeByFrame() }
-            settle()
-        }
-        assertTrue("Couldn't scroll to $m", rule.onAllNodes(m).fetchSemanticsNodes().isNotEmpty())
-    }
-
-    private fun waitFor(what: String, check: (AppData) -> Boolean) {
-        val until = System.currentTimeMillis() + 5_000
-        while (!check(saved())) {
-            assertTrue("Timed out waiting for $what", System.currentTimeMillis() < until)
-            settle()
-        }
-    }
-
-    private fun seen(text: String) = rule.onAllNodes(hasText(text), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
-
+class FlowsTest : Flows() {
     @Test
     fun anActivityIsLoggedFromTodayInThreeTaps() {
         seed(AppData(setupDone = true, profile = Profile(name = "Sam Rao", startKg = 80.0), settings = Settings(sounds = false)))
@@ -210,7 +127,7 @@ class FlowsTest {
         assertTrue(seen("Recent exits"))
         tap("Copy details")
         assertTrue(seen("Copied"))
-        val clip = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>().getSystemService(android.content.ClipboardManager::class.java).primaryClip
+        val clip = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>().getSystemService(android.content.ClipboardManager::class.java)?.primaryClip
         assertTrue(clip?.getItemAt(0)?.text.toString().startsWith("FitTrack"))
     }
 
@@ -337,7 +254,7 @@ class FlowsTest {
     @Test
     fun myOwnWorkoutGetsItsDaysSupersetsAndFinisherInTheEditor() {
         // A new workout of my own with three exercises, and the plan following set days.
-        var w = applyProgram(WorkoutState(), "ab", listOf(1, 3, 5))
+        var w = app.fittrack.data.setTurns(applyProgram(WorkoutState(), "ab", listOf(1, 3, 5)), false)
         val (withMine, mine) = app.fittrack.data.addPlan(w, "Arms and abs")
         w = app.fittrack.data.addCustom(app.fittrack.data.addCustom(app.fittrack.data.addCustom(withMine, mine, "Curl", 3, "10", 6.0), mine, "Dips", 3, "10", 0.0), mine, "Plank", 3, "30 s", 0.0)
         seed(AppData(setupDone = true, workout = w, settings = Settings(sounds = false)))
@@ -351,16 +268,13 @@ class FlowsTest {
         waitFor("Monday moved") { app.fittrack.data.daysOf(it.workout, mine) == listOf(1, 2, 6) && it.workout.schedule[1] == mine }
 
         // Supersets: join curl and dips, then dips and plank, then split them again.
-        bringUp(hasContentDescription("Superset Curl with Dips"))
-        rule.onNode(hasContentDescription("Superset Curl with Dips")).performScrollTo().performClick(); settle()
+        press("Superset Curl with Dips")
         waitFor("a superset") { liftsOf(it.workout, mine, today).let { l -> l[0].group != null && l[0].group == l[1].group && l[2].group == null } }
         assertTrue(seen("Superset"))
-        bringUp(hasContentDescription("Superset Dips with Plank"))
-        rule.onNode(hasContentDescription("Superset Dips with Plank")).performScrollTo().performClick(); settle()
+        press("Superset Dips with Plank")
         waitFor("a tri-set") { liftsOf(it.workout, mine, today).map { l -> l.group }.toSet().size == 1 }
         assertTrue(seen("Tri-set"))
-        bringUp(hasContentDescription("Split Curl and Dips"))
-        rule.onNode(hasContentDescription("Split Curl and Dips")).performScrollTo().performClick(); settle()
+        press("Split Curl and Dips")
         waitFor("split") { liftsOf(it.workout, mine, today).let { l -> l[0].group == null && l[1].group != null && l[1].group == l[2].group } }
 
         // Finisher: chosen by what it is.
@@ -374,11 +288,11 @@ class FlowsTest {
     fun aDayOfTheWeekCanBeGivenAWorkoutOrRest() {
         seed(AppData(setupDone = true, workout = applyProgram(WorkoutState(), "ppl", listOf(1, 3, 5)), settings = Settings(sounds = false)))
         show { app.fittrack.ui.PlanScreen(it, SnackbarHostState(), null) }
-        rule.onNode(hasContentDescription("Tuesday, rest")).performClick(); settle()
-        rule.onAllNodesWithText("Legs").onLast().performClick(); settle()
+        rule.onNode(hasContentDescription("Tuesday, rest")).performClick(); frames()
+        rule.onAllNodesWithText("Legs").onLast().performClick(); frames()
         waitFor("Tuesday is legs") { it.workout.schedule[2] == "C" }
-        rule.onNode(hasContentDescription("Monday, Push")).performClick(); settle()
-        rule.onNodeWithText("Rest").performClick(); settle()
+        rule.onNode(hasContentDescription("Monday, Push")).performClick(); frames()
+        rule.onNodeWithText("Rest").performClick(); frames()
         waitFor("Monday rests") { it.workout.schedule[1] == null }
         // Every day in turn: no set days to pick, and the row shows the order.
         tap("Every day")
@@ -429,14 +343,10 @@ class FlowsTest {
         }
         seed(d)
         show { x ->
-            camera.Provide {
-                Column(Modifier.verticalScroll(rememberScrollState())) { FoodPane(x, today, true, "lunch", MainScope(), SnackbarHostState()) {} }
-            }
+            camera.Provide { FoodPane(x, today, true, "lunch", MainScope(), SnackbarHostState()) {} }
         }
         waitToSee("Your meal photo")
     }
-
-    private fun shown(what: String) = rule.onAllNodesWithContentDescription(what).fetchSemanticsNodes().isNotEmpty()
 
     private var camera: FakeCamera? = null
 
@@ -516,14 +426,6 @@ class FlowsTest {
             Gemini.transport = transport
         }
     }
-
-    private fun press(label: String) {
-        bringUp(hasContentDescription(label))
-        rule.onAllNodesWithContentDescription(label).onFirst().performClick()
-        settle()
-    }
-
-    private fun frames() { repeat(60) { rule.mainClock.advanceTimeByFrame() }; settle() }
 
     /** "Push day": bench 3 × 8–10 at 20 kg, then a plank. */
     private fun pushDay() = WorkoutState(programOn = false, plans = listOf(app.fittrack.data.WorkoutPlan("A", "Push day", listOf(

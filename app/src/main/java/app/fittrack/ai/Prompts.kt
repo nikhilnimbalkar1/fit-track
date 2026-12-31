@@ -1,5 +1,7 @@
 package app.fittrack.ai
 
+import app.fittrack.data.pace
+import app.fittrack.data.GoalWay
 import app.fittrack.data.AppData
 import app.fittrack.data.Day
 import app.fittrack.data.INTENSITY_NAMES
@@ -84,7 +86,7 @@ If it is not a workout, reply {"type":"","title":"","minutes":0,"intensity":"","
         val top = freq.entries.sortedByDescending { it.value }.take(6).joinToString(", ") { "${it.key} (${it.value}x)" }
         val sessions = d.workout.sessions.filter { Day.between(it.day, today) in 0..6 }
         val eat = p.eatBack
-        return """Person: ${if (p.sex == "f") "female" else if (pl.setup) "male" else "sex not given"}, ${if (pl.setup) "${p.age} years" else "age not given"}, ${p.heightCm} cm. Current weight ${pl.cur} kg, goal ${p.goalKg} kg, aiming to lose ${p.rate} kg a week.
+        return """Person: ${if (p.sex == "f") "female" else if (pl.setup) "male" else "sex not given"}, ${if (pl.setup) "${p.age} years" else "age not given"}, ${p.heightCm} cm. Current weight ${pl.cur} kg, goal ${p.goalKg} kg, ${when (pl.way) { GoalWay.Lose -> "aiming to lose ${p.rate} kg a week"; GoalWay.Gain -> "aiming to gain ${pace(p, pl.way)} kg a week, mostly muscle"; GoalWay.Hold -> "at the goal, aiming to keep the weight" }}.
 Daily target ${pl.kcal} kcal, protein ${pl.prot} g, fat ${pl.fat} g, carbs ${pl.carb} g.
 Weigh-ins (oldest first): ${d.weights.sortedBy { it.day }.takeLast(10).joinToString(", ") { "${it.day} ${it.kg} kg" }.ifEmpty { "none yet" }}.
 Last 7 days, newest last: ${dayLines.joinToString("; ")}.
@@ -97,7 +99,7 @@ Today $today, local time ${LocalTime.now().toString().take(5)}. Today's food tar
 Items: ${log.food.joinToString("; ") { "${it.meal}: ${it.name} ${it.kcal} kcal, ${it.p ?: 0} g protein" }.ifEmpty { "none yet" }}."""
     }
 
-    fun coach(d: AppData, week: Boolean): String = """You are a practical fat-loss coach for nutrition and training inside a calorie-tracking and workout-logging app. The person trains at home with dumbbells and a bench, and eats a lot of Indian home food. Using only the data below, give ${if (!week) "quick advice for the rest of today: what to eat next and how to hit the protein target within the remaining calories, with specific foods and portions; mention today's workout only if it changes the advice" else "a review of the last 7 days: patterns in calories and protein, consistency of logging, workout consistency, the weight trend versus the planned pace, and the most useful changes for next week"}.
+    fun coach(d: AppData, week: Boolean): String = """You are a practical ${if (plan(d).way == GoalWay.Lose) "fat-loss" else "fitness"} coach for nutrition and training inside a calorie-tracking and workout-logging app. The person trains at home with dumbbells and a bench, and eats a lot of Indian home food. Using only the data below, give ${if (!week) "quick advice for the rest of today: what to eat next and how to hit the protein target within the remaining calories, with specific foods and portions; mention today's workout only if it changes the advice" else "a review of the last 7 days: patterns in calories and protein, consistency of logging, workout consistency, the weight trend versus the planned pace, and the most useful changes for next week"}.
 Rules: be specific and use their numbers; suggest real foods (Indian options welcome) with portions; be encouraging but honest; no medical claims, supplements, extreme diets or extreme exercise; never suggest eating under 1,200 kcal a day. If there is too little data, say what to log. Keep every text short.
 Data:
 ${summary(d)}

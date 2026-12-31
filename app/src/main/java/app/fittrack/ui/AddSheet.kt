@@ -1,5 +1,15 @@
 package app.fittrack.ui
 
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ColumnScope
+import android.content.Context
+import java.io.File
+import kotlinx.serialization.Serializable
+import kotlinx.coroutines.withTimeoutOrNull
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.key
 import android.graphics.BitmapFactory
@@ -18,7 +28,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.style.TextOverflow
 import app.fittrack.data.FoodDb
 import app.fittrack.data.FoodRef
 import app.fittrack.data.FoodSearch
@@ -38,7 +47,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -68,7 +76,6 @@ import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -83,7 +90,6 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -103,25 +109,19 @@ import app.fittrack.ai.AiError
 import app.fittrack.ai.Gemini
 import app.fittrack.ai.Photos
 import app.fittrack.ai.Prompts
-import app.fittrack.data.Activity
 import app.fittrack.data.AppData
 import app.fittrack.data.Day
-import app.fittrack.data.ExLog
 import app.fittrack.data.Food
 import app.fittrack.data.FoodItem
-import app.fittrack.data.INTENSITY_NAMES
 import app.fittrack.data.MEALS
 import app.fittrack.data.MEAL_NAMES
 import app.fittrack.data.Regular
 import app.fittrack.data.Store
 import app.fittrack.data.Totals
-import app.fittrack.data.WORKOUT_TYPES
-import app.fittrack.data.currentKg
 import app.fittrack.data.dayLog
 import app.fittrack.data.fmt
 import app.fittrack.data.isRegular
 import app.fittrack.data.mealNow
-import app.fittrack.data.metKcal
 import app.fittrack.data.newId
 import app.fittrack.data.quickParse
 import app.fittrack.data.target
@@ -136,8 +136,10 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import kotlin.math.roundToInt
 
+@Serializable
 private data class EItem(val n: String, val q: String, val k0: Int, val kcal: Int, val p: Int, val c: Int, val f: Int)
 
+@Serializable
 private data class Estimate(val title: String, val items: List<EItem>, val tip: String, val conf: String, val src: String, val mult: Double = 1.0, val reg: Boolean = false) {
     fun scaled(i: EItem): FoodItem {
         val s = (if (i.k0 > 0) i.kcal.toDouble() / i.k0 else 1.0) * mult
@@ -162,20 +164,39 @@ private data class Estimate(val title: String, val items: List<EItem>, val tip: 
     }
 }
 
+/** How long to wait for the phone to get its barcode scanner ready. */
+private const val SCANNER_WAIT_MS = 20_000L
+
+/** Keeps a picture when Android closes the app behind the camera: the picture goes to a file, and the file's place is remembered. */
+private fun pictureSaver(context: Context, name: String) = Saver<ByteArray?, String>(
+    save = { b -> if (b == null) null else runCatching { File(context.cacheDir, name).apply { writeBytes(b) }.path }.getOrNull() },
+    restore = { p -> runCatching { File(p).readBytes() }.getOrNull() },
+)
+
 /** The sheet for logging food: search, voice, photo, barcode and saved meals. [start] is "food", "camera" or a meal key. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FoodSheet(d: AppData, day: String, start: String, scope: CoroutineScope, snack: SnackbarHostState, onClose: () -> Unit) {
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(onDismissRequest = onClose, sheetState = state) {
+        FoodPane(d, day, start == "camera", start.takeIf { it in MEALS }, scope, snack, onClose)
+    }
+}
+
+/** What logs the food, under a list that scrolls: it's on the screen however long the list is, and above the keyboard. */
+@Composable
+private fun PaneWithFoot(foot: @Composable ColumnScope.() -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    // With the keyboard open on a phone on its side there's room for the field alone.
+    val loose = lowScreen() && WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    Column(Modifier.fillMaxWidth().imePadding()) {
         Column(
-            Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 32.dp),
+            Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text("Log food", style = MaterialTheme.typography.headlineSmall)
-            if (day != Day.today()) Text("Logging for ${Day.label(day)}", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
-            FoodPane(d, day, start == "camera", start.takeIf { it in MEALS }, scope, snack, onClose)
+            content()
+            if (loose) foot()
         }
+        if (!loose) Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { foot() }
     }
 }
 
@@ -195,18 +216,21 @@ private fun PhotoPreview(img: ImageBitmap, what: String, removeLabel: String, ma
 internal fun FoodPane(d: AppData, day: String, openCamera: Boolean, startMeal: String?, scope: CoroutineScope, snack: SnackbarHostState, onClose: () -> Unit) {
     val ctx = LocalContext.current
     val local = rememberCoroutineScope()
-    var meal by remember { mutableStateOf(startMeal ?: if (day == Day.today()) mealNow() else "snack") }
-    var photo by remember { mutableStateOf<ByteArray?>(null) }
+    val today = today()
+    val once = rememberTaps()
+    // What's typed, chosen and photographed stays when the phone is turned or Android closes the app behind the camera.
+    var meal by rememberSaveable { mutableStateOf(startMeal ?: if (day == today) mealNow() else "snack") }
+    var photo by rememberSaveable(stateSaver = pictureSaver(ctx, "photo.jpg")) { mutableStateOf(null) }
     val preview = rememberPicture(photo)
     // The same meal from the side, to show how high the food is. Only ever sent along with [photo].
-    var side by remember { mutableStateOf<ByteArray?>(null) }
+    var side by rememberSaveable(stateSaver = pictureSaver(ctx, "side.jpg")) { mutableStateOf(null) }
     val sidePreview = rememberPicture(side)
-    var text by remember { mutableStateOf("") }
+    var text by rememberSaveable { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
-    var est by remember { mutableStateOf<Estimate?>(null) }
+    var est by rememberSaveable(stateSaver = jsonSaver<Estimate?>()) { mutableStateOf(null) }
     var job by remember { mutableStateOf<Job?>(null) }
-    var picking by remember { mutableStateOf<FoodRef?>(null) }
+    var picking by rememberSaveable { mutableStateOf<String?>(null) }
     var packaged by remember { mutableStateOf<Packaged?>(null) }
     var notFound by remember { mutableStateOf(false) }
     val foods by produceState<FoodSearch?>(null) { value = runCatching { FoodDb.load(ctx) }.getOrNull() }
@@ -230,30 +254,44 @@ internal fun FoodPane(d: AppData, day: String, openCamera: Boolean, startMeal: S
             error = null
         }
     }
-    LaunchedEffect(Unit) { if (openCamera) shoot() }
+    var shot by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        if (openCamera && !shot) shoot()
+        shot = true
+    }
 
     fun log(name: String, kcal: Int, p: Int?, c: Int?, f: Int?, items: List<FoodItem>, src: String, reg: Boolean) {
         val food = Food(newId(), name, kcal, p, c, f, meal, System.currentTimeMillis(), items, src)
         scope.launch {
-            Store.update(ctx, undoable = true) { cur ->
+            val done = Store.change(ctx) { cur ->
                 val next = cur.withDay(day) { l -> l.copy(food = l.food + food) }
                 if (reg && !isRegular(cur, name)) next.copy(regulars = next.regulars + Regular(newId(), name, kcal, p, c, f)) else next
             }
-            snack.undoable(ctx, "Added $name")
+            snack.undoable(ctx, "Added $name", done)
         }
         onClose()
     }
 
     fun scanBarcode() {
+        if (busy) return
         error = null
         notFound = false
-        local.launch {
+        busy = true
+        // Like an estimate, it can be stopped, and it gives up by itself when the phone never gets the scanner ready.
+        job = local.launch {
             try {
-                busy = true
-                val ready = runCatching { Barcodes.ready(ctx) }.getOrDefault(true)
+                val ready = withTimeoutOrNull(SCANNER_WAIT_MS) {
+                    try {
+                        Barcodes.ready(ctx)
+                    } catch (x: CancellationException) {
+                        throw x
+                    } catch (_: Exception) {
+                        true
+                    }
+                } ?: false
                 busy = false
                 if (!ready) {
-                    error = "Scanner still downloading. Try again soon."
+                    error = "The scanner isn't ready yet. Try again in a minute."
                     return@launch
                 }
                 val code = Barcodes.scan(ctx) ?: return@launch
@@ -318,120 +356,138 @@ internal fun FoodPane(d: AppData, day: String, openCamera: Boolean, startMeal: S
         }
     }
 
+    val title: @Composable () -> Unit = {
+        Text("Log food", style = MaterialTheme.typography.headlineSmall)
+        if (day != today) Text("Logging for ${Day.label(day)}", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
+    }
     val e = est
     if (e != null) {
-        EstimateView(d, day, e, onChange = { est = it }, onDiscard = { est = null }) {
+        fun logIt() {
             val tt = e.totals()
             val name = e.title + when (e.mult) { 1.0 -> ""; 0.5 -> " (½×)"; else -> " (${e.mult}×)" }
-            log(name, tt.kcal, tt.p, tt.c, tt.f, e.items.map { e.scaled(it) }, e.src, e.reg)
+            once { log(name, tt.kcal, tt.p, tt.c, tt.f, e.items.map { e.scaled(it) }, e.src, e.reg) }
+        }
+        PaneWithFoot(foot = {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedButton(onClick = { est = null }, modifier = Modifier.weight(1f).height(52.dp)) { Text("Discard") }
+                Button(onClick = ::logIt, modifier = Modifier.weight(1f).height(52.dp)) { Text("Log it") }
+            }
+        }) {
+            title()
+            EstimateView(d, day, e, onChange = { est = it }, onDiscard = { est = null })
         }
         return
     }
 
-    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        MEALS.forEach { m -> FilterChip(selected = meal == m, onClick = { meal = m }, label = { Text(MEAL_NAMES.getValue(m)) }) }
-    }
-    if (d.meals.isNotEmpty()) {
-        Text("Saved meals", style = MaterialTheme.typography.labelLarge)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            d.meals.forEach { m ->
-                AssistChip(
-                    onClick = {
-                        scope.launch {
-                            Store.update(ctx, undoable = true) { logMeal(it, day, m, meal) }
-                            snack.undoable(ctx, "Added ${m.name}")
-                        }
-                        onClose()
-                    },
-                    label = { ChipLabel(m.name, fmt(m.parts.sumOf { it.kcal })) },
-                    leadingIcon = { Icon(Icons.Filled.Bookmark, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                )
-            }
-        }
-    }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        SourceButton("Camera", Icons.Filled.PhotoCamera, Modifier.weight(1f)) { shoot() }
-        SourceButton("Gallery", Icons.Filled.PhotoLibrary, Modifier.weight(1f)) { gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
-        SourceButton("Barcode", Icons.Filled.QrCodeScanner, Modifier.weight(1f)) { scanBarcode() }
-    }
-    if (notFound) {
-        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
-            Column(Modifier.padding(12.dp)) {
-                Text("Barcode not found", fontWeight = FontWeight.SemiBold)
-                TextButton(onClick = {
-                    notFound = false
-                    side = null
-                    text = "Packaged food: read the nutrition label and log one serving"
-                    shoot()
-                }) { Text("Photo of the label") }
-            }
-        }
-    }
-    preview?.let { img ->
-        PhotoPreview(img, "Your meal photo", "Remove photo", 240.dp) { photo = null; side = null }
-        if (sidePreview != null) {
-            PhotoPreview(sidePreview, "Your side photo", "Remove side photo", 160.dp) { side = null }
-        } else {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                FilledTonalButton(onClick = { runCatching { sideCamera.launch(Photos.cameraUri(ctx, side = true)) } }, modifier = Modifier.weight(1f).height(48.dp)) {
-                    Icon(Icons.Filled.PhotoCamera, contentDescription = null, modifier = Modifier.size(20.dp))
-                    Text("  Add side photo")
+    PaneWithFoot(foot = {
+        error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        Button(onClick = { estimate() }, modifier = Modifier.fillMaxWidth().height(52.dp)) {
+            when {
+                busy -> {
+                    CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = LocalContentColor.current)
+                    Text("  Working… tap to stop")
                 }
-                FilledTonalIconButton(onClick = { sideGallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, modifier = Modifier.size(48.dp)) {
-                    Icon(Icons.Filled.PhotoLibrary, contentDescription = "Side photo from gallery")
+                photo == null && quickParse(text) != null -> Text("Log it")
+                allLocal -> {
+                    Icon(Icons.Filled.Check, contentDescription = null)
+                    Text("  Add from the food list")
+                }
+                else -> {
+                    Icon(Icons.Filled.AutoAwesome, contentDescription = null)
+                    Fit("  Estimate with Gemini")
                 }
             }
         }
-    }
-    OutlinedTextField(
-        value = text, onValueChange = { text = it.take(400); error = null },
-        label = { Text(if (photo != null) "Add details (optional)" else "What did you eat?") },
-        placeholder = { Text("2 rotis, dal, a bowl of curd") },
-        trailingIcon = {
-            IconButton(onClick = {
-                val i = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-                    .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                    .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-IN")
-                    .putExtra(RecognizerIntent.EXTRA_PROMPT, "What did you eat?")
-                try { voice.launch(i) } catch (x: ActivityNotFoundException) { error = "Voice typing isn't available" }
-            }) { Icon(Icons.Filled.Mic, contentDescription = "Say it") }
-        },
-        minLines = 2, modifier = Modifier.fillMaxWidth(),
-    )
-    if (suggestions.isNotEmpty()) {
-        Text("From the food list", style = MaterialTheme.typography.labelLarge)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            suggestions.forEach { f ->
-                AssistChip(onClick = { picking = f }, label = { ChipLabel(f.n, "${f.k}") })
+    }) {
+        title()
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            MEALS.forEach { m -> FilterChip(selected = meal == m, onClick = { meal = m }, label = { Text(MEAL_NAMES.getValue(m)) }) }
+        }
+        if (d.meals.isNotEmpty()) {
+            Text("Saved meals", style = MaterialTheme.typography.labelLarge)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                d.meals.forEach { m ->
+                    AssistChip(
+                        onClick = {
+                            once {
+                                scope.launch { snack.undoable(ctx, "Added ${m.name}", Store.change(ctx) { logMeal(it, day, m, meal) }) }
+                                onClose()
+                            }
+                        },
+                        label = { ChipLabel(m.name, fmt(m.parts.sumOf { it.kcal })) },
+                        leadingIcon = { Icon(Icons.Filled.Bookmark, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                    )
+                }
             }
         }
-    }
-    if (parsed != null && parsed.items.isNotEmpty() && parsed.unknown.isNotEmpty()) {
-        Text("Not in the food list: " + parsed.unknown.joinToString(", "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-    error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-    Button(onClick = { estimate() }, modifier = Modifier.fillMaxWidth().height(52.dp)) {
-        when {
-            busy -> {
-                CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = LocalContentColor.current)
-                Text("  Working… tap to stop")
-            }
-            photo == null && quickParse(text) != null -> Text("Log it")
-            allLocal -> {
-                Icon(Icons.Filled.Check, contentDescription = null)
-                Text("  Add from the food list")
-            }
-            else -> {
-                Icon(Icons.Filled.AutoAwesome, contentDescription = null)
-                Text("  Estimate with Gemini")
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SourceButton("Camera", Icons.Filled.PhotoCamera, Modifier.weight(1f)) { shoot() }
+            SourceButton("Gallery", Icons.Filled.PhotoLibrary, Modifier.weight(1f)) { gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+            SourceButton("Barcode", Icons.Filled.QrCodeScanner, Modifier.weight(1f)) { scanBarcode() }
+        }
+        if (notFound) {
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
+                Column(Modifier.padding(12.dp)) {
+                    Text("Barcode not found", fontWeight = FontWeight.SemiBold)
+                    TextButton(onClick = {
+                        notFound = false
+                        side = null
+                        text = "Packaged food: read the nutrition label and log one serving"
+                        shoot()
+                    }) { Text("Photo of the label") }
+                }
             }
         }
-    }
-    if (allLocal && !busy) {
-        TextButton(onClick = { estimate(useAi = true) }, modifier = Modifier.fillMaxWidth()) { Text("Ask Gemini instead") }
+        preview?.let { img ->
+            PhotoPreview(img, "Your meal photo", "Remove photo", 240.dp) { photo = null; side = null }
+            if (sidePreview != null) {
+                PhotoPreview(sidePreview, "Your side photo", "Remove side photo", 160.dp) { side = null }
+            } else {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    FilledTonalButton(onClick = { runCatching { sideCamera.launch(Photos.cameraUri(ctx, side = true)) } }, modifier = Modifier.weight(1f).height(48.dp)) {
+                        Icon(Icons.Filled.PhotoCamera, contentDescription = null, modifier = Modifier.size(20.dp))
+                        Text("  Add side photo")
+                    }
+                    FilledTonalIconButton(onClick = { sideGallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, modifier = Modifier.size(48.dp)) {
+                        Icon(Icons.Filled.PhotoLibrary, contentDescription = "Side photo from gallery")
+                    }
+                }
+            }
+        }
+        OutlinedTextField(
+            value = text, onValueChange = { text = it.take(400); error = null },
+            label = { Text(if (photo != null) "Add details (optional)" else "What did you eat?") },
+            placeholder = { Text("2 rotis, dal, a bowl of curd") },
+            trailingIcon = {
+                IconButton(onClick = {
+                    val i = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                        .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                        .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-IN")
+                        .putExtra(RecognizerIntent.EXTRA_PROMPT, "What did you eat?")
+                    try { voice.launch(i) } catch (x: ActivityNotFoundException) { error = "Voice typing isn't available" }
+                }) { Icon(Icons.Filled.Mic, contentDescription = "Say it") }
+            },
+            minLines = 2, modifier = Modifier.fillMaxWidth(),
+        )
+        if (suggestions.isNotEmpty()) {
+            Text("From the food list", style = MaterialTheme.typography.labelLarge)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                suggestions.forEach { f ->
+                    AssistChip(onClick = { picking = f.n }, label = { ChipLabel(f.n, "${f.k}") })
+                }
+            }
+        }
+        if (parsed != null && parsed.items.isNotEmpty() && parsed.unknown.isNotEmpty()) {
+            Text("Not in the food list: " + parsed.unknown.joinToString(", "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (allLocal && !busy) {
+            TextButton(onClick = { estimate(useAi = true) }, modifier = Modifier.fillMaxWidth()) { Text("Ask Gemini instead") }
+        }
     }
 
-    picking?.let { f ->
+    val portion = picking?.let { n -> foods?.byName(n) }
+    if (portion != null) {
+        val f = portion
         PortionDialog(f, onDismiss = { picking = null }) { m ->
             picking = null
             val p = Parsed(f, m, f.n).item()
@@ -453,7 +509,7 @@ private fun SourceButton(label: String, icon: ImageVector, modifier: Modifier, o
     FilledTonalButton(onClick = onClick, modifier = modifier.height(64.dp), contentPadding = PaddingValues(horizontal = 4.dp)) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Icon(icon, contentDescription = null)
-            Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+            Fit(label, MaterialTheme.typography.labelLarge)
         }
     }
 }
@@ -462,7 +518,7 @@ private fun SourceButton(label: String, icon: ImageVector, modifier: Modifier, o
 @Composable
 private fun PortionDialog(f: FoodRef, onDismiss: () -> Unit, onAdd: (Double) -> Unit) {
     val byWeight = f.unit == "g" || f.unit == "ml"
-    var m by remember { mutableStateOf(1.0) }
+    var m by rememberSaveable { mutableStateOf(1.0) }
     val step = if (byWeight) 10.0 / f.g else 0.5
     val kcal = (f.k * m).roundToInt()
     AlertDialog(
@@ -472,7 +528,7 @@ private fun PortionDialog(f: FoodRef, onDismiss: () -> Unit, onAdd: (Double) -> 
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("1 serving: ${f.s}", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(if (byWeight) "Amount" else portion(f, m), modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+                    Box(Modifier.weight(1f)) { Amount(if (byWeight) "Amount" else portion(f, m), MaterialTheme.typography.titleSmall, MaterialTheme.colorScheme.onSurface) }
                     Stepper(if (byWeight) "${(f.g * m).roundToInt()} ${if (f.unit == "ml") "ml" else "g"}" else if (m == 0.5) "½" else dec2(m), { m = ((m - step) * 100).roundToInt() / 100.0 }, { m = ((m + step) * 100).roundToInt() / 100.0 }, "amount", minusEnabled = m > step + 1e-9)
                 }
                 Text("${fmt(kcal)} kcal", style = MaterialTheme.typography.displaySmall.copy(fontSize = 28.sp, lineHeight = 36.sp), fontWeight = FontWeight.Bold)
@@ -509,7 +565,7 @@ private fun PackagedDialog(p: Packaged, onDismiss: () -> Unit, onAdd: (Double) -
 }
 
 @Composable
-private fun EstimateView(d: AppData, day: String, e: Estimate, onChange: (Estimate) -> Unit, onDiscard: () -> Unit, onLog: () -> Unit) {
+private fun EstimateView(d: AppData, day: String, e: Estimate, onChange: (Estimate) -> Unit, onDiscard: () -> Unit) {
     Row(verticalAlignment = Alignment.Top) {
         Text(e.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
         if (e.conf.isNotBlank()) Text("${e.conf} confidence", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -518,7 +574,7 @@ private fun EstimateView(d: AppData, day: String, e: Estimate, onChange: (Estima
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(it.n, fontWeight = FontWeight.SemiBold)
-                if (it.q.isNotBlank()) Text(it.q, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (it.q.isNotBlank()) Amount(it.q)
             }
             OutlinedTextField(
                 value = if (it.kcal == 0) "" else it.kcal.toString(),
@@ -529,7 +585,8 @@ private fun EstimateView(d: AppData, day: String, e: Estimate, onChange: (Estima
             )
             IconButton(onClick = {
                 val rest = e.items.filterIndexed { j, _ -> j != i }
-                if (rest.isEmpty()) onDiscard() else onChange(e.copy(items = rest))
+                // The name says what's in it, so it's made anew from what's left.
+                if (rest.isEmpty()) onDiscard() else onChange(e.copy(items = rest, title = rest.joinToString(", ") { x -> x.n }))
             }) { Icon(Icons.Filled.Close, contentDescription = "Remove ${it.n}") }
         }
     }
@@ -537,7 +594,7 @@ private fun EstimateView(d: AppData, day: String, e: Estimate, onChange: (Estima
         val ms = listOf(0.5, 1.0, 1.5, 2.0)
         ms.forEachIndexed { i, m ->
             SegmentedButton(selected = e.mult == m, onClick = { onChange(e.copy(mult = m)) }, shape = SegmentedButtonDefaults.itemShape(i, ms.size)) {
-                Text(when (m) { 0.5 -> "½×"; 1.0 -> "1×"; 1.5 -> "1.5×"; else -> "2×" })
+                Fit(when (m) { 0.5 -> "½×"; 1.0 -> "1×"; 1.5 -> "1.5×"; else -> "2×" })
             }
         }
     }
@@ -563,9 +620,5 @@ private fun EstimateView(d: AppData, day: String, e: Estimate, onChange: (Estima
     Row(Modifier.fillMaxWidth().clickable { onChange(e.copy(reg = !e.reg)) }, verticalAlignment = Alignment.CenterVertically) {
         Checkbox(checked = e.reg, onCheckedChange = { onChange(e.copy(reg = it)) })
         Text("Add to favourites")
-    }
-    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        OutlinedButton(onClick = onDiscard, modifier = Modifier.weight(1f).height(52.dp)) { Text("Discard") }
-        Button(onClick = onLog, modifier = Modifier.weight(1f).height(52.dp)) { Text("Log it") }
     }
 }

@@ -1,16 +1,26 @@
 package app.fittrack.data
 
 import java.text.NumberFormat
+import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.roundToInt
 
 object Day {
     fun today(): String = LocalDate.now().toString()
+
+    /** The time now, in ms. Tests set their own. */
+    internal var now: () -> Long = { System.currentTimeMillis() }
+
+    /** The day [ms] falls on, here. */
+    fun of(ms: Long): String = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).toLocalDate().toString()
     fun add(day: String, n: Long): String = LocalDate.parse(day).plusDays(n).toString()
     fun between(from: String, to: String): Long = ChronoUnit.DAYS.between(LocalDate.parse(from), LocalDate.parse(to))
     private fun fmt(day: String, pattern: String) = LocalDate.parse(day).format(DateTimeFormatter.ofPattern(pattern, Locale.ENGLISH))
@@ -24,6 +34,12 @@ object Day {
     fun weekday(day: String) = fmt(day, "EEE")
     fun initial(day: String) = fmt(day, "EEEEE")
     fun monthYear(day: String) = fmt(day, "MMM yyyy")
+
+    /** [short], with the year where the days next to it are from another one. */
+    fun short(day: String, year: Boolean) = if (year) fmt(day, "d MMM yyyy") else short(day)
+
+    /** Each 1 January after [from], up to [to]: where a long chart shows the year. */
+    fun newYears(from: String, to: String): List<String> = (from.take(4).toInt() + 1..to.take(4).toInt()).map { "$it-01-01" }.filter { it <= to }
 }
 
 private val numberFormat: NumberFormat = NumberFormat.getIntegerInstance(Locale("en", "IN"))
@@ -56,26 +72,96 @@ fun newId(): Long {
 /** The daily target, worked out as on the calorie page. */
 data class Plan(
     val kcal: Int, val calc: Int, val prot: Int, val fat: Int, val carb: Int,
-    val bmr: Int, val tdee: Int, val deficit: Int, val floor: Int, val cur: Double, val setup: Boolean,
+    val bmr: Int, val tdee: Int, val deficit: Int, val floor: Int, val cur: Double, val setup: Boolean, val way: GoalWay = GoalWay.Lose,
 )
 
 fun currentKg(d: AppData): Double = d.weights.maxByOrNull { it.day }?.kg ?: d.profile.startKg
 
+/** What a person can type for each number; anything else is told, not dropped. */
+object Ranges {
+    val AGE = 13.0..99.0
+    val HEIGHT = 100.0..250.0
+    val KG = 25.0..350.0
+    val KCAL = 800.0..6000.0
+    val PLATE = 5.0..60.0
+    val MINUTES = 1.0..600.0
+    val WATER = 1.0..20.0
+    val STEPS = 1000.0..40000.0
+
+    // Of one set: the weight on the bar, and how many reps or seconds.
+    val LOAD = 0.0..999.0
+    val REPS = 1.0..99.0
+    val SECONDS = 1.0..600.0
+}
+
+/** Which way the weight still has to go. */
+enum class GoalWay { Lose, Hold, Gain }
+
+/**
+ * At the goal, or past it by a little, the weight should hold: day-to-day swings around the goal don't turn the target
+ * from eating less to eating more.
+ */
+fun goalWay(p: Profile, kg: Double): GoalWay {
+    val over = kg - p.goalKg
+    return when {
+        over > (if (p.startKg > p.goalKg + 0.5) 0.5 else 2.0) -> GoalWay.Lose
+        over < -(if (p.startKg < p.goalKg - 0.5) 0.5 else 2.0) -> GoalWay.Gain
+        else -> GoalWay.Hold
+    }
+}
+
+fun goalWay(d: AppData): GoalWay = goalWay(d.profile, trend(d.weights).lastOrNull()?.kg ?: d.profile.startKg)
+
+/** What has changed since the start, in tenths of a kilo, with the word for it. Before anything changed, the word is the goal's. */
+fun changeSoFar(d: AppData, pl: Plan = plan(d)): Pair<String, Double> {
+    val lost = ((d.profile.startKg - pl.cur) * 10).roundToInt() / 10.0
+    return (if (lost < 0 || lost == 0.0 && pl.way == GoalWay.Gain) "Gained" else "Lost") to abs(lost)
+}
+
+/** The fastest pace for putting weight on; more than this is mostly fat. */
+const val GAIN_MAX = 0.5
+
+/** The pace the target uses, in kg a week. */
+fun pace(p: Profile, way: GoalWay): Double = if (way == GoalWay.Gain) min(p.rate, GAIN_MAX) else p.rate
+
+/** How far from the start to the goal, 0 to 1. */
+fun goalShare(d: AppData): Double {
+    val p = d.profile
+    val whole = p.goalKg - p.startKg
+    return if (goalWay(d) == GoalWay.Hold) 1.0 else if (abs(whole) < 0.05) 0.0 else ((currentKg(d) - p.startKg) / whole).coerceIn(0.0, 1.0)
+}
+
+/** How many kilos are still to lose or gain; 0 at the goal. */
+fun goalLeft(d: AppData): Double = when (goalWay(d)) {
+    GoalWay.Lose -> max(0.0, currentKg(d) - d.profile.goalKg)
+    GoalWay.Gain -> max(0.0, d.profile.goalKg - currentKg(d))
+    GoalWay.Hold -> 0.0
+}
+
+/** Whether a day's calories met the target: under it to lose weight, close to it to hold, and not much under it to gain. */
+fun onTarget(kcal: Int, target: Int, way: GoalWay): Boolean = when (way) {
+    GoalWay.Lose -> kcal <= target
+    GoalWay.Hold -> kcal in (target * 0.9).toInt()..(target * 1.05).toInt()
+    GoalWay.Gain -> kcal >= target * 0.95
+}
+
 fun plan(d: AppData): Plan {
     val p = d.profile
     val cur = currentKg(d)
+    val way = goalWay(d)
     val female = p.sex == "f"
     val age = p.age ?: 30
     val bmr = 10 * cur + 6.25 * p.heightCm - 5 * age + if (female) -161 else 5
     val tdee = bmr * p.activity
-    val deficit = p.rate * 7700 / 7
+    // 7,700 kcal is about a kilo: taken off the day to lose, added to gain.
+    val deficit = pace(p, way) * 7700 / 7 * when (way) { GoalWay.Lose -> 1; GoalWay.Hold -> 0; GoalWay.Gain -> -1 }
     val floor = if (female) 1200 else 1500
     val calc = max(floor, ((tdee - deficit) / 10).roundToInt() * 10)
     val kcal = p.ownKcal?.takeIf { it > 0 } ?: calc
     val prot = (p.goalKg * 1.8 / 5).roundToInt() * 5
     val fat = (kcal * 0.27 / 9).roundToInt()
     val carb = max(0, ((kcal - prot * 4 - fat * 9) / 4.0).roundToInt())
-    return Plan(kcal, calc, prot, fat, carb, bmr.roundToInt(), tdee.roundToInt(), deficit.roundToInt(), floor, cur, p.sex.isNotEmpty() && p.age != null)
+    return Plan(kcal, calc, prot, fat, carb, bmr.roundToInt(), tdee.roundToInt(), deficit.roundToInt(), floor, cur, p.sex.isNotEmpty() && p.age != null, way)
 }
 
 data class Totals(val kcal: Int, val p: Int, val c: Int, val f: Int)
@@ -174,13 +260,19 @@ fun quickParse(text: String): Pair<String, Int>? {
     return null
 }
 
-/** Days in a row with a finished workout, up to today (today may still be open). */
-fun streak(sessions: List<Session>, today: String): Int {
-    val days = sessions.map { it.day }.toSet()
-    var d = if (today in days) today else Day.add(today, -1)
+/**
+ * Days trained in a row, up to today. A day the weekly schedule rests on doesn't break the row, nor does today while
+ * it's still open; training on a rest day counts.
+ */
+fun streak(w: WorkoutState, today: String): Int {
+    val days = w.sessions.map { it.day }.toSet()
+    val first = days.minOrNull() ?: return 0
+    val ls = letters(w)
+    fun planned(day: String) = !w.scheduleOn || w.schedule[weekday(day)].let { it != null && (w.turns || it in ls) }
+    var d = today
     var n = 0
-    while (d in days) {
-        n++
+    while (d >= first) {
+        if (d in days) n++ else if (d != today && planned(d)) break
         d = Day.add(d, -1)
     }
     return n

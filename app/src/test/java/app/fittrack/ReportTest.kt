@@ -12,18 +12,21 @@ import app.fittrack.data.SetLog
 import app.fittrack.data.Settings
 import app.fittrack.data.Weigh
 import app.fittrack.data.WorkoutState
+import app.fittrack.data.finishWorkout
 import app.fittrack.data.reportLine
 import app.fittrack.data.trend
 import app.fittrack.data.trendRate
 import app.fittrack.data.weekReport
 import app.fittrack.data.weekStart
+import app.fittrack.data.withDay
 import app.fittrack.system.Reminders
 import app.fittrack.ui.nextWeekTips
+import java.time.LocalDateTime
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.time.LocalDateTime
 
 class ReportTest {
     @Test
@@ -94,5 +97,33 @@ class ReportTest {
         assertEquals(LocalDateTime.of(2026, 12, 20, 20, 0), Reminders.next("report", s, tue8))
         assertEquals(LocalDateTime.of(2026, 12, 15, 18, 0), Reminders.next("workout", s, tue8))
         assertEquals(LocalDateTime.of(2026, 12, 16, 3, 15), Reminders.next("backup", s, tue8))
+        assertEquals("the new day starts right after midnight", LocalDateTime.of(2026, 12, 16, 0, 0, 2), Reminders.next("day", s, tue8))
+        assertEquals("not the same moment again", LocalDateTime.of(2026, 12, 16, 9, 0), Reminders.next("breakfast", s, tue8.withHour(9)))
+    }
+
+    @Test
+    fun remindersComeOnlyWhileTheyreOfUse() {
+        val today = "2026-12-15"
+        val none = AppData()
+        for (kind in listOf("breakfast", "lunch", "dinner", "workout", "water", "weigh")) assertTrue(kind, Reminders.needed(kind, none, today))
+        assertFalse("nothing to report", Reminders.needed("report", none, today))
+        val lunch = none.withDay(today) { DayLog(food = listOf(Food(1, "Dal", 300, meal = "lunch")), water = Settings().waterGoal) }
+        assertTrue(Reminders.needed("breakfast", lunch, today) && Reminders.needed("dinner", lunch, today))
+        assertFalse(Reminders.needed("lunch", lunch, today))
+        assertFalse(Reminders.needed("water", lunch, today))
+        assertTrue(Reminders.needed("report", lunch, today))
+        assertFalse(Reminders.needed("weigh", none.copy(weights = listOf(Weigh(today, 80.0))), today))
+        assertFalse("done today", Reminders.needed("workout", finishWorkout(none, "A", today), today))
+        val rest = WorkoutState(scheduleOn = true, schedule = mapOf(1 to "A"))
+        assertFalse("a Tuesday off", Reminders.needed("workout", AppData(workout = rest), today))
+    }
+
+    @Test
+    fun aReminderOpensWhatItsAbout() {
+        assertEquals(ACTION_WORKOUT, Reminders.opens("workout"))
+        assertEquals(ACTION_WATER, Reminders.opens("water"))
+        assertEquals(ACTION_WEIGH, Reminders.opens("weigh"))
+        assertEquals(ACTION_REPORT, Reminders.opens("report"))
+        assertEquals(ACTION_ADD_MEAL + "lunch", Reminders.opens("lunch"))
     }
 }

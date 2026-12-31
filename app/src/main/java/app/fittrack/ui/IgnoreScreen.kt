@@ -3,18 +3,28 @@ package app.fittrack.ui
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
+import android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS
 import android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION
+import android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS
 import android.provider.Settings.ACTION_USAGE_ACCESS_SETTINGS
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Apps
+import androidx.compose.material.icons.filled.BatteryFull
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.History
@@ -23,6 +33,7 @@ import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Wallpaper
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -36,14 +47,19 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toBitmap
@@ -64,6 +80,16 @@ private fun openAccess(context: Context, action: String) {
     if (runCatching { context.startActivity(own) }.isFailure) runCatching { context.startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
 }
 
+/** Asks to leave the app out of battery saving; with battery use set to "Restricted" only the app's battery page can change that. */
+private fun openBattery(context: Context) {
+    val pages = listOf("android.settings.VIEW_ADVANCED_POWER_USAGE_DETAIL", ACTION_APPLICATION_DETAILS_SETTINGS)
+        .let { if (Gate.batteryRestricted(context)) it else listOf(ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS) + it }
+    for (p in pages) {
+        val i = Intent(p, Uri.fromParts("package", context.packageName, null)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (runCatching { context.startActivity(i) }.isSuccess) return
+    }
+}
+
 /** Settings > Hard to ignore: the app gate and the lock screen status, each with its own switch. */
 @Composable
 internal fun IgnorePage(d: AppData, snack: SnackbarHostState) {
@@ -79,7 +105,15 @@ internal fun IgnorePage(d: AppData, snack: SnackbarHostState) {
     }
     val usage = remember(back) { Gate.usageAllowed(ctx) }
     val overlay = remember(back) { Gate.overlayAllowed(ctx) }
-    var confirm by remember { mutableStateOf(false) }
+    val runs = remember(back) { Gate.alwaysRuns(ctx) }
+    // Whether Android is known to lock the two permissions, or one is still off after trying to give it.
+    var tried by rememberSaveable { mutableStateOf(false) }
+    val locked = remember(back) { Gate.locked(ctx) } || (tried && Build.VERSION.SDK_INT >= 35)
+    var confirm by rememberSaveable { mutableStateOf(false) }
+    fun allow(action: String) {
+        tried = true
+        openAccess(ctx, action)
+    }
 
     fun set(change: (Settings) -> Settings) = nav.scope.launch {
         val nd = Store.update(ctx) { it.copy(settings = change(it.settings)) }
@@ -95,11 +129,20 @@ internal fun IgnorePage(d: AppData, snack: SnackbarHostState) {
         item {
             Group(title = "App gate") {
                 row { SwitchItem(it, "App gate", null, s.gateOn, Icons.Filled.Lock) { v -> set { x -> x.copy(gateOn = v) } } }
-                if (s.gateOn) {
-                    row { ListRow(it, "Apps", if (s.gateApps.isEmpty()) "None yet" else "${s.gateApps.size} chosen", icon = Icons.Filled.Apps, onClick = { nav.push("settings/gateapps") }) }
-                    row { AccessRow(it, "Usage access", Icons.Filled.History, usage) { openAccess(ctx, ACTION_USAGE_ACCESS_SETTINGS) } }
-                    row { AccessRow(it, "Display over other apps", Icons.Filled.Layers, overlay) { openAccess(ctx, ACTION_MANAGE_OVERLAY_PERMISSION) } }
-                }
+                if (s.gateOn) row { ListRow(it, "Apps", if (s.gateApps.isEmpty()) "None yet" else "${s.gateApps.size} chosen", icon = Icons.Filled.Apps, onClick = { nav.push("settings/gateapps") }) }
+            }
+        }
+        if (s.gateOn && locked && !(usage && overlay)) item {
+            UnlockCard(
+                onSwitch = { allow(if (usage) ACTION_MANAGE_OVERLAY_PERMISSION else ACTION_USAGE_ACCESS_SETTINGS) },
+                onInfo = { openAccess(ctx, ACTION_APPLICATION_DETAILS_SETTINGS) },
+            )
+        }
+        if (s.gateOn) item {
+            Group(title = "It needs these") {
+                row { AccessRow(it, "Usage access", Icons.Filled.History, usage) { allow(ACTION_USAGE_ACCESS_SETTINGS) } }
+                row { AccessRow(it, "Display over other apps", Icons.Filled.Layers, overlay) { allow(ACTION_MANAGE_OVERLAY_PERMISSION) } }
+                row { AccessRow(it, "Always run in background", Icons.Filled.BatteryFull, runs) { openBattery(ctx) } }
             }
         }
         item {
@@ -136,6 +179,33 @@ private fun AccessRow(shape: Shape, title: String, icon: ImageVector, allowed: B
         if (allowed) Icon(Icons.Filled.Check, contentDescription = "Allowed", tint = MaterialTheme.colorScheme.primary)
         else FilledTonalButton(onClick = onAllow) { Text("Allow") }
     })
+}
+
+/**
+ * How to unlock the two permissions, which Android 15 and newer keep locked for an app from a downloaded file. The
+ * menu in step 2 only shows up once the grey switch of step 1 was tapped.
+ */
+@Composable
+internal fun UnlockCard(onSwitch: () -> Unit, onInfo: () -> Unit) {
+    val c = MaterialTheme.colorScheme
+    FitCard(color = c.secondaryContainer, padding = 18.dp) {
+        Text("Android locks these at first", style = MaterialTheme.typography.titleLarge, color = c.onSecondaryContainer)
+        UnlockStep(1, "Tap the grey switch", onSwitch)
+        UnlockStep(2, "Tap ⋮, then Allow restricted settings", onInfo)
+        UnlockStep(3, "Allow the two below", null)
+    }
+}
+
+@Composable
+private fun UnlockStep(n: Int, text: String, onOpen: (() -> Unit)?) {
+    val c = MaterialTheme.colorScheme
+    Row(Modifier.fillMaxWidth().padding(top = 12.dp).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(36.dp).clip(CircleShape).background(c.secondary), contentAlignment = Alignment.Center) {
+            Text("$n", style = MaterialTheme.typography.titleMedium, color = c.onSecondary)
+        }
+        Text(text, style = MaterialTheme.typography.bodyLarge, color = c.onSecondaryContainer, modifier = Modifier.weight(1f).padding(horizontal = 14.dp))
+        if (onOpen != null) Button(onClick = onOpen, modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = "Open step $n" }) { Text("Open") }
+    }
 }
 
 private class Launchable(val id: String, val name: String, val icon: ImageBitmap?)

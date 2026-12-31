@@ -1,5 +1,6 @@
 package app.fittrack.ui
 
+import app.fittrack.data.changeSoFar
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -9,14 +10,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.MenuBook
-import androidx.compose.material.icons.filled.Assessment
-import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EmojiEvents
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -25,7 +20,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.fittrack.data.AppData
 import app.fittrack.data.Day
@@ -37,7 +31,6 @@ import app.fittrack.data.kg1
 import app.fittrack.data.plan
 import app.fittrack.data.streak
 import app.fittrack.data.trend
-import kotlin.math.abs
 import kotlin.math.roundToInt
 
 private val ACTIVITY_NAMES = mapOf(1.2 to "Desk job", 1.375 to "Light", 1.55 to "Moderate", 1.725 to "Very active")
@@ -45,12 +38,12 @@ private val ACTIVITY_NAMES = mapOf(1.2 to "Desk job", 1.375 to "Light", 1.55 to 
 @Composable
 fun ProfileScreen(d: AppData) {
     val nav = LocalNav.current
-    val today = Day.today()
+    val today = today()
     val p = d.profile
     val pl = plan(d)
     val tr = remember(d.weights) { trend(d.weights) }
     val now = tr.lastOrNull()?.kg ?: pl.cur
-    val lost = p.startKg - pl.cur
+    val (changed, by) = changeSoFar(d, pl)
     val best = remember(d.workout.sessions) { bests(d.workout.sessions).values.sortedByDescending { it.e1rm }.take(3) }
     ScreenScaffold("Profile", onBack = nav.pop, edgeToEdgeBottom = true) {
         item {
@@ -66,8 +59,8 @@ fun ProfileScreen(d: AppData) {
         item {
             Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 StatTile("Workouts", "${d.workout.sessions.size}", Modifier.weight(1f).fillMaxHeight())
-                StatTile("Streak", streak(d.workout.sessions, today).let { n -> "$n day" + if (n == 1) "" else "s" }, Modifier.weight(1f).fillMaxHeight())
-                StatTile(if (lost >= 0) "Lost" else "Gained", kg1((abs(lost) * 10).roundToInt() / 10.0) + " kg", Modifier.weight(1f).fillMaxHeight())
+                StatTile("Streak", streak(d.workout, today).let { n -> "$n day" + if (n == 1) "" else "s" }, Modifier.weight(1f).fillMaxHeight())
+                StatTile(changed, "${kg1(by)} kg", Modifier.weight(1f).fillMaxHeight())
             }
         }
         item {
@@ -85,14 +78,14 @@ fun ProfileScreen(d: AppData) {
                     "Target" to "${fmt(pl.kcal)} kcal",
                 )
                 cells.chunked(3).forEach { rowCells ->
-                    Row(Modifier.fillMaxWidth().padding(top = 12.dp)) {
+                    Tight { Row(Modifier.fillMaxWidth().padding(top = 12.dp)) {
                         rowCells.forEach { (label, value) ->
                             Column(Modifier.weight(1f)) {
                                 Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text(value, style = MaterialTheme.typography.titleMedium, maxLines = 1)
+                                Fit(value, MaterialTheme.typography.titleMedium)
                             }
                         }
-                    }
+                    } }
                 }
             }
         }

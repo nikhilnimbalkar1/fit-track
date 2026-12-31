@@ -159,9 +159,18 @@ data class RepsTarget(val low: Int, val high: Int, val rest: String) {
 }
 
 fun repsTarget(reps: String): RepsTarget? = Regex("^\\s*(\\d+)(?:\\s*[–—-]\\s*(\\d+))?(.*)$").find(reps)?.let { m ->
-    val low = m.groupValues[1].toInt()
+    val low = m.groupValues[1].toIntOrNull() ?: return null
     RepsTarget(low, m.groupValues[2].toIntOrNull() ?: low, m.groupValues[3].trimEnd())
 }
+
+/** Sets of a workout still open, without the exercises that were skipped. */
+fun setsLeft(w: WorkoutState, letter: String, day: String): Int {
+    val p = progressOf(w, letter)
+    return liftsOf(w, letter, day).filter { it.id !in p.skipped }.sumOf { (it.sets - setsDone(p, it)).coerceAtLeast(0) }
+}
+
+/** Whether typed reps can be a target: a number or a range of 1 to 600, with anything after it, such as "8–12 / side" or "30 s". */
+fun repsOk(reps: String): Boolean = repsTarget(reps)?.let { it.low in 1..600 && it.high in it.low..600 } ?: false
 
 /** Something done differently from the saved workout, offered when it's finished. */
 data class PlanChange(val kind: Kind, val liftId: String, val name: String, val anim: String?, val from: String?, val to: String) {
@@ -188,7 +197,7 @@ private fun plannedToday(w: WorkoutState, letter: String, day: String): Map<Stri
     liftsOf(w.copy(progress = w.progress - letter), letter, day).associateBy { it.id }
 
 private fun kgText(kg: Double) = "${kg1(kg)} kg"
-private fun setsText(n: Int) = if (n == 1) "1 set" else "$n sets"
+fun setsText(n: Int) = if (n == 1) "1 set" else "$n sets"
 
 /** What today's session changed: weights, sets, and exercises added, swapped or taken out since its first set. */
 fun planChanges(w: WorkoutState, letter: String, day: String): List<PlanChange> {
@@ -221,10 +230,11 @@ fun planChanges(w: WorkoutState, letter: String, day: String): List<PlanChange> 
  * Finishes the workout, keeping the changes whose keys are in [keep] in the saved workout. The session logs what was
  * done either way; exercises added, swapped or removed on the way go back to how they were unless kept.
  */
-fun finishKeeping(d: AppData, letter: String, today: String, keep: Set<String>, now: Long = System.currentTimeMillis()): AppData {
+fun finishKeeping(d: AppData, letter: String, day: String, keep: Set<String>, now: Long = System.currentTimeMillis()): AppData {
     val w0 = d.workout
-    val changes = planChanges(w0, letter, today)
     val p = progressOf(w0, letter)
+    val today = workoutDay(p, day)
+    val changes = planChanges(w0, letter, today)
     val planned = plannedToday(w0, letter, today)
     val phase = phaseOn(w0, today)
     fun kept(kind: PlanChange.Kind, id: String) = changes.any { it.liftId == id && it.key in keep && (it.kind == kind || it.kind == PlanChange.Kind.Added) }
@@ -248,12 +258,12 @@ fun finishKeeping(d: AppData, letter: String, today: String, keep: Set<String>, 
     return done.copy(workout = putBack(done.workout, letter, p.base.orEmpty(), changes.filter { it.key !in keep }))
 }
 
-private fun putBack(w: WorkoutState, letter: String, base: List<Lift>, changes: List<PlanChange>): WorkoutState {
+internal fun putBack(w: WorkoutState, letter: String, base: List<Lift>, changes: List<PlanChange>): WorkoutState {
     var out = w
     for (c in changes) when (c.kind) {
         PlanChange.Kind.Added -> out = removeCustom(out, letter, c.liftId)
-        PlanChange.Kind.Swapped -> base.firstOrNull { baseIdOf(it.id) == baseIdOf(c.liftId) }?.let { old ->
-            out = swapLift(out, baseIdOf(old.id), if (old.id == baseIdOf(old.id)) null else Swap(old.name, old.ex, old.anim))
+        PlanChange.Kind.Swapped -> base.firstOrNull { b -> baseIdOf(b.id) == baseIdOf(c.liftId) && planOf(out, letter)?.lifts?.none { it.id == b.id } == true }?.let { old ->
+            out = swapLift(out, c.liftId, if (old.id == baseIdOf(old.id)) null else Swap(old.name, old.ex, old.anim))
         }
         PlanChange.Kind.Removed -> {
             val i = base.indexOfFirst { it.id == c.liftId }

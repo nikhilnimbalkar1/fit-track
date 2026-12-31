@@ -1,45 +1,37 @@
 package app.fittrack.ui
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.heightIn
+import app.fittrack.data.Ranges
+import app.fittrack.BuildConfig
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.material.icons.filled.Explore
 import app.fittrack.system.Crashes
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
-import android.Manifest
 import android.content.Intent
 import android.net.Uri
-import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.LocalFireDepartment
-import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Backup
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Delete
@@ -55,8 +47,6 @@ import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material.icons.filled.Wallpaper
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -67,7 +57,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -77,8 +66,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.Role
@@ -100,6 +87,7 @@ import app.fittrack.data.Day
 import app.fittrack.data.Dishes
 import app.fittrack.data.Settings
 import app.fittrack.data.Store
+import app.fittrack.data.readBackup
 import app.fittrack.data.dec2
 import app.fittrack.data.fmt
 import app.fittrack.data.programWeek
@@ -112,8 +100,6 @@ import kotlinx.coroutines.withContext
 import java.util.Locale
 
 private fun hhmm(min: Int) = String.format(Locale.US, "%d:%02d", min / 60, min % 60)
-
-private fun reminderCount(s: Settings) = listOf(s.remindMeals, s.remindWorkout, s.remindWater, s.remindWeigh, s.remindReport).count { it }
 
 private fun folderName(uri: String) = Uri.parse(uri).lastPathSegment?.substringAfterLast(':')?.ifEmpty { null } ?: "your folder"
 
@@ -140,9 +126,9 @@ private fun SettingsHome(d: AppData) {
     val ctx = LocalContext.current
     val nav = LocalNav.current
     val s = d.settings
-    val w = d.workout
-    val c = MaterialTheme.colorScheme
-    val canNotify = remember { Notify.allowed(ctx) }
+    val back = rememberReturns()
+    val canNotify = remember(back) { Notify.remindersOn(ctx) }
+    val gate = remember(back, s.gateOn, s.gateApps) { gateNotice(ctx, d) }
     ScreenScaffold("Settings", onBack = nav.pop, edgeToEdgeBottom = true) {
         item {
             FitCard(onClick = { nav.push("goals") }, padding = 16.dp) {
@@ -160,35 +146,35 @@ private fun SettingsHome(d: AppData) {
                     ListRow(
                         it, "Appearance",
                         null,
-                        icon = Icons.Filled.Palette, iconTint = c.onPrimaryContainer, iconBg = c.primaryContainer, onClick = { nav.push("settings/appearance") },
+                        icon = Icons.Filled.Palette, onClick = { nav.push("settings/appearance") },
                     )
                 }
                 row {
                     ListRow(
                         it, "Notifications",
                         if (!canNotify) "Off" else null,
-                        icon = if (canNotify) Icons.Filled.Notifications else Icons.Filled.NotificationsOff, iconTint = c.onTertiaryContainer, iconBg = c.tertiaryContainer, onClick = { nav.push("settings/notifications") },
+                        icon = if (canNotify) Icons.Filled.Notifications else Icons.Filled.NotificationsOff, onClick = { nav.push("settings/notifications") },
                     )
                 }
                 row {
                     ListRow(
                         it, "Hard to ignore",
-                        null,
-                        icon = Icons.Filled.Lock, iconTint = c.onTertiaryContainer, iconBg = c.tertiaryContainer, onClick = { nav.push("settings/ignore") },
+                        gate,
+                        icon = Icons.Filled.Lock, onClick = { nav.push("settings/ignore") },
                     )
                 }
                 row {
                     ListRow(
                         it, "Workouts",
                         null,
-                        icon = Icons.Filled.FitnessCenter, iconTint = c.onPrimary, iconBg = c.primary, onClick = { nav.push("settings/workouts") },
+                        icon = Icons.Filled.FitnessCenter, onClick = { nav.push("settings/workouts") },
                     )
                 }
                 row {
                     ListRow(
                         it, "Food and water",
                         null,
-                        icon = Icons.Filled.Restaurant, iconTint = c.onTertiary, iconBg = c.tertiary, onClick = { nav.push("settings/food") },
+                        icon = Icons.Filled.Restaurant, onClick = { nav.push("settings/food") },
                     )
                 }
             }
@@ -199,19 +185,17 @@ private fun SettingsHome(d: AppData) {
                     ListRow(
                         it, "Backup and restore",
                         if (s.backupUri == null) "Off" else null,
-                        icon = Icons.Filled.Backup, iconTint = c.onSecondary, iconBg = c.secondary, onClick = { nav.push("settings/backup") },
+                        icon = Icons.Filled.Backup, onClick = { nav.push("settings/backup") },
                     )
                 }
-                row { ListRow(it, "AI assistant", if (d.apiKey.isBlank()) "Off" else null, icon = Icons.Filled.AutoAwesome, iconTint = c.onPrimaryContainer, iconBg = c.primaryContainer, onClick = { nav.push("settings/ai") }) }
+                row { ListRow(it, "AI assistant", if (d.apiKey.isBlank()) "Off" else null, icon = Icons.Filled.AutoAwesome, onClick = { nav.push("settings/ai") }) }
                 row { ListRow(it, "About", null, icon = Icons.Filled.Info, onClick = { nav.push("settings/about") }) }
             }
         }
         item {
             Group {
                 row {
-                    ListRow(it, "Guided setup", null, icon = Icons.Filled.Explore, onClick = {
-                        nav.scope.launch { Store.update(ctx) { x -> x.copy(setupDone = false) } }
-                    })
+                    ListRow(it, "Guided setup", null, icon = Icons.Filled.Explore, onClick = { nav.push("setup") })
                 }
             }
         }
@@ -270,15 +254,12 @@ private fun NotificationsPage(d: AppData) {
     val set = rememberSaver()
     val s = d.settings
     val c = MaterialTheme.colorScheme
-    var tick by remember { mutableIntStateOf(0) }
-    val canNotify = remember(tick) { Notify.allowed(ctx) }
-    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { tick++ }
-    fun ask() {
-        if (Build.VERSION.SDK_INT >= 33) runCatching { permission.launch(Manifest.permission.POST_NOTIFICATIONS) }
-        else runCatching { ctx.startActivity(Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, ctx.packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-    }
-    fun remind(change: (Settings) -> Settings) {
-        if (!canNotify) ask()
+    var answered by remember { mutableIntStateOf(0) }
+    val back = rememberReturns()
+    val canNotify = remember(answered, back) { Notify.remindersOn(ctx) }
+    val ask = rememberAskNotify { answered++ }
+    fun remind(on: Boolean, change: (Settings) -> Settings) {
+        if (on && !canNotify) ask()
         set.run(change)
     }
     ScreenScaffold("Notifications", onBack = nav.pop, edgeToEdgeBottom = true) {
@@ -289,13 +270,13 @@ private fun NotificationsPage(d: AppData) {
                         Icon(Icons.Filled.NotificationsOff, contentDescription = null, tint = c.onErrorContainer)
                         Text("Notifications are off", color = c.onErrorContainer, modifier = Modifier.padding(start = 12.dp).weight(1f))
                     }
-                    Button(onClick = { ask() }, modifier = Modifier.padding(top = 12.dp)) { Text("Allow notifications") }
+                    Button(onClick = ask, modifier = Modifier.padding(top = 12.dp).heightIn(min = 48.dp)) { Text("Allow notifications") }
                 }
             }
         }
         item {
             Group(title = "Meals") {
-                row { SwitchItem(it, "Meal reminders", null, s.remindMeals) { v -> remind { x -> x.copy(remindMeals = v) } } }
+                row { SwitchItem(it, "Meal reminders", null, s.remindMeals) { v -> remind(v) { x -> x.copy(remindMeals = v) } } }
                 if (s.remindMeals) {
                     row { TimeItem(it, "Breakfast", s.breakfastAt) { m -> set.run { x -> x.copy(breakfastAt = m) } } }
                     row { TimeItem(it, "Lunch", s.lunchAt) { m -> set.run { x -> x.copy(lunchAt = m) } } }
@@ -305,15 +286,15 @@ private fun NotificationsPage(d: AppData) {
         }
         item {
             Group(title = "Training") {
-                row { SwitchItem(it, "Workout reminder", null, s.remindWorkout) { v -> remind { x -> x.copy(remindWorkout = v) } } }
+                row { SwitchItem(it, "Workout reminder", null, s.remindWorkout) { v -> remind(v) { x -> x.copy(remindWorkout = v) } } }
                 if (s.remindWorkout) row { TimeItem(it, "Time", s.workoutAt) { m -> set.run { x -> x.copy(workoutAt = m) } } }
             }
         }
         item {
             Group(title = "Habits") {
-                row { SwitchItem(it, "Water", "Every 2 hours", s.remindWater) { v -> remind { x -> x.copy(remindWater = v) } } }
-                row { SwitchItem(it, "Weigh-in", "Monday 7:30", s.remindWeigh) { v -> remind { x -> x.copy(remindWeigh = v) } } }
-                row { SwitchItem(it, "Weekly report", "Sunday 20:00", s.remindReport) { v -> remind { x -> x.copy(remindReport = v) } } }
+                row { SwitchItem(it, "Water", "Every 2 hours", s.remindWater) { v -> remind(v) { x -> x.copy(remindWater = v) } } }
+                row { SwitchItem(it, "Weigh-in", "Monday 7:30", s.remindWeigh) { v -> remind(v) { x -> x.copy(remindWeigh = v) } } }
+                row { SwitchItem(it, "Weekly report", "Sunday 20:00", s.remindReport) { v -> remind(v) { x -> x.copy(remindReport = v) } } }
             }
         }
     }
@@ -322,7 +303,7 @@ private fun NotificationsPage(d: AppData) {
 @Composable
 private fun TimeItem(shape: androidx.compose.ui.graphics.Shape, label: String, min: Int, onChange: (Int) -> Unit) {
     GroupItem(shape) {
-        Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        Fit(label, MaterialTheme.typography.bodyLarge, Modifier.weight(1f))
         Stepper(hhmm(min), { onChange((min - 30 + 1440) % 1440) }, { onChange((min + 30) % 1440) }, "$label time")
     }
 }
@@ -333,14 +314,15 @@ private fun WorkoutsPage(d: AppData, snack: SnackbarHostState) {
     val ctx = LocalContext.current
     val nav = LocalNav.current
     val w = d.workout
-    fun change(f: (app.fittrack.data.WorkoutState) -> app.fittrack.data.WorkoutState) = nav.scope.launch { Store.update(ctx, undoable = true) { it.copy(workout = f(it.workout)) } }
+    val today = today()
+    fun change(f: (app.fittrack.data.WorkoutState) -> app.fittrack.data.WorkoutState) = nav.scope.launch { Store.update(ctx) { it.copy(workout = f(it.workout)) } }
     ScreenScaffold("Workouts", onBack = nav.pop, edgeToEdgeBottom = true) {
         item {
             Group(title = "Program") {
                 row {
                     SwitchItem(
                         it, "12-week program",
-                        if (w.programOn) "Week ${programWeek(w, Day.today())} of 12" else null,
+                        if (w.programOn) "Week ${programWeek(w, today)} of 12" else null,
                         w.programOn, Icons.Filled.FitnessCenter,
                     ) { v -> change { x -> x.copy(programOn = v) } }
                 }
@@ -348,8 +330,8 @@ private fun WorkoutsPage(d: AppData, snack: SnackbarHostState) {
                     row {
                         ListRow(it, "Start again at week 1", null, onClick = {
                             nav.scope.launch {
-                                Store.update(ctx, undoable = true) { x -> x.copy(workout = x.workout.copy(programStart = Day.today())) }
-                                snack.undoable(ctx, "Back to week 1")
+                                val x = Store.change(ctx) { x -> x.copy(workout = x.workout.copy(programStart = today)) }
+                                snack.undoable(ctx, "Back to week 1", x)
                             }
                         })
                     }
@@ -393,9 +375,10 @@ private fun WorkoutsPage(d: AppData, snack: SnackbarHostState) {
                     row {
                         GroupItem(it) {
                             Text("Daily goal", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                            FilledTonalIconButton(onClick = { steps { x -> x.copy(goal = (x.goal - 500).coerceAtLeast(1000)) } }, modifier = Modifier.size(44.dp)) { Icon(Icons.Filled.Remove, contentDescription = "Lower step goal") }
-                            Text(fmt(st.goal), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center, modifier = Modifier.widthIn(min = 72.dp))
-                            FilledTonalIconButton(onClick = { steps { x -> x.copy(goal = (x.goal + 500).coerceAtMost(40000)) } }, modifier = Modifier.size(44.dp)) { Icon(Icons.Filled.Add, contentDescription = "Raise step goal") }
+                            Stepper(
+                                fmt(st.goal), { steps { x -> x.copy(goal = (x.goal - 500).coerceAtLeast(1000)) } }, { steps { x -> x.copy(goal = (x.goal + 500).coerceAtMost(40000)) } }, "steps a day",
+                                minusEnabled = st.goal > 1000, plusEnabled = st.goal < 40000, typed = Typed(Ranges.STEPS, "steps", whole = true) { v -> steps { x -> x.copy(goal = v.toInt()) } },
+                            )
                         }
                     }
                     row { SwitchItem(it, "Add to calories burned", "Steps over 5,000 a day", st.toCalories, Icons.Filled.LocalFireDepartment) { v -> steps { x -> x.copy(toCalories = v) } } }
@@ -413,8 +396,7 @@ private fun FoodPage(d: AppData, snack: SnackbarHostState) {
     val set = rememberSaver()
     val s = d.settings
     fun remove(message: String, f: (AppData) -> AppData) = nav.scope.launch {
-        Store.update(ctx, undoable = true, change = f)
-        snack.undoable(ctx, message)
+        snack.undoable(ctx, message, Store.change(ctx, f), long = true)
     }
     ScreenScaffold("Food and water", onBack = nav.pop, edgeToEdgeBottom = true) {
         item {
@@ -422,7 +404,10 @@ private fun FoodPage(d: AppData, snack: SnackbarHostState) {
                 row {
                     GroupItem(it) {
                         Text("Daily goal, glasses", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-                        Stepper("${s.waterGoal}", { set.run { x -> x.copy(waterGoal = (x.waterGoal - 1).coerceAtLeast(1)) } }, { set.run { x -> x.copy(waterGoal = (x.waterGoal + 1).coerceAtMost(20)) } }, "water goal", minusEnabled = s.waterGoal > 1)
+                        Stepper(
+                            "${s.waterGoal}", { set.run { x -> x.copy(waterGoal = (x.waterGoal - 1).coerceAtLeast(1)) } }, { set.run { x -> x.copy(waterGoal = (x.waterGoal + 1).coerceAtMost(20)) } }, "glasses",
+                            minusEnabled = s.waterGoal > 1, plusEnabled = s.waterGoal < 20, typed = Typed(Ranges.WATER, "glasses", whole = true) { v -> set.run { x -> x.copy(waterGoal = v.toInt()) } },
+                        )
                     }
                 }
                 row {
@@ -477,15 +462,16 @@ private fun FoodPage(d: AppData, snack: SnackbarHostState) {
     }
 }
 
-/** A dish's width in cm, saved as it's typed. Blank, or a width no dish has (shown as an error), saves none. */
+/** A dish's width in cm, saved as it's typed. Blank saves none; so does a width no dish has, with the widths that work under it. */
 @Composable
 private fun WidthField(label: String, cm: Int?, modifier: Modifier, onChange: (Int?) -> Unit) {
-    var text by remember { mutableStateOf(cm?.toString().orEmpty()) }
+    var text by rememberSaveable { mutableStateOf(cm?.toString().orEmpty()) }
     fun width(t: String) = t.toIntOrNull()?.takeIf { it in Dishes.WIDTHS }
+    val wrong = text.isNotEmpty() && width(text) == null
     OutlinedTextField(
         text, { v -> text = digits(v, 2); onChange(width(text)) },
-        label = { Text(label) }, suffix = { Text("cm") }, singleLine = true,
-        isError = text.isNotEmpty() && width(text) == null,
+        label = { Fit(label) }, suffix = { Text("cm") }, singleLine = true,
+        isError = wrong, supportingText = if (wrong) ({ Text("${Dishes.WIDTHS.first} to ${Dishes.WIDTHS.last} cm") }) else null,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
         modifier = modifier,
     )
@@ -498,67 +484,76 @@ private fun BackupPage(d: AppData, snack: SnackbarHostState) {
     val scope = nav.scope
     val set = rememberSaver()
     val s = d.settings
-    var pendingImport by remember { mutableStateOf<String?>(null) }
+    val stopped = AutoBackup.stopped(s)
+    // The two files that may be kept in the app's own storage: the data before the last restore, and data that couldn't be read.
+    var files by remember { mutableIntStateOf(0) }
+    val before = remember(files) { Store.beforeRestore(ctx).takeIf { it.exists() }?.let { Day.of(it.lastModified()) } }
+    val damaged = remember(files) { Store.damaged(ctx).exists() }
+    fun backUp() = scope.launch {
+        val n = AutoBackup.run(ctx, force = true)
+        snack.say(if (n != null) "Backed up" else "Couldn't write to that folder")
+    }
     val folder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { u ->
         if (u != null) {
             runCatching { ctx.contentResolver.takePersistableUriPermission(u, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) }
             scope.launch {
-                val nd = Store.update(ctx) { it.copy(settings = it.settings.copy(backupUri = u.toString(), lastBackup = null)) }
+                val nd = Store.update(ctx) { it.copy(settings = it.settings.copy(backupUri = u.toString(), lastBackup = null, backupFailedOn = null)) }
                 Reminders.reschedule(ctx, nd)
-                val name = AutoBackup.run(ctx, force = true)
-                snack.say(if (name != null) "Backed up: $name" else "Couldn't write to that folder")
+                backUp()
             }
         }
     }
-    val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { u ->
-        if (u != null) scope.launch {
-            val ok = withContext(Dispatchers.IO) { runCatching { ctx.contentResolver.openOutputStream(u)?.use { it.write(Store.export(d).toByteArray()) } }.isSuccess }
-            snack.say(if (ok) "Backup saved" else "Couldn't save the backup")
-        }
+    fun save(u: Uri, text: () -> String) = scope.launch {
+        val ok = withContext(Dispatchers.IO) { runCatching { ctx.contentResolver.openOutputStream(u)!!.use { it.write(text().toByteArray()) } }.isSuccess }
+        snack.say(if (ok) "Backup saved" else "Couldn't save the backup")
     }
-    val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { u ->
-        if (u != null) scope.launch {
-            pendingImport = withContext(Dispatchers.IO) { runCatching { ctx.contentResolver.openInputStream(u)?.use { it.bufferedReader().readText() } }.getOrNull() }
-            if (pendingImport == null) snack.say("Couldn't read that file")
-        }
+    val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { u ->
+        if (u != null) save(u) { Store.export(Store.data.value ?: d) }
+    }
+    val rescue = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { u ->
+        if (u != null) save(u) { Store.damaged(ctx).readText() }
+    }
+    val restore = rememberRestore { change ->
+        files++
+        if (snack.undoable(ctx, "Backup restored", change, long = true)) settle(ctx, Store.load(ctx))
     }
     ScreenScaffold("Backup and restore", onBack = nav.pop, edgeToEdgeBottom = true) {
+        if (stopped) item {
+            NoticeCard(Notice(Icons.Filled.Backup, "Daily backup stopped", "The folder can't be written to.", "Choose folder") { runCatching { folder.launch(null) } })
+        }
         item {
             Group(title = "Automatic") {
                 if (s.backupUri == null) {
                     row { ListRow(it, "Back up every day", null, icon = Icons.Filled.Backup, onClick = { runCatching { folder.launch(null) } }) }
                 } else {
-                    row { ListRow(it, "Daily backup", folderName(s.backupUri), icon = Icons.Filled.Backup, trailing = s.lastBackup?.let { b -> { Text(Day.label(b), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant) } }) }
-                    row { ListRow(it, "Back up now", null, onClick = { scope.launch { val n = AutoBackup.run(ctx, force = true); snack.say(if (n != null) "Backed up: $n" else "Couldn't write to the folder. Pick it again.") } }) }
+                    row { ListRow(it, "Daily backup", folderName(s.backupUri), icon = Icons.Filled.Backup, trailing = s.lastBackup?.let { b -> { Text(Day.label(b, today()), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant) } }) }
+                    row { ListRow(it, "Back up now", null, onClick = { backUp() }) }
                     row { ListRow(it, "Change folder", null, onClick = { runCatching { folder.launch(null) } }) }
-                    row { ListRow(it, "Turn off", null, onClick = { set.run { x -> x.copy(backupUri = null) } }) }
+                    row { ListRow(it, "Turn off", null, onClick = { set.run { x -> x.copy(backupUri = null, backupFailedOn = null) } }) }
                 }
             }
         }
         item {
             Group(title = "Files") {
-                row { ListRow(it, "Export a backup file", null, onClick = { exporter.launch("fittrack-backup-${Day.today()}.json") }) }
-                row { ListRow(it, "Restore from a file", null, onClick = { importer.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }) }
+                row { ListRow(it, "Export a backup file", null, onClick = { runCatching { exporter.launch("fittrack-backup-${Day.today()}.json") } }) }
+                row { ListRow(it, "Restore from a file", null, onClick = restore) }
+                if (before != null) row {
+                    ListRow(it, "Undo the last restore", Day.label(before, today()), onClick = {
+                        scope.launch {
+                            val old = withContext(Dispatchers.IO) { runCatching { readBackup(Store.beforeRestore(ctx).readText()) }.getOrNull() }
+                            if (old == null) snack.say("Couldn't read it")
+                            else {
+                                // Swaps the two, so this can be undone the same way.
+                                settle(ctx, Store.restore(ctx, old).after)
+                                files++
+                                snack.say("Your data is back")
+                            }
+                        }
+                    })
+                }
+                if (damaged) row { ListRow(it, "Save the damaged file", null, onClick = { runCatching { rescue.launch("fittrack-damaged.json") } }) }
             }
         }
-    }
-    pendingImport?.let { text ->
-        AlertDialog(
-            onDismissRequest = { pendingImport = null },
-            title = { Text("Replace your data?") },
-            text = { Text("Everything in the app is replaced by this backup.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    pendingImport = null
-                    scope.launch {
-                        val ok = runCatching { Store.import(ctx, text) }.isSuccess
-                        if (ok) Reminders.reschedule(ctx, Store.load(ctx))
-                        snack.say(if (ok) "Backup restored" else "That file isn't a FitTrack backup")
-                    }
-                }) { Text("Replace") }
-            },
-            dismissButton = { TextButton(onClick = { pendingImport = null }) { Text("Cancel") } },
-        )
     }
 }
 
@@ -567,12 +562,20 @@ private fun AiPage(d: AppData, snack: SnackbarHostState) {
     val ctx = LocalContext.current
     val nav = LocalNav.current
     val uri = LocalUriHandler.current
-    var key by remember(d.apiKey) { mutableStateOf(d.apiKey) }
-    var model by remember(d.model) { mutableStateOf(d.model) }
-    var backup by remember(d.fallbackModel) { mutableStateOf(d.fallbackModel) }
+    // What's typed stays when the phone is turned, and starts over only when something else is saved.
+    var key by rememberSaveable(d.apiKey) { mutableStateOf(d.apiKey) }
+    var model by rememberSaveable(d.model) { mutableStateOf(d.model) }
+    var backup by rememberSaveable(d.fallbackModel) { mutableStateOf(d.fallbackModel) }
     var showKey by remember { mutableStateOf(false) }
     var testing by remember { mutableStateOf(false) }
-    ScreenScaffold("AI assistant", onBack = nav.pop, edgeToEdgeBottom = true) {
+    var leaving by rememberSaveable { mutableStateOf(false) }
+    val changed = key != d.apiKey || model.ifBlank { DEFAULT_MODEL } != d.model.ifBlank { DEFAULT_MODEL } || backup != d.fallbackModel
+    fun save() = nav.scope.launch {
+        Store.update(ctx) { it.copy(apiKey = key, model = model.ifBlank { DEFAULT_MODEL }, fallbackModel = backup) }
+        snack.say("Saved")
+    }
+    BackHandler(enabled = changed) { leaving = true }
+    ScreenScaffold("AI assistant", onBack = { if (changed) leaving = true else nav.pop() }, edgeToEdgeBottom = true) {
         item {
             FitCard {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -585,12 +588,7 @@ private fun AiPage(d: AppData, snack: SnackbarHostState) {
                     OutlinedTextField(model, { model = it.trim() }, label = { Text("Model") }, placeholder = { Text(DEFAULT_MODEL) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(backup, { backup = it.trim() }, label = { Text("Backup model") }, placeholder = { Text(DEFAULT_FALLBACK_MODEL) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Button(onClick = {
-                            nav.scope.launch {
-                                Store.update(ctx) { it.copy(apiKey = key, model = model.ifBlank { DEFAULT_MODEL }, fallbackModel = backup) }
-                                snack.say("Saved")
-                            }
-                        }, modifier = Modifier.weight(1f)) { Text("Save") }
+                        Button(onClick = { save() }, modifier = Modifier.weight(1f)) { Text("Save") }
                         OutlinedButton(enabled = key.isNotBlank() && !testing, onClick = {
                             testing = true
                             nav.scope.launch {
@@ -635,6 +633,7 @@ private fun AiPage(d: AppData, snack: SnackbarHostState) {
             }
         }
     }
+    if (leaving) SaveChanges({ save(); nav.pop() }, nav.pop) { leaving = false }
 }
 
 @Composable
@@ -648,7 +647,7 @@ private fun AboutPage() {
             Column(Modifier.fillMaxWidth().padding(vertical = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 IconBadge(Icons.Filled.FitnessCenter, size = 72.dp)
                 Text("FitTrack", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(top = 12.dp))
-                Text("Version 2.5.2", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Version ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         item {
@@ -694,9 +693,8 @@ private fun ExitsPage(snack: SnackbarHostState) {
         }
         item {
             BigButton("Copy details", {
-                val v = runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull().orEmpty()
                 val cm = ctx.getSystemService(android.content.ClipboardManager::class.java)
-                cm?.setPrimaryClip(android.content.ClipData.newPlainText("FitTrack app exits", Crashes.report(ctx, v)))
+                cm?.setPrimaryClip(android.content.ClipData.newPlainText("FitTrack app exits", Crashes.report(ctx, BuildConfig.VERSION_NAME)))
                 scope.launch { snack.showSnackbar("Copied") }
             }, Modifier.fillMaxWidth().padding(top = 8.dp), icon = Icons.Filled.ContentCopy, tonal = true, height = 56.dp)
         }

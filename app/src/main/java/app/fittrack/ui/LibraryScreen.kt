@@ -1,5 +1,7 @@
 package app.fittrack.ui
 
+import app.fittrack.data.todayLetter
+import app.fittrack.data.forToday
 import app.fittrack.anim.litFor
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -9,47 +11,35 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -60,7 +50,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.fittrack.anim.rememberAnims
@@ -76,9 +65,7 @@ import app.fittrack.data.addCustom
 import app.fittrack.data.cap
 import app.fittrack.data.findExercises
 import app.fittrack.data.gearName
-import app.fittrack.data.letters
 import app.fittrack.data.planName
-import app.fittrack.data.nextLetter
 import app.fittrack.data.swapLift
 import kotlinx.coroutines.launch
 
@@ -100,7 +87,10 @@ fun TopBar(title: String, onBack: () -> Unit) {
 /** Which muscle group a plan lift works, to start a swap search there. */
 private fun groupOf(e: ExEntry?): String? = e?.pm?.firstOrNull()?.let { m -> MUSCLES.entries.firstOrNull { m in it.value }?.key }
 
-/** [mode]: empty to browse, ["swap", liftId, name] to swap a plan lift, ["add", letter] to add to a workout. */
+/**
+ * [mode]: empty to browse, ["add", letter] to add to a saved workout, or from the workout under way ["add", letter, "today"]
+ * and ["swap", liftId, name], which are asked about on finishing.
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun LibraryScreen(d: AppData, snack: SnackbarHostState, mode: List<String>) = Domain(Tab.Workout) { LibraryScreenIn(d, snack, mode) }
@@ -117,7 +107,8 @@ private fun LibraryScreenIn(d: AppData, snack: SnackbarHostState, mode: List<Str
     val baseEx = swapId?.let { id -> BASE.values.flatten().firstOrNull { it.id == id }?.ex }
     var query by rememberSaveable { mutableStateOf("") }
     var gear by rememberSaveable { mutableStateOf("Your gear") }
-    var muscle by rememberSaveable(all == null) { mutableStateOf(groupOf(all?.firstOrNull { it.id == baseEx })) }
+    val like = remember(all) { groupOf(all?.firstOrNull { it.id == baseEx }) }
+    var muscle by rememberSaveable(all == null) { mutableStateOf(like) }
     var animated by rememberSaveable { mutableStateOf(false) }
     val list = remember(all, query, gear, muscle, animated) { all?.let { findExercises(it, query, gear, muscle, animated) } }
     val suffix = mode.joinToString("") { "/" + seg(it) }
@@ -133,7 +124,8 @@ private fun LibraryScreenIn(d: AppData, snack: SnackbarHostState, mode: List<Str
     ) {
         item {
             OutlinedTextField(
-                query, { query = it.take(40) },
+                // A swap starts at the same muscles; a name typed in is looked for everywhere.
+                query, { if (query.isEmpty() && muscle == like) muscle = null; query = it.take(40) },
                 placeholder = { Text("Search") },
                 leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                 trailingIcon = if (query.isNotEmpty()) ({ IconButton(onClick = { query = "" }) { Icon(Icons.Filled.Close, contentDescription = "Clear") } }) else null,
@@ -180,7 +172,7 @@ private fun LibraryScreenIn(d: AppData, snack: SnackbarHostState, mode: List<Str
                 }
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(e.n, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(e.n, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 3, overflow = TextOverflow.Ellipsis)
                     Text(
                         e.pm.firstOrNull()?.let(::cap).orEmpty(),
                         style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -205,10 +197,11 @@ private fun ExerciseScreenIn(d: AppData, snack: SnackbarHostState, id: String, m
     val all = rememberExercises()
     val anims = rememberAnims()
     val e = all?.firstOrNull { it.id == id }
-    var adding by remember { mutableStateOf(false) }
+    var adding by rememberSaveable { mutableStateOf(false) }
     val swapId = if (mode.firstOrNull() == "swap") mode.getOrNull(1) else null
     val swapName = mode.getOrNull(2)
     val addLetter = if (mode.firstOrNull() == "add") mode.getOrNull(1) else null
+    val today = today()
 
     ScreenScaffold(
         e?.n ?: "Exercise", onBack = nav.pop, edgeToEdgeBottom = true,
@@ -216,9 +209,9 @@ private fun ExerciseScreenIn(d: AppData, snack: SnackbarHostState, id: String, m
             Box(Modifier.fillMaxWidth().padding(16.dp)) {
                 if (swapId != null) BigButton("Use instead of ${swapName ?: "it"}", {
                     scope.launch {
-                        Store.update(ctx, undoable = true) { it.copy(workout = swapLift(it.workout, swapId, Swap(e.n, e.id, e.a))) }
+                        val x = Store.change(ctx) { it.copy(workout = swapLift(forToday(it.workout, todayLetter(it.workout, today), today), swapId, Swap(e.n, e.id, e.a))) }
                         nav.pop(); nav.pop()
-                        snack.undoable(ctx, "${e.n} in place of ${swapName ?: "the plan's exercise"}")
+                        snack.undoable(ctx, "${e.n} in place of ${swapName ?: "the plan's exercise"}", x)
                     }
                 })
                 else BigButton(if (addLetter != null) "Add to " + planName(d.workout, addLetter) else "Add to a workout", { adding = true })
@@ -272,50 +265,19 @@ private fun ExerciseScreenIn(d: AppData, snack: SnackbarHostState, id: String, m
         }
     }
 
-    if (adding) {
-        AddToWorkoutDialog(d, e?.n ?: "", addLetter, onDismiss = { adding = false }) { letter, sets, reps, kg ->
+    if (adding && e != null) {
+        val ex: ExEntry = e
+        AddLiftDialog(d.workout, ex.n, addLetter, fixed = addLetter != null, onDismiss = { adding = false }) { n ->
             adding = false
-            val ex = e ?: return@AddToWorkoutDialog
             scope.launch {
-                Store.update(ctx, undoable = true) { it.copy(workout = addCustom(it.workout, letter, ex.n, sets, reps, kg, ex.a, ex.id)) }
+                val x = Store.change(ctx) {
+                    val w = if (mode.getOrNull(2) == "today") forToday(it.workout, n.letter, today) else it.workout
+                    it.copy(workout = addCustom(w, n.letter, ex.n, n.sets, n.reps, n.kg, ex.a, ex.id))
+                }
                 if (addLetter != null) nav.pop()
                 nav.pop()
-                snack.undoable(ctx, "Added ${ex.n} to " + (Store.data.value?.workout?.let { planName(it, letter) } ?: "workout"))
+                snack.undoable(ctx, "Added ${ex.n} to " + (Store.data.value?.workout?.let { planName(it, n.letter) } ?: "workout"), x)
             }
         }
     }
-}
-
-@Composable
-private fun AddToWorkoutDialog(d: AppData, name: String, fixed: String?, onDismiss: () -> Unit, onAdd: (String, Int, String, Double) -> Unit) {
-    val w = d.workout
-    val existing = letters(w)
-    val options = existing + nextLetter(w)
-    var letter by remember { mutableStateOf(fixed ?: existing.firstOrNull() ?: "A") }
-    var sets by remember { mutableIntStateOf(3) }
-    var reps by remember { mutableStateOf("10–12") }
-    var kg by remember { mutableStateOf("") }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Add $name") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (fixed == null) {
-                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        options.forEach { l -> FilterChip(selected = letter == l, onClick = { letter = l }, label = { Text(if (l in existing) planName(w, l) else "New workout") }) }
-                    }
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Sets", modifier = Modifier.weight(1f))
-                    Stepper("$sets", { sets = (sets - 1).coerceAtLeast(1) }, { sets = (sets + 1).coerceAtMost(10) }, "sets", minusEnabled = sets > 1)
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(reps, { reps = it.take(14) }, label = { Text("Reps") }, singleLine = true, modifier = Modifier.weight(1f))
-                    OutlinedTextField(kg, { kg = decimal(it, 5) }, label = { Text("kg") }, placeholder = { Text("0") }, singleLine = true, modifier = Modifier.weight(1f), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = { onAdd(letter, sets, reps, kg.toDoubleOrNull() ?: 0.0) }) { Text("Add") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
-    )
 }

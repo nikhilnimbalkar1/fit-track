@@ -1,5 +1,11 @@
 package app.fittrack.ui
 
+import app.fittrack.data.unevenSchedule
+import app.fittrack.data.toggleTraining
+import app.fittrack.data.setTurns
+import app.fittrack.data.doneToday
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.runtime.key
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -48,17 +54,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SelfImprovement
-import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -90,7 +93,6 @@ import app.fittrack.data.WorkoutPlan
 import app.fittrack.data.WorkoutState
 import app.fittrack.data.addPlan
 import app.fittrack.data.deletePlan
-import app.fittrack.data.editLift
 import app.fittrack.data.moveLift
 import app.fittrack.data.pickWorkout
 import app.fittrack.data.planName
@@ -99,7 +101,6 @@ import app.fittrack.data.removeCustom
 import app.fittrack.data.renamePlan
 import app.fittrack.data.setPlanFinisher
 import app.fittrack.data.setPlanWarmup
-import app.fittrack.data.setSchedule
 import app.fittrack.data.weekday
 import kotlinx.coroutines.launch
 import java.time.DayOfWeek
@@ -129,7 +130,7 @@ fun PlanBadge(id: String, selected: Boolean = false) {
 /** "plan": the person's workouts and which days they're done on. "plan/<id>": one workout's editor. "plan/<id>/<lift>": the sets of one of its exercises. */
 @Composable
 fun PlanScreen(d: AppData, snack: SnackbarHostState, id: String?, lift: String? = null) = Domain(Tab.Workout) {
-    if (id != null && lift != null) LiftEditor(d, id, lift) else PlanScreenIn(d, snack, id)
+    if (id != null && lift != null) LiftEditor(d, snack, id, lift) else PlanScreenIn(d, snack, id)
 }
 
 /** PlanScreen in its part's colour; [Domain] above sets it. */
@@ -145,13 +146,10 @@ private fun PlanHome(d: AppData, snack: SnackbarHostState) {
     val nav = LocalNav.current
     val w = d.workout
     val plans = plansOf(w)
-    val today = Day.today()
-    var naming by remember { mutableStateOf(false) }
+    val today = today()
+    var naming by rememberSaveable { mutableStateOf(false) }
     var pickingDay by rememberSaveable { mutableStateOf<Int?>(null) }
-    fun change(message: String = "", f: (WorkoutState) -> WorkoutState) = nav.scope.launch {
-        Store.update(ctx, undoable = true) { it.copy(workout = f(it.workout)) }
-        if (message.isNotEmpty()) snack.undoable(ctx, message)
-    }
+    fun change(f: (WorkoutState) -> WorkoutState) = nav.scope.launch { Store.update(ctx) { it.copy(workout = f(it.workout)) } }
     ScreenScaffold("Plan", onBack = nav.pop, edgeToEdgeBottom = true) {
         if (plans.isNotEmpty()) {
             item {
@@ -159,12 +157,20 @@ private fun PlanHome(d: AppData, snack: SnackbarHostState) {
                     listOf(true to "Set days", false to "Every day").forEachIndexed { i, (on, label) ->
                         SegmentedButton(
                             selected = w.scheduleOn == on, shape = SegmentedButtonDefaults.itemShape(i, 2), modifier = Modifier.heightIn(min = 48.dp),
-                            onClick = { change { x -> x.copy(scheduleOn = on, schedule = if (on && x.schedule.isEmpty()) defaultSchedule(plans) else x.schedule) } },
-                        ) { Text(label) }
+                            onClick = {
+                                change { x ->
+                                    if (!on || x.schedule.isNotEmpty()) x.copy(scheduleOn = on)
+                                    else x.copy(scheduleOn = true, schedule = defaultSchedule(plans)).let { it.copy(turns = unevenSchedule(it)) }
+                                }
+                            },
+                        ) { Fit(label) }
                     }
                 }
             }
-            item { WeekRow(w, today, onPick = if (w.scheduleOn) ({ dow -> pickingDay = dow }) else null) }
+            item {
+                WeekRow(w, today, onPick = if (!w.scheduleOn) null else { dow -> if (w.turns) change { x -> toggleTraining(x, dow) } else pickingDay = dow })
+            }
+            if (w.scheduleOn && plans.size > 1) item { Group { row { SwitchItem(it, "Workouts take turns", null, w.turns) { on -> change { x -> setTurns(x, on) } } } } }
         }
         item { Header("Your workouts") }
         if (plans.isEmpty()) item { Empty(Icons.Filled.FitnessCenter, "No workouts yet") }
@@ -179,7 +185,7 @@ private fun PlanHome(d: AppData, snack: SnackbarHostState) {
                         }
                         Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    if (w.scheduleOn) DayPicker(w, p.id, Modifier.padding(top = 12.dp), showOthers = false) { dow -> change { x -> toggleDay(x, p.id, dow) } }
+                    if (w.scheduleOn && !w.turns) DayPicker(w, p.id, Modifier.padding(top = 12.dp), showOthers = false) { dow -> change { x -> toggleDay(x, p.id, dow) } }
                 }
             }
         }
@@ -202,11 +208,12 @@ private fun PlanHome(d: AppData, snack: SnackbarHostState) {
             naming = false
             nav.scope.launch {
                 var newId = ""
-                Store.update(ctx, undoable = true) { x ->
+                val x = Store.change(ctx) { x ->
                     val (nw, id) = if (template != null) addTemplate(x.workout, template) else addPlan(x.workout, name)
                     newId = id; x.copy(workout = nw)
                 }
                 nav.push("plan/$newId")
+                if (template != null) snack.undoable(ctx, "Added ${Store.data.value?.workout?.let { planName(it, newId) } ?: name}", x)
             }
         }
     }
@@ -214,36 +221,38 @@ private fun PlanHome(d: AppData, snack: SnackbarHostState) {
 
 private val DAY_INITIALS = listOf("M", "T", "W", "T", "F", "S", "S")
 
-/** Monday to Sunday with each day's workout letter (a dash for rest); tapping a day chooses its workout. */
+/** A week with each day's workout letter (a dash for rest); tapping a day chooses its workout, or whether it's a training day. */
 @Composable
 fun WeekRow(w: WorkoutState, today: String, onPick: ((Int) -> Unit)?) {
     val c = MaterialTheme.colorScheme
     val todayDow = weekday(today)
-    // With set days the row is the weekly plan; with every day it's the next seven days in turn.
+    // Days with their own workout are a weekly plan; workouts that take turns fall differently each week, so those are the next seven days.
+    val weekly = w.scheduleOn && !w.turns
     val cells: List<Pair<Int, String?>> =
-        if (w.scheduleOn) (1..7).map { it to w.schedule[it]?.takeIf { l -> l in letters(w) } }
+        if (weekly) (1..7).map { it to w.schedule[it]?.takeIf { l -> l in letters(w) } }
         else (0..6).map { k -> Day.add(today, k.toLong()).let { day -> weekday(day) to letterOn(w, day, today) } }
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    Tight { Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
         cells.forEachIndexed { i, (dow, letter) ->
-            val isToday = if (w.scheduleOn) dow == todayDow else i == 0
+            val isToday = if (weekly) dow == todayDow else i == 0
+            val done = !weekly && i == 0 && letter == null && doneToday(w, today)
             Column(
                 Modifier.weight(1f).clip(RoundedCornerShape(16.dp))
                     .background(if (isToday) c.secondaryContainer else c.surfaceContainer)
-                    .then(if (onPick != null) Modifier.clickable(onClickLabel = "Choose the workout for ${dayName(dow)}") { onPick(dow) } else Modifier)
-                    .semantics(mergeDescendants = true) { contentDescription = dayName(dow) + ", " + (letter?.let { l -> planName(w, l) } ?: "rest") }
+                    .then(if (onPick != null) Modifier.clickable(onClickLabel = if (weekly) "Choose the workout for ${dayName(dow)}" else "Train or rest on ${dayName(dow)}") { onPick(dow) } else Modifier)
+                    .semantics(mergeDescendants = true) { contentDescription = dayName(dow) + ", " + (letter?.let { l -> planName(w, l) } ?: if (done) "done" else "rest") }
                     .padding(vertical = 10.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Text(DayOfWeek.of(dow).getDisplayName(TextStyle.SHORT, Locale.ENGLISH), style = MaterialTheme.typography.labelMedium, color = if (isToday) c.onSecondaryContainer else c.onSurfaceVariant)
+                Text(DayOfWeek.of(dow).getDisplayName(TextStyle.SHORT, Locale.ENGLISH), style = MaterialTheme.typography.labelMedium, color = if (isToday) c.onSecondaryContainer else c.onSurfaceVariant, maxLines = 1, softWrap = false)
                 Box(
                     Modifier.padding(top = 6.dp).size(32.dp).clip(CircleShape).background(if (letter != null) c.primary else Color.Transparent),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(letter ?: "–", style = MaterialTheme.typography.titleSmall, color = if (letter != null) c.onPrimary else c.onSurfaceVariant)
+                    Text(letter ?: if (done) "✓" else "–", style = MaterialTheme.typography.titleSmall, color = if (letter != null) c.onPrimary else c.onSurfaceVariant, maxLines = 1)
                 }
             }
         }
-    }
+    } }
 }
 
 /**
@@ -254,19 +263,19 @@ fun WeekRow(w: WorkoutState, today: String, onPick: ((Int) -> Unit)?) {
 fun DayPicker(w: WorkoutState, letter: String, modifier: Modifier = Modifier, showOthers: Boolean = true, onToggle: (Int) -> Unit) {
     val c = MaterialTheme.colorScheme
     val ls = letters(w)
-    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+    Tight(1f) { Row(modifier.fillMaxWidth()) {
         (1..7).forEach { dow ->
             val on = w.scheduleOn && w.schedule[dow] == letter
             val other = w.schedule[dow]?.takeIf { w.scheduleOn && it != letter && it in ls }
             Column(
-                Modifier.clip(RoundedCornerShape(12.dp))
+                Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
                     .toggleable(value = on, role = Role.Checkbox) { Sounds.click(); onToggle(dow) }
                     .semantics { contentDescription = dayName(dow) + (other?.let { o -> ", now " + planName(w, o) } ?: "") }
                     .padding(2.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Box(
-                    Modifier.size(38.dp).clip(CircleShape)
+                    Modifier.widthIn(max = 38.dp).fillMaxWidth().aspectRatio(1f).clip(CircleShape)
                         .background(if (on) c.primary else c.surfaceContainerHighest),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -275,7 +284,7 @@ fun DayPicker(w: WorkoutState, letter: String, modifier: Modifier = Modifier, sh
                 if (showOthers) Text(other ?: " ", style = MaterialTheme.typography.labelSmall, color = c.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp))
             }
         }
-    }
+    } }
 }
 
 /** What one weekday holds: one of the workouts, or rest. */
@@ -311,8 +320,8 @@ fun DaySheet(dow: Int, plans: List<WorkoutPlan>, current: String?, onDismiss: ()
 /** Name a new empty workout, or start from a ready-made one. */
 @Composable
 fun NewWorkoutDialog(onDismiss: () -> Unit, onCreate: (String, String?) -> Unit) {
-    var name by remember { mutableStateOf("") }
-    var kit by remember { mutableStateOf("db") }
+    var name by rememberSaveable { mutableStateOf("") }
+    var kit by rememberSaveable { mutableStateOf("db") }
     val c = MaterialTheme.colorScheme
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -350,7 +359,7 @@ fun defaultSchedule(plans: List<WorkoutPlan>): Map<Int, String> {
 
 @Composable
 fun NameDialog(title: String, start: String, onDismiss: () -> Unit, onSave: (String) -> Unit) {
-    var name by remember { mutableStateOf(start) }
+    var name by rememberSaveable { mutableStateOf(start) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
@@ -372,13 +381,14 @@ private fun PlanEditor(d: AppData, snack: SnackbarHostState, id: String) {
     val anims = rememberAnims()
     val w = d.workout
     val p = plansOf(w).firstOrNull { it.id == id }
-    var renaming by remember { mutableStateOf(false) }
-    var deleting by remember { mutableStateOf(false) }
-    var addingWarm by remember { mutableStateOf(false) }
+    val today = today()
+    var renaming by rememberSaveable { mutableStateOf(false) }
+    var deleting by rememberSaveable { mutableStateOf(false) }
+    var addingWarm by rememberSaveable { mutableStateOf(false) }
     var warmAmount by remember { mutableStateOf<Warm?>(null) }
-    fun change(message: String = "", f: (WorkoutState) -> WorkoutState) = nav.scope.launch {
-        Store.update(ctx, undoable = true) { it.copy(workout = f(it.workout)) }
-        if (message.isNotEmpty()) snack.undoable(ctx, message)
+    fun change(message: String = "", long: Boolean = false, f: (WorkoutState) -> WorkoutState) = nav.scope.launch {
+        val x = Store.change(ctx) { it.copy(workout = f(it.workout)) }
+        if (message.isNotEmpty()) snack.undoable(ctx, message, x, long)
     }
     if (p == null) {
         ScreenScaffold("Workout", onBack = nav.pop) { item { Empty(Icons.Filled.FitnessCenter, "Workout deleted") } }
@@ -394,15 +404,17 @@ private fun PlanEditor(d: AppData, snack: SnackbarHostState, id: String) {
         bottomBar = {
             BigButton("Do this workout today", {
                 nav.scope.launch {
-                    Store.update(ctx) { x -> x.copy(workout = pickWorkout(x.workout, id, Day.today())) }
+                    Store.update(ctx) { x -> x.copy(workout = pickWorkout(x.workout, id, today)) }
                     nav.tab(TAB_WORKOUT)
                 }
             }, Modifier.padding(16.dp), icon = Icons.Filled.PlayArrow, enabled = p.lifts.isNotEmpty())
         },
     ) {
-        // Days first: which weekdays this workout is on.
-        item { SectionHead("Days") }
-        item { FitCard(padding = 12.dp) { DayPicker(w, id) { dow -> change { x -> toggleDay(x, id, dow) } } } }
+        // Days first: which weekdays this workout is on. Workouts that take turns have none of their own.
+        if (!w.turns || !w.scheduleOn) {
+            item { SectionHead("Days") }
+            item { FitCard(padding = 12.dp) { DayPicker(w, id) { dow -> change { x -> toggleDay(x, id, dow) } } } }
+        }
 
         // Exercises, with a link between every two: joined ones are a superset and share one card.
         item { SectionHead("Exercises") { TextButton(onClick = { nav.push("library/add/$id") }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Add") } } }
@@ -426,7 +438,7 @@ private fun PlanEditor(d: AppData, snack: SnackbarHostState, id: String) {
                                 DropdownMenuItem(text = { Text("Sets, reps and rest") }, onClick = { menu = false; nav.push("plan/$id/${seg(l.id)}") })
                                 if (i > 0) DropdownMenuItem(text = { Text("Move up") }, onClick = { menu = false; change { x -> moveLift(x, id, l.id, -1) } })
                                 if (i < all.size - 1) DropdownMenuItem(text = { Text("Move down") }, onClick = { menu = false; change { x -> moveLift(x, id, l.id, 1) } })
-                                DropdownMenuItem(text = { Text("Remove") }, onClick = { menu = false; change("Removed ${l.name}") { x -> removeCustom(x, id, l.id) } })
+                                DropdownMenuItem(text = { Text("Remove") }, onClick = { menu = false; change("Removed ${l.name}", long = true) { x -> removeCustom(x, id, l.id) } })
                             }
                         }
                     }
@@ -474,7 +486,7 @@ private fun PlanEditor(d: AppData, snack: SnackbarHostState, id: String) {
                                     DropdownMenuItem(text = { Text("Change amount") }, onClick = { menu = false; warmAmount = m })
                                     if (i > 0) DropdownMenuItem(text = { Text("Move up") }, onClick = { menu = false; change { x -> moveWarm(x, id, m.id, -1) } })
                                     if (i < moves.size - 1) DropdownMenuItem(text = { Text("Move down") }, onClick = { menu = false; change { x -> moveWarm(x, id, m.id, 1) } })
-                                    DropdownMenuItem(text = { Text("Remove") }, onClick = { menu = false; change("Removed ${m.name}") { x -> removeWarm(x, id, m.id) } })
+                                    DropdownMenuItem(text = { Text("Remove") }, onClick = { menu = false; change("Removed ${m.name}", long = true) { x -> removeWarm(x, id, m.id) } })
                                 }
                             }
                         }
@@ -507,7 +519,7 @@ private fun PlanEditor(d: AppData, snack: SnackbarHostState, id: String) {
             onDismissRequest = { deleting = false },
             title = { Text("Delete ${planName(p)}?") },
             text = { Text("Finished workouts stay in your history.") },
-            confirmButton = { TextButton(onClick = { deleting = false; nav.pop(); change("Deleted ${planName(p)}") { x -> deletePlan(x, id) } }) { Text("Delete") } },
+            confirmButton = { TextButton(onClick = { deleting = false; nav.pop(); change("Deleted ${planName(p)}", long = true) { x -> deletePlan(x, id) } }) { Text("Delete") } },
             dismissButton = { TextButton(onClick = { deleting = false }) { Text("Cancel") } },
         )
     }
@@ -553,7 +565,7 @@ private fun FinisherOption(shape: Shape, title: String, sub: String?, selected: 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AmountDialog(name: String, start: String, onDismiss: () -> Unit, onSave: (String) -> Unit) {
-    var amount by remember { mutableStateOf(start) }
+    var amount by rememberSaveable { mutableStateOf(start) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(name) },
@@ -573,8 +585,8 @@ fun AmountDialog(name: String, start: String, onDismiss: () -> Unit, onSave: (St
 /** Choose a warm-up move from the animated ones, or type your own. */
 @Composable
 fun WarmPicker(anims: Map<String, app.fittrack.anim.Anim>, have: Set<String>, onDismiss: () -> Unit, onPick: (Warm) -> Unit) {
-    var own by remember { mutableStateOf("") }
-    var amount by remember { mutableStateOf("30 sec") }
+    var own by rememberSaveable { mutableStateOf("") }
+    var amount by rememberSaveable { mutableStateOf("30 sec") }
     val c = MaterialTheme.colorScheme
     AlertDialog(
         onDismissRequest = onDismiss,

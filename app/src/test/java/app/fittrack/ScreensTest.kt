@@ -238,6 +238,9 @@ class ScreensTest {
     @Test fun gateDark() = shot("91-gate-dark", Settings(mode = "dark")) { app.fittrack.ui.GateScreen(sample(), "Instagram", true, {}, {}, {}) }
     @Test fun gateSquats() = shot("92-gate-squats") { app.fittrack.ui.GateSquats(6) {} }
     @Test fun gateWait() = shot("93-gate-wait") { app.fittrack.ui.GateWait(sample(), "Instagram", 18, {}, {}) }
+    @Test @Config(qualifiers = ON_ITS_SIDE) fun gateSideways() = shot("109-gate-sideways") { app.fittrack.ui.GateScreen(sample(), "Instagram", true, {}, {}, {}) }
+    @Test @Config(qualifiers = ON_ITS_SIDE) fun gateSquatsSideways() = shot("110-gate-squats-sideways") { app.fittrack.ui.GateSquats(6) {} }
+    @Test @Config(qualifiers = ON_ITS_SIDE) fun gateWaitSideways() = shot("111-gate-wait-sideways") { app.fittrack.ui.GateWait(sample(), "Instagram", 18, {}, {}) }
     @Test fun settingsIgnore() = shot("94-settings-ignore") {
         SettingsScreen(sample().let { it.copy(settings = it.settings.copy(gateOn = true, gateApps = setOf("a", "b", "c"), lockOn = true)) }, SnackbarHostState(), "ignore")
     }
@@ -371,6 +374,7 @@ class ScreensTest {
             while (rule.onAllNodes(androidx.compose.ui.test.hasContentDescription(what)).fetchSemanticsNodes().isEmpty()) {
                 assertTrue("No $what: ${camera.trouble()}", System.currentTimeMillis() < until)
                 Thread.sleep(40)
+                androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
                 org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
                 rule.mainClock.advanceTimeByFrame()
             }

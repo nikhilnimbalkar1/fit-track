@@ -12,9 +12,11 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.os.Looper
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import app.fittrack.anim.Anims
@@ -155,7 +157,9 @@ class NudgeTest {
         assertNull(shadowOf(rule.activity.application).nextStartedService)
     }
 
+    /** Lets the screen catch up with a tap. What it changed is passed on here: Compose does that by a message, which an earlier test's end may have thrown away. */
     private fun settle() = repeat(4) {
+        Snapshot.sendApplyNotifications()
         shadowOf(Looper.getMainLooper()).idle()
         rule.mainClock.advanceTimeByFrame()
     }
@@ -181,6 +185,32 @@ class NudgeTest {
         rule.onNodeWithText("Start workout").performClick()
         settle()
         assertEquals(1, started)
+    }
+
+    @Test
+    @Config(qualifiers = ON_ITS_SIDE)
+    fun onItsSideEveryButtonOfTheGateIsOnTheScreen() {
+        rule.mainClock.autoAdvance = false
+        rule.setContent { FitTheme { GateScreen(gated, "Instagram", true, onStart = {}, onSquats = {}, onWaited = {}) } }
+        settle()
+        wholeOnScreen("Workout A", "Start workout", "Do 10 squats", "Wait 30 seconds")
+        rule.onNodeWithText("Do 10 squats").performClick()
+        settle()
+        wholeOnScreen("Squats", "of 10", "Back")
+        rule.onNodeWithText("Back").performClick()
+        settle()
+        rule.onNodeWithText("Wait 30 seconds").performClick()
+        settle()
+        wholeOnScreen("Workout A", "seconds", "Start workout", "Do 10 squats")
+    }
+
+    private fun wholeOnScreen(vararg texts: String) {
+        val page = rule.onRoot().fetchSemanticsNode().size
+        for (t in texts) {
+            val n = rule.onNodeWithText(t).fetchSemanticsNode()
+            val top = n.positionInRoot.y
+            assertTrue("$t lies from $top to ${top + n.size.height} on a screen of ${page.height}", top >= 0 && top + n.size.height <= page.height)
+        }
     }
 
     @Test

@@ -61,6 +61,9 @@ import java.time.ZoneId
  */
 internal const val NARROW = "w320dp-h780dp-xxhdpi"
 
+/** An ordinary phone turned on its side. */
+internal const val ON_ITS_SIDE = "w832dp-h384dp-land-xxhdpi"
+
 /** As when the app was closed: the store has nothing in memory, and reads its file again. */
 internal fun closeStore() {
     for (name in listOf("state", "trouble")) {

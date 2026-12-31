@@ -1,4 +1,4 @@
-"""The app gate with both permissions given: does it come over every chosen app every time, and do its rules hold? args: apps | rules | squats | late | midnight | inuse"""
+"""The app gate with both permissions given: does it come over every chosen app every time, and do its rules hold? args: apps | rules | squats | late | midnight | inuse | looks"""
 import re, time
 import fix
 from lib import *
@@ -58,6 +58,11 @@ def gated(limit=8.0):
         if "GateActivity" in front(): return round(time.time() - t0, 1)
         time.sleep(0.25)
     return None
+
+
+def drawn():
+    """The gate comes to the front a moment before it's drawn. A picture is worth taking from here on."""
+    return see("Wait 30 seconds", exact=True, wait=8)
 
 
 def events(n=14):
@@ -124,7 +129,7 @@ def clock(mins):
 
 def rules():
     a = begin(); c = a.get("Chrome") or list(a.values())[0]; name = next(n for n, p in a.items() if p == c); other = next(p for n, p in a.items() if p != c)
-    home(); time.sleep(3); open_app(c); g = gated(); shot("gate"); log("gate after", g)
+    home(); time.sleep(3); open_app(c); g = gated(); drawn(); shot("gate"); log("gate after", g)
     tap("Wait", exact=False); time.sleep(8); home(); time.sleep(2); open_app(c); g = gated(); left = [w for w in words() if w.isdigit()]; note("R-left", g is not None and not left, f"left during the wait and opened again: gate after {g} s, its count {left or 'starts over'}")
     tap("Wait", exact=False); time.sleep(10); rotate(); time.sleep(1); shot("wait-sideways"); w = [x for x in words() if x.isdigit()]; rotate(False); time.sleep(18.5); f = front(); note("R-rotate", "GateActivity" not in f, f"phone turned during the wait (count {w}), 30 s over: in front {f}")
     # The app is free for ten minutes, whatever the phone's clock is set to meanwhile.
@@ -139,7 +144,7 @@ def rules():
     if see("Start workout"): tap("Start workout"); time.sleep(2.5); shot("gate-start"); note("R-start", which_tab() == "Workout", f"Start workout opens {which_tab()}: {' | '.join(words())[:120]}"); back(); time.sleep(1); log("Back from it leads to", front())
     # After the phone restarts and after an update, without opening FitTrack.
     restart()
-    log("after the restart: service", sh(f"dumpsys activity services {PKG} | grep -c GateService"), notifications()); set_date(MON + " 15:00:00"); home(); time.sleep(4); open_app(c); g = gated(12); shot("gate-after-restart"); note("R-reboot", g is not None, f"after the phone restarted, FitTrack not opened: gate over {name} after {g} s")
+    log("after the restart: service", sh(f"dumpsys activity services {PKG} | grep -c GateService"), notifications()); set_date(MON + " 15:00:00"); home(); time.sleep(4); open_app(c); g = gated(12); there = drawn(); shot("gate-after-restart"); note("R-reboot", g is not None and there, f"after the phone restarted, FitTrack not opened: gate over {name} after {g} s")
     home(); install("new"); time.sleep(8); open_app(other); g = gated(12); note("R-update", g is not None, f"after an update, FitTrack not opened: gate after {g} s; service {sh(f'dumpsys activity services {PKG} | grep -c GateService')}")
     # When it should stay away.
     def done(d): d["workout"]["sessions"] = [{"day": MON, "letter": "A", "minutes": 40, "sets": 20, "rounds": 3, "t": fix.ms(MON, 9), "lifts": [], "week": 1}]
@@ -199,6 +204,32 @@ def squats():
     home(); clock(30); open_app(o); g = gated(8); note("S-clock", g is None, f"the clock set half an hour ahead: {'still open' if g is None else 'gate after %s s' % g}")
 
 
+def whole(text):
+    """Is all of the button with this text on the screen? Android cuts what it says of a button's size at the edge of what scrolls."""
+    dens = int(sh("wm density").split()[-1]) / 160
+    for n in tree().iter("node"):
+        if n.get("package") == PKG and n.get("clickable") == "true" and any(text in (x.get("text"), x.get("content-desc")) for x in n.iter("node")):
+            b = bounds(n); return (b[3] - b[1]) / dens > 54
+    return False
+
+
+def looks():
+    """Its three pages on a phone on its side, with the camera hole and the three buttons there too, with large text and on a small phone: every button whole, without scrolling."""
+    from t_looks import LOOKS
+    hole = "cmd overlay enable com.android.internal.display.cutout.emulation.hole", "cmd overlay disable com.android.internal.display.cutout.emulation.hole"
+    both = lambda *names: tuple("; ".join((LOOKS[n] if n != "hole" else hole)[k] for n in names) for k in (0, 1))
+    c = begin()["Settings"]
+    for name, (on, off) in {"plain": ("true", "true"), "side": LOOKS["landscape"], "side-hole": both("hole", "landscape"), "side-buttons": LOOKS["landscape-buttons"], "side-font200": both("font200", "landscape"),
+                            "side-small": both("small", "landscape"), "font200": LOOKS["font200"], "small-font130": both("small", "font130"), "small": LOOKS["small"]}.items():
+        home(); sh(on); time.sleep(4); open_app(c); g = gated(); up = drawn(); bad = []
+        for page, tap_, want in (("choose", None, ("Start workout", "Do 10 squats", "Wait 30 seconds")), ("squats", "Do 10 squats", ("Back",)), ("wait", "Wait 30 seconds", ("Start workout", "Do 10 squats"))):
+            if tap_ and not may_tap(tap_): bad.append(f"{tap_} not found"); break
+            time.sleep(1); shot(f"{name}-{page}"); bad += [f"{page}: {w}" for w in want if not whole(w)]
+            if page == "squats": may_tap("Back")
+        note(f"L-{name}", up and not bad, f"gate after {g} s; " + (f"not whole on the screen: {bad}" if bad else "every button whole on its three pages"))
+        home(); sh(off); time.sleep(3)
+
+
 MANIFEST = """<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="qa.splash" android:versionCode="1" android:versionName="1">
 <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
 <application android:label="Slow start"><activity android:name=".First" android:exported="true"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity>
@@ -243,5 +274,5 @@ def late():
 
 def main(what="apps"):
     install("new", clean=True)
-    {"apps": apps, "rules": rules, "squats": squats, "late": late, "midnight": midnight, "inuse": inuse}[what]()
+    {"apps": apps, "rules": rules, "squats": squats, "late": late, "midnight": midnight, "inuse": inuse, "looks": looks}[what]()
     crashes("in " + what)

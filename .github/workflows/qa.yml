@@ -23,6 +23,7 @@ jobs:
       tests: ${{ steps.read.outputs.tests }}
       pictures: ${{ steps.read.outputs.pictures }}
       print: ${{ steps.read.outputs.print }}
+      sizes: ${{ steps.read.outputs.sizes }}
     steps:
       - uses: actions/checkout@v4
       - id: read
@@ -31,6 +32,7 @@ jobs:
           echo "tests=$(grep -v '^#' qa/ci/tests.txt | sed -n 's/^test //p' | xargs)" >> "$GITHUB_OUTPUT"
           echo "pictures=$(grep -v '^#' qa/ci/tests.txt | sed -n 's/^picture //p' | xargs)" >> "$GITHUB_OUTPUT"
           echo "print=$(grep -c '^print the apk' qa/ci/tests.txt || true)" >> "$GITHUB_OUTPUT"
+          echo "sizes=$(grep -c '^every widget size' qa/ci/tests.txt || true)" >> "$GITHUB_OUTPUT"
 
   # The chosen tests, with every failure and the chosen pictures in the log.
   unit:
@@ -49,6 +51,7 @@ jobs:
       - env:
           TESTS: ${{ needs.jobs.outputs.tests }}
           PICTURES: ${{ needs.jobs.outputs.pictures }}
+          WIDGET_SIZES: ${{ needs.jobs.outputs.sizes }}
         run: |
           set -f
           ok=0

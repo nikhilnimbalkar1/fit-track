@@ -54,7 +54,10 @@ def turning():
 def undo():
     """Undo takes back only its own entry."""
     d = fix.base(T); d["days"][T] = {"food": [{"id": 5, "name": "Poha", "kcal": 300, "p": 6, "c": 45, "f": 8, "meal": "breakfast", "t": fix.ms(T, 9), "src": "list"}], "act": [], "water": 0}
-    write_data(d); launch(3, fresh=True); tab("Food"); up(700); time.sleep(0.6); w = find("More water"); tap("Poha"); time.sleep(0.8); tap("Delete"); time.sleep(0.6); b = find("Undo"); gone = not foods(); shot("food-undo")
+    write_data(d); launch(3, fresh=True); tab("Food"); up(700); time.sleep(0.6)
+    for _ in range(4):
+        if not see("Poha"): up(250)
+    w = find("More water"); tap("Poha"); time.sleep(0.8); tap("Delete"); time.sleep(0.6); b = find("Undo"); gone = not foods(); shot("food-undo")
     if not (b and w): note("N7", None, f"not both on screen: Undo {bool(b)}, water {bool(w)}: {' | '.join(words())[:300]}"); return
     x, y = (w[0][0] + w[0][2]) // 2, (w[0][1] + w[0][3]) // 2; u = b[0]; sh(f"input tap {x} {y}; sleep 0.9; input tap {x} {y}; sleep 0.9"); mid = day().get("water")
     click((u[0] + u[2]) // 2, (u[1] + u[3]) // 2); time.sleep(1.5); note("N7", gone and day().get("water") == mid == 2 and foods() == ["Poha"], f"a food deleted, two glasses of water, then Undo: foods {foods()}, water {mid} -> {day().get('water')}"); shot("after-undo")

@@ -1,6 +1,6 @@
 # Single tests to run besides the emulators: 'test Class' or 'test Class.method'. 'picture name*' prints renders.
-# A line 'print the apk' prints the release build, to be signed where the key is.
+# A line 'print the apk' prints the release build, to be signed where the key is. With a line 'every widget size'
+# WidgetsTest goes through 475 sizes instead of 18, which takes ten minutes: for a change to a widget's layout.
 test WidgetsTest
-picture widget-workout-done*
-picture widget-workout-long*
-picture widget-workout-lift*
+every widget size
+print the apk

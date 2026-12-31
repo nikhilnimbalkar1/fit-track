@@ -20,7 +20,7 @@ def turn(name, word, scroll=3):
     was = see(word)
     for _ in range(scroll): up(1300)
     rotate(); shot(name + "-side", width=900); a = len(words())
-    for _ in range(3): side(850, 350)
+    for _ in range(3): side(700, 250)
     time.sleep(0.4); shot(name + "-side-end", width=900)
     rotate(False); shot(name + "-back"); b = len(words())
     rotate()

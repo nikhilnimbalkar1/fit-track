@@ -202,10 +202,20 @@ class WidgetsTest {
     }
 
     // Sizes a launcher gives on a phone, from two cells wide and one high up to the whole width.
-    private val sizes = listOf(
+    private val usual = listOf(
         110 to 60, 175 to 92, 270 to 92, 362 to 92, 300 to 152, 135 to 170, 300 to 170, 345 to 186, 175 to 196, 270 to 196, 362 to 196,
         175 to 300, 362 to 300, 175 to 310, 362 to 310, 175 to 404, 362 to 404, 600 to 196,
     )
+
+    // With WIDGET_SIZES=1 every size between the smallest and the largest, in small steps. That takes ten minutes, so it's only for a change to a widget's layout.
+    private val sizes = if (System.getenv("WIDGET_SIZES") != "1") usual else
+        listOf(110, 122, 135, 148, 160, 175, 190, 205, 220, 235, 250, 270, 290, 310, 335, 362, 400, 500, 700).flatMap { w ->
+            listOf(60, 68, 76, 84, 92, 104, 116, 128, 140, 149, 150, 160, 170, 183, 196, 212, 230, 250, 275, 300, 330, 365, 404, 500, 700).map { h -> w to h }
+        }
+
+    /** What's wrong, each fault once with the sizes it shows in. */
+    private fun told(wrong: List<String>): String = wrong.groupBy({ it.replace(Regex("-\\d+x\\d+-"), " ").replace(Regex(" (at )?Rect\\([^)]*\\)"), "") }, { Regex("\\d+x\\d+").find(it)!!.value })
+        .map { (what, where) -> "$what: ${where.joinToString(" ")}" }.joinToString("\n")
 
     /** How many sets the built-in workout A has. */
     private val total = liftsOf(WorkoutState(programOn = false), "A", today).sumOf { it.sets }
@@ -279,18 +289,19 @@ class WidgetsTest {
             "finisher" to all, "finish" to all.copy(workout = tick(all.workout, "A", today, now = now)), "done" to finishWorkout(training(6), "A", today, now),
         )
         val wrong = mutableListOf<String>()
-        for ((w, h) in sizes) for ((name, d) in states) for (font in listOf(1f, 1.3f, 2f)) work("$name-${w}x$h-$font", w, h, d, font = font, picture = w == 110, wrong = wrong)
-        assertEquals("everything shows whole", emptyList<String>(), wrong)
+        for ((w, h) in sizes) for ((name, d) in states) for (font in listOf(1f, 1.3f, 2f)) work("$name-${w}x$h-$font", w, h, d, font = font, picture = w == 110 && h == 60, wrong = wrong)
+        assertEquals("everything shows whole", "", told(wrong))
     }
 
     @Test
     fun foodAndWaterAreWholeWithLargeText() {
         val wrong = mutableListOf<String>()
-        for ((w, h) in sizes) for (font in listOf(1f, 1.3f, 2f)) {
-            shot("food-${w}x$h-$font", w, h, font = font, picture = w == 110, wrong = wrong) { FoodWaterBody(sample(water = 12, extra = 9000), today) }
-            shot("water-${w}x$h-$font", w, h, font = font, picture = w == 110, wrong = wrong) { WaterBody(sample(water = 12), today) }
+        val days = mapOf("" to sample(water = 12, extra = 9000), "-usual" to sample(), "-empty" to sample().copy(days = emptyMap()))
+        for ((w, h) in sizes) for ((name, d) in days) for (font in listOf(1f, 1.3f, 2f)) {
+            shot("food$name-${w}x$h-$font", w, h, font = font, picture = w == 110 && h == 60, wrong = wrong) { FoodWaterBody(d, today) }
+            shot("water$name-${w}x$h-$font", w, h, font = font, picture = w == 110 && h == 60, wrong = wrong) { WaterBody(d, today) }
         }
-        assertEquals("everything shows whole", emptyList<String>(), wrong)
+        assertEquals("everything shows whole", "", told(wrong))
     }
 
     @Test
